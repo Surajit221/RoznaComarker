@@ -2,7 +2,7 @@ import { TestBed, fakeAsync, flushMicrotasks, tick, type ComponentFixture } from
 import { HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { SimilarityReportPanel } from './similarity-report';
-import { SimilarityText } from './similarity-text';
+import { SimilarityText, buildSegments } from './similarity-text';
 import type { SimilarityReport, SimilaritySource } from '../../../api/similarity-api.service';
 import { httpTestingProviders } from '../../../../testing/standalone-test-providers';
 
@@ -279,6 +279,304 @@ describe('SimilarityReportPanel', () => {
     expect(qa('mark').length).toBe(0);
   }));
 
+  describe('layout: two panel scrollers with a fixed height', () => {
+    const many = (n = 20) => report({ highlights: [{ start: 0, end: 10, sourceId: 's1' }],
+      sources: Array.from({ length: n }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, kind: 'internal', label: 'Another submission in Rubrilo',
+        percent: 30 - i, words: 3, spans: [{ start: 0, end: 10 }] })) });
+    const scrollers = () => qa('[data-sim-scroller]');
+    afterEach(() => (fixture.nativeElement as HTMLElement).remove());
+
+    it('the essay text and the source list are the two scrollers: focusable, with an accessible name', fakeAsync(() => {
+      load(report());
+      expect(scrollers().map(x => [x.getAttribute('data-sim-scroller'), x.getAttribute('tabindex'), x.getAttribute('role'), x.getAttribute('aria-label')]))
+        .toEqual([['text', '0', 'region', 'Essay text'], ['sources', '0', 'region', 'Source list']]);
+      expect(q('[data-sim-scroller="text"] app-similarity-text')).not.toBeNull();
+      expect(q('[data-sim-scroller="sources"] ol.sources')).not.toBeNull();
+      expect(q('[data-sim-scroller] .overall')).toBeNull();   // the overall percentage and the tabs stay fixed above the list
+      expect(q('[data-sim-scroller] [role="tablist"]')).toBeNull();
+    }));
+    it('the page does not grow with the number of sources: the list scrolls inside its own height', fakeAsync(() => {
+      document.body.appendChild(fixture.nativeElement);
+      load(many(2));
+      const small = q('.layout')!.getBoundingClientRect().height;
+      fixture.destroy();
+      fixture = TestBed.createComponent(SimilarityReportPanel);
+      document.body.appendChild(fixture.nativeElement);
+      load(many(20));
+      button('Show all (20)')!.click(); fixture.detectChanges();
+      const list = q('[data-sim-scroller="sources"]')!;
+      expect(q('.layout')!.getBoundingClientRect().height).toBeCloseTo(small, 0);
+      expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+      expect(['auto', 'scroll']).toContain(getComputedStyle(list).overflowY);
+      // two columns (wider than 900 px): the whole layout is at most 80% of the window (at least 420 px); one column: each scroller is fixed
+      if (matchMedia('(min-width: 901px)').matches) expect(q('.layout')!.getBoundingClientRect().height).toBeLessThanOrEqual(Math.max(420, window.innerHeight * 0.8) + 1);
+      else expect(list.getBoundingClientRect().height).toBeLessThanOrEqual(461);
+    }));
+    it('All sources: "Exclude selected" sits below the list, outside the scroller (always visible)', fakeAsync(() => {
+      load(many(20));
+      button('All sources')!.click(); fixture.detectChanges();
+      const exclude = button('Exclude selected')!;
+      expect(exclude.closest('[data-sim-scroller]')).toBeNull();
+      expect(exclude.closest('.layout__overview')).not.toBeNull();
+      button('Match overview')!.click(); fixture.detectChanges();
+      expect(button('Exclude selected')).toBeUndefined();
+    }));
+    it('a source opens its details inline under its row, with a chevron and aria-expanded; clicking again closes them', fakeAsync(() => {
+      load(report());
+      const row = qa('ol.sources li')[1];
+      const btn = row.querySelector('button.source')!;
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      expect(btn.querySelector('.source__chevron')!.getAttribute('aria-hidden')).toBe('true');
+      (btn as HTMLElement).click(); fixture.detectChanges();
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
+      const detail = row.querySelector('.detail')!;
+      expect(detail).not.toBeNull();
+      expect(btn.getAttribute('aria-controls')).toBe(detail.id);
+      expect(qa('.detail').length).toBe(1);
+      (btn as HTMLElement).click(); fixture.detectChanges();
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      expect(q('.detail')).toBeNull();
+    }));
+    it('All sources: the selected source\'s details sit under its row too', fakeAsync(() => {
+      load(report());
+      button('All sources')!.click(); fixture.detectChanges();
+      fixture.componentInstance.select('s2'); fixture.detectChanges();
+      const row = qa('.all__row').find(r => r.textContent!.includes('10%'))!;
+      expect(row.querySelector('.detail')).not.toBeNull();
+    }));
+    it('the word count sits under the essay text ("10 words", "1 word")', fakeAsync(() => {
+      load(report());
+      const footer = q('.text-footer')!;
+      expect(footer.textContent!.trim()).toBe('10 words');
+      expect(footer.closest('[data-sim-scroller]')).toBeNull();
+      fixture.destroy();
+      fixture = TestBed.createComponent(SimilarityReportPanel);
+      load(report({ totalWords: 1 }));
+      expect(q('.text-footer')!.textContent!.trim()).toBe('1 word');
+    }));
+    it('keyboard focus on a source or a highlight keeps it in view inside its scroller; nothing ever calls scrollIntoView', fakeAsync(() => {
+      const into = spyOn(Element.prototype, 'scrollIntoView');
+      document.body.appendChild(fixture.nativeElement);
+      load(many(20));
+      button('Show all (20)')!.click(); fixture.detectChanges();
+      const list = q('[data-sim-scroller="sources"]')!;
+      list.scrollTop = 0;
+      const last = qa('ol.sources button.source')[19];
+      last.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      const l = list.getBoundingClientRect(), r = last.getBoundingClientRect();
+      expect(list.scrollTop).toBeGreaterThan(0);
+      expect(r.bottom).toBeLessThanOrEqual(l.bottom + 0.5);
+      last.click(); fixture.detectChanges();
+      qa('mark')[0].click(); fixture.detectChanges();
+      expect(into).not.toHaveBeenCalled();
+    }));
+  });
+
+  describe('source type, the link between the list and the essay, Previous / Next, sort', () => {
+    const rowText = (i: number) => qa('ol.sources li')[i].querySelector('.source__text')!.textContent!.replace(/\s+/g, ' ').trim();
+    const counter = () => q('.match-nav__count')!.textContent!.trim();
+    const nav = (label: string) => qa('.match-nav button').find(b => b.textContent!.includes(label)) as HTMLButtonElement;
+    const current = () => qa('mark.similarity-mark--current').map(m => m.getAttribute('data-match'));
+    const many = () => report({ highlights: Array.from({ length: 20 }, (_, i) => ({ start: i, end: i + 1, sourceId: `s${i + 1}` })),
+      text: 'abcdefghijklmnopqrstuvwxyz', totalWords: 1,
+      sources: Array.from({ length: 20 }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, percent: 40 - i, words: 1, spans: [{ start: i, end: i + 1 }] })) });
+    afterEach(() => (fixture.nativeElement as HTMLElement).remove());
+
+    it('each source shows its type under its name; same student is not said twice; a removed essay has none; never a teacher', fakeAsync(() => {
+      load(report({ sources: [
+        src({ sourceId: 's1', number: 1, origin: 'web' }),
+        src({ sourceId: 's2', number: 2, kind: 'repository', origin: 'repository', label: 'Published or institutional source' }),
+        src({ sourceId: 's3', number: 3, kind: 'internal', origin: 'own_class', label: 'Another submission in Rubrilo' }),
+        src({ sourceId: 's4', number: 4, kind: 'internal', origin: 'other_class', label: 'Another submission in Rubrilo' }),
+        src({ sourceId: 's5', number: 5, kind: 'internal', origin: 'same_student', label: 'Same student, another assignment' }),
+        src({ sourceId: 's6', number: 6, kind: 'internal', origin: 'removed', label: 'A submission that was removed' })] }));
+      button('Show all (6)')!.click(); fixture.detectChanges();
+      expect([0, 1, 2, 3, 4, 5].map(rowText)).toEqual(['Internet source Web', 'Published or institutional source Academic or repository',
+        'Another submission in Rubrilo Rubrilo essay', 'Another submission in Rubrilo Another class', 'Same student, another assignment',
+        'A submission that was removed']);
+      expect(qa('ol.sources .source__type').length).toBe(4);
+      button('All sources')!.click(); fixture.detectChanges();
+      expect(qa('.all .source__type').map(x => x.textContent!.trim())).toEqual(['Web', 'Academic or repository', 'Rubrilo essay', 'Another class']);
+    }));
+
+    it('clicking a source scrolls the essay to its first highlight and pulses it; a source with no highlight of its own goes to the one with its words', fakeAsync(() => {
+      const into = spyOn(Element.prototype, 'scrollIntoView');
+      document.body.appendChild(fixture.nativeElement);
+      load(report({ sources: [...report().sources, src({ sourceId: 's5', number: 3, percent: 20, words: 2, sameAs: 1, spans: [{ start: 0, end: 10 }] })] }));
+      qa('ol.sources button.source')[1].click(); fixture.detectChanges();
+      expect(current()).toEqual(['1']);
+      expect(q('mark[data-match="1"]')!.classList).toContain('similarity-mark--pulse');
+      qa('ol.sources button.source')[2].click(); fixture.detectChanges();
+      expect(current()).toEqual(['0']);
+      expect(counter()).toBe('1 of 2');
+      tick(2000);
+      expect(q('mark.similarity-mark--pulse')).toBeNull();
+      expect(into).not.toHaveBeenCalled();
+    }));
+
+    it('clicking a highlight selects its source, shows it (past the top 5 too) and scrolls the list to it', fakeAsync(() => {
+      document.body.appendChild(fixture.nativeElement);
+      load(many());
+      expect(qa('ol.sources li').length).toBe(5);
+      (q('mark[data-match="19"]') as HTMLElement).click(); fixture.detectChanges();
+      expect(qa('ol.sources li').length).toBe(20);
+      const row = q('li[data-source="s20"]')!;
+      expect(row.querySelector('button.source')!.getAttribute('aria-expanded')).toBe('true');
+      const list = q('[data-sim-scroller="sources"]')!.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      expect(r.top).toBeGreaterThanOrEqual(list.top - 0.5);
+      expect(r.top).toBeLessThan(list.bottom);
+      expect(counter()).toBe('20 of 20');
+      expect(live()).toBe('Source 20 selected: Internet source, 21%.');
+    }));
+
+    it('Previous / Next step through the highlights in essay order with a counter, announced; they stay focusable at the ends', fakeAsync(() => {
+      load(report());
+      expect(counter()).toBe('2 matches');
+      expect(nav('Previous').getAttribute('aria-disabled')).toBe('true');
+      nav('Next').click(); fixture.detectChanges();
+      expect(counter()).toBe('1 of 2');
+      expect(current()).toEqual(['0']);
+      expect(live()).toBe('Match 1 of 2: source 1, Internet source.');
+      expect(fixture.componentInstance.selectedSourceId).toBe('s1');
+      nav('Next').click(); fixture.detectChanges();
+      expect(counter()).toBe('2 of 2');
+      expect(live()).toBe('Match 2 of 2: source 2, Another submission in Rubrilo.');
+      expect(nav('Next').getAttribute('aria-disabled')).toBe('true');
+      expect(nav('Next').disabled).toBeFalse();
+      nav('Next').click(); fixture.detectChanges();
+      expect(counter()).toBe('2 of 2');
+      nav('Previous').click(); fixture.detectChanges();
+      expect(counter()).toBe('1 of 2');
+      expect(q('.match-nav')!.getAttribute('role')).toBe('group');
+      expect(q('.match-nav')!.getAttribute('aria-label')).toBe('Matches in the essay');
+      tick(2000);
+    }));
+
+    it('with the highlights hidden, Previous and Next do nothing', fakeAsync(() => {
+      load(report());
+      q<HTMLInputElement>('.toggle input')!.click(); fixture.detectChanges();
+      expect(nav('Next').getAttribute('aria-disabled')).toBe('true');
+      nav('Next').click(); fixture.detectChanges();
+      expect(counter()).toBe('2 matches');
+    }));
+
+    it('sort: by percentage (default) or by order in the essay, in both tabs, announced; "Show first 5" in essay order', fakeAsync(() => {
+      const r = report({ highlights: [{ start: 0, end: 10, sourceId: 's2' }, { start: 11, end: 16, sourceId: 's1' }] });
+      load(r);
+      const sort = q<HTMLSelectElement>('#sim-sort')!;
+      expect(sort.value).toBe('percent');
+      expect(q('label[for="sim-sort"]')!.textContent!.trim()).toBe('Sort');
+      expect(qa('ol.sources .source__number').map(x => x.textContent!.trim())).toEqual(['1', '2']);
+      sort.value = 'essay'; sort.dispatchEvent(new Event('change')); fixture.detectChanges();
+      expect(qa('ol.sources .source__number').map(x => x.textContent!.trim())).toEqual(['2', '1']);
+      expect(live()).toBe('Sources sorted by order in the essay.');
+      button('All sources')!.click(); fixture.detectChanges();
+      expect(qa('.all__row .source__number').map(x => x.textContent!.trim())).toEqual(['2', '1', '–', '–']);
+      sort.value = 'percent'; sort.dispatchEvent(new Event('change')); fixture.detectChanges();
+      expect(live()).toBe('Sources sorted by percentage.');
+      fixture.destroy(); fixture = TestBed.createComponent(SimilarityReportPanel);
+      load(many());
+      const sort2 = q<HTMLSelectElement>('#sim-sort')!;
+      sort2.value = 'essay'; sort2.dispatchEvent(new Event('change')); fixture.detectChanges();
+      button('Show all (20)')!.click(); fixture.detectChanges();
+      expect(button('Show first 5')).toBeDefined();
+      button('Show first 5')!.click(); fixture.detectChanges();
+      expect(live()).toBe('Showing the first 5 of 20 sources.');
+    }));
+  });
+
+  describe('settings (teacher only, saved with the report)', () => {
+    const open = () => { button('Settings')!.click(); fixture.detectChanges(); };
+    const minWords = () => q<HTMLSelectElement>('#sim-min-words')!;
+    const choose = (n: number) => { minWords().value = String(n); minWords().dispatchEvent(new Event('change')); fixture.detectChanges(); };
+    const withMin = (n: number, over: Partial<SimilarityReport> = {}) => report({ settings: { excludeQuotes: true, minMatchWords: 8, viewMinMatchWords: n }, ...over });
+
+    it('a Settings button opens a small panel: quotes (read-only) and "Exclude matches shorter than N words" from the check\'s minimum to 50', fakeAsync(() => {
+      load(withMin(8));
+      const toggle = button('Settings')!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(q('#sim-settings')).toBeNull();
+      open();
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(toggle.getAttribute('aria-controls')).toBe('sim-settings');
+      const panel = q('#sim-settings')!;
+      expect(panel.textContent).toContain('Quotes excluded');
+      expect(panel.textContent).toContain('Set when the check runs.');
+      expect(panel.querySelector('input')).toBeNull();   // quotes cannot be switched here
+      expect(q('label[for="sim-min-words"]')!.textContent!.trim()).toBe('Exclude matches shorter than');
+      const options = Array.from(minWords().options).map(o => Number(o.value));
+      expect(options[0]).toBe(8);
+      expect(options[options.length - 1]).toBe(50);
+      expect(options.length).toBe(43);
+      expect(minWords().value).toBe('8');
+    }));
+    it('choosing N saves it at once; the new percentage is shown and announced', fakeAsync(() => {
+      load(withMin(8));
+      open();
+      choose(12);
+      const req = http.expectOne(`${API}/sources/settings`);
+      expect(req.request.body).toEqual({ minMatchWords: 12, revision: 4, requestId: jasmine.stringMatching(/^sim_/) });
+      req.flush({ success: true, data: withMin(12, { revision: 5, overallPercent: 20, matchedWords: 2 }) });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(live()).toBe('Matches shorter than 12 words are not counted now. Similarity is now 20%.');
+      expect(text()).toContain('20% of the essay matches other text');
+      expect(minWords().value).toBe('12');
+    }));
+    it('choices made while a save runs are not lost: the latest one is saved next, with the new revision', fakeAsync(() => {
+      load(withMin(8));
+      open();
+      choose(12);
+      const first = http.expectOne(`${API}/sources/settings`);
+      choose(15); choose(20);
+      http.expectNone(`${API}/sources/settings`);
+      first.flush({ success: true, data: withMin(12, { revision: 5 }) });
+      flushMicrotasks(); fixture.detectChanges();
+      const second = http.expectOne(`${API}/sources/settings`);
+      expect(second.request.body).toEqual({ minMatchWords: 20, revision: 5, requestId: jasmine.stringMatching(/^sim_/) });
+      second.flush({ success: true, data: withMin(20, { revision: 6 }) });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(minWords().value).toBe('20');
+    }));
+    it('a choice that changes nothing sends nothing; a stale revision reloads the report and says so', fakeAsync(() => {
+      load(withMin(10));
+      open();
+      choose(10);
+      http.expectNone(`${API}/sources/settings`);
+      choose(14);
+      http.expectOne(`${API}/sources/settings`).flush({ success: false, code: 'SIMILARITY_REVISION_CONFLICT', data: withMin(16, { revision: 9 }) },
+        { status: 409, statusText: 'Conflict' });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(live()).toBe('This report changed and has been reloaded.');
+      expect(minWords().value).toBe('16');
+    }));
+    it('on a phone-width panel the settings panel stays inside the overview column (never past its left or right edge)', fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.cssText = 'display: block; width: 300px;';
+      document.body.appendChild(host);
+      load(withMin(8));
+      open();
+      const column = q('.layout__overview')!.getBoundingClientRect();
+      const panel = q('#sim-settings')!.getBoundingClientRect();
+      expect(panel.left).toBeGreaterThanOrEqual(column.left - 0.5);
+      expect(panel.right).toBeLessThanOrEqual(column.right + 0.5);
+      host.remove();
+    }));
+    it('Escape closes the panel and puts focus back on Settings; quotes included and an older report (no teacher minimum) read right', fakeAsync(() => {
+      document.body.appendChild(fixture.nativeElement);
+      load(report({ settings: { excludeQuotes: false, minMatchWords: 10 } }));
+      open();
+      expect(q('#sim-settings')!.textContent).toContain('Quotes included');
+      expect(minWords().value).toBe('10');
+      expect(Number(minWords().options[0].value)).toBe(10);
+      q('#sim-settings')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(q('#sim-settings')).toBeNull();
+      expect(document.activeElement).toBe(button('Settings')!);
+      (fixture.nativeElement as HTMLElement).remove();
+    }));
+  });
+
   describe('own percentages with many overlapping sources (20 near-identical copies)', () => {
     const many = () => report({ overallPercent: 92, matchedWords: 9, totalWords: 10, highlights: [{ start: 0, end: 10, sourceId: 's1' }],
       sources: Array.from({ length: 20 }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, kind: 'internal', label: 'Another submission in Rubrilo',
@@ -318,10 +616,10 @@ describe('SimilarityReportPanel', () => {
 
     it('the popup says which other sources share the passage; a source shown after Show all can be excluded', fakeAsync(() => {
       load(many());
-      qa('ol.sources button')[0].click(); fixture.detectChanges();
+      qa('ol.sources button.source')[0].click(); fixture.detectChanges();
       expect(q('.detail')!.textContent).toContain('Also in sources 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20');
       button('Show all (20)')!.click(); fixture.detectChanges();
-      qa('ol.sources button')[19].click(); fixture.detectChanges();
+      qa('ol.sources button.source')[19].click(); fixture.detectChanges();   // the source rows (an open source's details hold buttons too)
       expect(q('.detail')!.textContent).toContain('Also in source 1');
       expect(q('.detail')!.textContent).toContain('same text as source 1');
       button('Exclude this source')!.click();
@@ -360,7 +658,9 @@ describe('SimilarityText', () => {
   it('each highlight shows its number as text, is a keyboard button with a label, and selects its source', () => {
     const el = render('one two three', [{ start: 4, end: 7, sourceId: 's1' }], [src({})]);
     const mark = el.querySelector('mark')!;
-    expect(mark.textContent).toBe('two1');
+    expect(mark.textContent).toBe('1two');
+    expect(mark.firstElementChild!.tagName).toBe('SUP');
+    expect(mark.firstElementChild!.getAttribute('aria-hidden')).toBe('true');
     expect(mark.getAttribute('tabindex')).toBe('0');
     expect(mark.getAttribute('role')).toBe('button');
     expect(mark.getAttribute('aria-label')).toBe('Source 1, Internet source, 20%');
@@ -369,7 +669,7 @@ describe('SimilarityText', () => {
     mark.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     mark.click();
     expect(seen).toEqual(['s1', 's1']);
-    expect(el.textContent).toBe('one two1 three');
+    expect(el.textContent).toBe('one 1two three');
   });
   it('text stays text (no HTML), a highlight of a source without a number is not marked, page breaks are dropped', () => {
     const el = render('<b>x</b> y\fz', [{ start: 0, end: 8, sourceId: 's9' }], [src({ sourceId: 's9', number: null })]);
@@ -379,11 +679,42 @@ describe('SimilarityText', () => {
   });
   it('line breaks inside a paragraph flow as spaces; paragraph breaks stay; highlights keep their words', () => {
     const el = render('one two\nthree four\n\nfive', [{ start: 4, end: 13, sourceId: 's1' }], [src({})]);
-    expect(el.textContent).toBe('one two three1 four\n\nfive');
-    expect(el.querySelector('mark')!.textContent).toBe('two three1');
+    expect(el.textContent).toBe('one 1two three four\n\nfive');
+    expect(el.querySelector('mark')!.textContent).toBe('1two three');
   });
   it('positions after a page break still land on the right words', () => {
     const el = render('ab\fcd ef', [{ start: 3, end: 5, sourceId: 's1' }], [src({})]);
-    expect(el.querySelector('mark')!.textContent).toBe('cd1');
+    expect(el.querySelector('mark')!.textContent).toBe('1cd');
+  });
+  it('numbers the matches in essay order (data-match 0, 1, ...); the current one is marked; a click or Enter reports its index', () => {
+    const el = render('aa bb cc dd ee', [{ start: 9, end: 11, sourceId: 's2' }, { start: 0, end: 2, sourceId: 's1' }],
+      [src({}), src({ sourceId: 's2', number: 2 })]);
+    const marks = Array.from(el.querySelectorAll('mark'));
+    expect(marks.map(m => m.getAttribute('data-match'))).toEqual(['0', '1']);
+    expect(marks.map(m => m.textContent)).toEqual(['1aa', '2dd']);
+    const picked: number[] = [];
+    fixture.componentInstance.selectMatch.subscribe((i: number) => picked.push(i));
+    marks[1].click();
+    marks[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(picked).toEqual([1, 0]);
+    fixture.componentRef.setInput('currentMatch', 1);
+    fixture.detectChanges();
+    expect(marks[1].classList).toContain('similarity-mark--current');
+    expect(marks[0].classList).not.toContain('similarity-mark--current');
+  });
+  it('buildSegments: the match list in essay order with the server offsets (for Previous / Next and jumping to a source)', () => {
+    const segs = buildSegments('ab\fcd ef gh', [{ start: 9, end: 11, sourceId: 's1' }, { start: 3, end: 5, sourceId: 's1' }], [src({})]);
+    const matches = segs.filter(x => x.match !== null);
+    expect(matches.map(x => [x.match, x.text, x.start, x.end])).toEqual([[0, 'cd', 3, 5], [1, 'gh', 9, 11]]);
+    expect(segs.map(x => x.text).join('')).toBe('abcd ef gh');
+  });
+  it('the badge is inline before the words (it takes its own space: it never covers the text)', () => {
+    document.body.appendChild(fixture.nativeElement);
+    const el = render('one two three', [{ start: 4, end: 7, sourceId: 's1' }], [src({})]);
+    const sup = el.querySelector('mark sup') as HTMLElement;
+    expect(getComputedStyle(sup).position).toBe('static');
+    const range = document.createRange(); range.selectNodeContents(el.querySelector('mark')!.lastChild!);
+    expect(sup.getBoundingClientRect().right).toBeLessThanOrEqual(range.getBoundingClientRect().left + 0.5);
+    (fixture.nativeElement as HTMLElement).remove();
   });
 });

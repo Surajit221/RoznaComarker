@@ -65,6 +65,14 @@ describe('SimilarityApiService', () => {
     await all;
   });
 
+  it('the minimum match length: POST sources/settings { minMatchWords, revision, requestId }', async () => {
+    const out = api.setMinMatchWords('s 1', 12, 5, 'sim_z');
+    const req = http.expectOne(`${API}/submissions/s%201/sources/settings`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ minMatchWords: 12, revision: 5, requestId: 'sim_z' });
+    req.flush({ success: true, data: REPORT });
+    expect(await out).toEqual(REPORT);
+  });
   it('the PDF is a blob; the notice is null when unavailable', async () => {
     const pdf = api.pdf('s1');
     const p = http.expectOne(`${API}/submissions/s1/pdf`);

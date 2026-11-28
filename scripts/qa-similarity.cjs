@@ -6,8 +6,13 @@
 //      aria-expanded, focus on the heading), the panel before a check, Check similarity, the report (overall %, numbered sources, numbered
 //      highlights), select a source, exclude it (announced), All sources: Excluded (1), Restore all, Check again, Close (focus back, the
 //      button shows the percentage), and switching to Review corrections closes the view. No similarity card at the bottom of the page.
-//   2. Screens at 1280, 900, 390 and 320 px with the view open and a completed report: screenshot, console errors, failed calls, horizontal
-//      overflow, and ONE vertical scroll container with the document no taller than the window.
+//   1b. The Match Overview at 1280 px with 20 sources: the two panel scrollers (named, focusable), a fixed height that does not grow with
+//      the sources, Exclude selected outside the list, the source type lines, a source opening at its highlight and a highlight opening its
+//      source (both scrolled into their panel only), Previous / Next with the keyboard and the counter, sort, the settings (shortest match
+//      counted, saved and announced), the word count, and the number badges never covering words (page and PDF layout).
+//   2. Screens at 1280, 900, 390 and 320 px with the view open and a completed report (20 sources): screenshot, console errors, failed calls,
+//      horizontal overflow, ONE page-level vertical scroll container with the document no taller than the window, the two panel scrollers as
+//      the only inner scrollers, and the badges never covering words.
 //   4. The page scroll at 1920x960 and 1280x720, and at the window sizes browser zoom 90/110/125% gives at 1920x960, with the view loading,
 //      loaded and after Check again: exactly one vertical scroll container (the layout's main area); document height = window height.
 //   3. The essay's own student and the guest never see a similarity panel on their pages (none in the DOM).
@@ -70,10 +75,10 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
   const otherStudent = await student(other.klass, 'qa-other-student');
   const tail = words.slice(Math.max(0, words.length - 10)).join(' ');
   const otherEssay = await essay({ ...other, studentUser: otherStudent.user, text: `Different start. ${tail} end.` });
-  // Six more near-identical copies in other teachers' classes (synthetic: the fixture's own words), so there are more than five sources that
-  // overlap: every one must show its own percentage, none 0%.
+  // Eighteen more near-identical copies in other teachers' classes (synthetic: the fixture's own words), so there are 20 sources that
+  // overlap: every one must show its own percentage, none 0%, and the list must scroll inside its panel.
   const copies = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 18; i++) {
     const c = await classWithEssay({ label: `qa-copy-${i}` });
     const st = await student(c.klass, `qa-copy-student-${i}`);
     copies.push(await essay({ ...c, studentUser: st.user, text: `Copy ${i} starts. ${words.slice(0, Math.max(8, words.length - 2 - i)).join(' ')} end.` }));
@@ -125,25 +130,48 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     const width = document.documentElement.clientWidth;
     const scroll = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
     const offenders = [];
-    if (scroll > width + 1) for (const el of document.querySelectorAll('app-similarity-report *')) {
+    // past either edge of the window (an element sticking out on the left makes no scrollbar, so every element is measured)
+    for (const el of document.querySelectorAll('app-similarity-report *')) {
       const r = el.getBoundingClientRect();
-      if (r.width && r.right > width + 1) { offenders.push(`${el.tagName.toLowerCase()}.${String(el.className || '').split(/\s+/).slice(0, 2).join('.')} (right ${Math.round(r.right)})`); if (offenders.length >= 5) break; }
+      if (r.width && (r.right > width + 1 || r.left < -1)) { offenders.push(`${el.tagName.toLowerCase()}.${String(el.className || '').split(/\s+/).slice(0, 2).join('.')} (right ${Math.round(r.right)})`); if (offenders.length >= 5) break; }
     }
     return { overflowing: scroll > width + 1, panelOffenders: offenders };
   });
-  /** Every element that scrolls vertically, and the document height against the window (one scroll container, no page scroll). */
+  /**
+   * Every element that scrolls vertically, split into page-level scrollers (outside the similarity panel) and the panel's inner scrollers
+   * (named by data-sim-scroller when they are one of its two panels), and the document height against the window.
+   */
   const scrollState = page => page.evaluate(() => {
     const scrollers = [];
+    const inner = [];
     for (const el of [document.documentElement, ...document.querySelectorAll('body *')]) {
       const cs = getComputedStyle(el);
       const scrolls = el === document.documentElement ? el.scrollHeight > innerHeight + 1 : ['auto', 'scroll'].includes(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
-      if (scrolls) scrollers.push(el === document.documentElement ? 'document' : `${el.tagName.toLowerCase()}.${String(el.className || '').split(/\s+/).slice(0, 2).join('.')}`);
+      if (!scrolls) continue;
+      const name = el === document.documentElement ? 'document' : `${el.tagName.toLowerCase()}.${String(el.className || '').split(/\s+/).slice(0, 2).join('.')}`;
+      if (el !== document.documentElement && el.closest('app-similarity-report')) inner.push(el.getAttribute('data-sim-scroller') ? `panel:${el.getAttribute('data-sim-scroller')}` : name);
+      else scrollers.push(name);
     }
-    return { scrollers, documentHeight: document.documentElement.scrollHeight, windowHeight: innerHeight };
+    return { scrollers, inner, documentHeight: document.documentElement.scrollHeight, windowHeight: innerHeight };
   });
-  // Exactly one vertical scroller: the layout's main area (wide screens; the document then must not scroll too) or the document itself
-  // (narrower screens, where the layout lets the page scroll).
-  const oneScroll = state => state.scrollers.length === 1 && (state.scrollers[0] === 'document' || state.documentHeight <= state.windowHeight + 1);
+  // Exactly one page-level vertical scroller: the layout's main area (wide screens; the document then must not scroll too) or the document
+  // itself (narrower screens, where the layout lets the page scroll). Inside the panel, only its two scrollers (essay text, source list).
+  const oneScroll = state => state.scrollers.length === 1 && (state.scrollers[0] === 'document' || state.documentHeight <= state.windowHeight + 1)
+    && state.inner.every(x => x === 'panel:text' || x === 'panel:sources');
+  /** Every highlight's number badge sits before its words and covers none of them (on screen). */
+  const badgeCheck = page => page.evaluate(() => {
+    const bad = [];
+    const marks = [...document.querySelectorAll('app-similarity-report mark.similarity-mark')];
+    for (const m of marks) {
+      const sup = m.querySelector('sup');
+      const textNode = [...m.childNodes].find(n => n.nodeType === 3);
+      if (!sup || !textNode || m.firstElementChild !== sup) { bad.push('badge not first'); continue; }
+      const s = sup.getBoundingClientRect();
+      const range = document.createRange(); range.selectNodeContents(textNode);
+      if ([...range.getClientRects()].some(t => s.left < t.right - 0.5 && s.right > t.left + 0.5 && s.top < t.bottom - 0.5 && s.bottom > t.top + 0.5)) bad.push(m.getAttribute('data-match'));
+    }
+    return { marks: marks.length, overlapping: bad };
+  });
   const toggleState = page => page.evaluate(() => {
     const b = document.querySelector('[data-similarity-toggle]');
     return b ? { label: b.querySelector('span:last-child')?.textContent?.trim(), expanded: b.getAttribute('aria-expanded'), focused: document.activeElement === b } : null;
@@ -159,13 +187,14 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     await page.evaluate(() => document.querySelector('app-similarity-report')?.scrollIntoView({ block: 'start' }));
     await sleep(300);
     await page.screenshot({ path: file, fullPage: false });
-    const entry = { name, screenshot: path.basename(file), console: [...seen.console], calls: [...seen.calls], ...(await overflow(page)), scroll: await scrollState(page) };
+    const entry = { name, screenshot: path.basename(file), console: [...seen.console], calls: [...seen.calls], ...(await overflow(page)), scroll: await scrollState(page),
+      badges: await badgeCheck(page) };
     report.screens.push(entry);
     // A similarity call or console error, or overflow inside the panel, is a failure. Other page items (the fixture's essay image, the
     // teacher-evaluation 404 before one is saved, the writing-model 404 while that feature is off) are listed as page notes.
     const own = [...entry.calls, ...entry.console].filter(x => /similarity/i.test(x));
     entry.pageNotes = [...entry.calls, ...entry.console].filter(x => !/similarity/i.test(x));
-    if (own.length || entry.panelOffenders.length || !oneScroll(entry.scroll)) report.failures.push(name);
+    if (own.length || entry.panelOffenders.length || !oneScroll(entry.scroll) || entry.badges.overlapping.length) report.failures.push(name);
   }
   const step = (flow, label, ok, detail) => { flow.steps.push({ step: label, ok: Boolean(ok), ...(detail === undefined ? {} : { detail }) }); if (!ok) report.failures.push(`${flow.name}: ${label}`); return ok; };
 
@@ -201,7 +230,7 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     {
       const withSpans = api.sources.filter(x => x.number).findIndex(x => x.spans);
       if (withSpans >= 5) await clickButton(page, 'Show all');
-      await page.evaluate(i => document.querySelectorAll('ol.sources button')[i]?.click(), Math.max(0, withSpans));
+      await page.evaluate(i => document.querySelectorAll('ol.sources button.source')[i]?.click(), Math.max(0, withSpans));
     }
     step(flow, 'selecting a source shows its matched text', await waitFor(async () => page.evaluate(() => Boolean(document.querySelector('.detail blockquote')))));
     await shoot('report-selected-1280', page, seen);
@@ -235,7 +264,7 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
           && (document.querySelector('app-similarity-report [aria-live="polite"]')?.textContent || '').includes(`Showing all ${n} sources`), counted.length)),
         { apiCounted: counted.length, clickedShowAll, rows: await page.evaluate(() => document.querySelectorAll('ol.sources li').length), live: await page.evaluate(() => document.querySelector('app-similarity-report [aria-live="polite"]')?.textContent) });
       await shoot('show-all-1280', page, seen);
-      await page.evaluate(() => document.querySelectorAll('ol.sources button')[1]?.click());
+      await page.evaluate(() => document.querySelectorAll('ol.sources button.source')[1]?.click());
       step(flow, 'the popup says which other sources share the passage', await waitFor(async () => page.evaluate(() => /Also in sources? \d/.test(document.querySelector('.detail')?.textContent || ''))));
       await shoot('popup-also-in-1280', page, seen);
       await clickButton(page, 'Show top 5');
@@ -256,6 +285,148 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     await context.close();
   }
 
+  // ---- 1b. The Match Overview with 20 sources at 1280 px: scrollers, both-way jumps, Previous / Next, sort, settings, word count, badges ----
+  {
+    const flow = { name: 'match overview 1280', steps: [] }; report.flows.push(flow);
+    const { page, context, seen } = await open(VIEWPORTS[0], teacherToken, teacherUrl);
+    await openView(page);
+    await waitFor(async () => (await panelText(page)).includes('of the essay matches other text'));
+    const api = await page.evaluate(async (id) => (await (await fetch(`/api/similarity/submissions/${id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('backend_jwt')}` } })).json()).data, String(fixture.IDS.registered));
+    const counted = api.sources.filter(x => x.number);
+    report.notes.push(`match overview: ${counted.length} counted sources, ${api.highlights.length} highlights, ${api.totalWords} words`);
+    step(flow, '20 counted sources', counted.length === 20, counted.length);
+    const names = await page.evaluate(() => [...document.querySelectorAll('[data-sim-scroller]')].map(x => [x.getAttribute('data-sim-scroller'), x.getAttribute('tabindex'), x.getAttribute('role'), x.getAttribute('aria-label')]));
+    step(flow, 'two panel scrollers: focusable, with an accessible name', JSON.stringify(names) === JSON.stringify([['text', '0', 'region', 'Essay text'], ['sources', '0', 'region', 'Source list']]), names);
+    const sizes = () => page.evaluate(() => ({ layout: Math.round(document.querySelector('app-similarity-report .layout').getBoundingClientRect().height), doc: document.documentElement.scrollHeight,
+      main: Math.max(...[...document.querySelectorAll('main, .main, [class*="content"]')].map(x => x.scrollHeight), 0),
+      list: (() => { const l = document.querySelector('[data-sim-scroller="sources"]'); return { scroll: l.scrollHeight, client: l.clientHeight }; })(), win: innerHeight }));
+    const top5 = await sizes();
+    await clickButton(page, 'Show all (');
+    await sleep(300);
+    const all = await sizes();
+    step(flow, 'Show all: the list scrolls inside its panel; the layout and the page keep their height (about 80% of the window)',
+      all.list.scroll > all.list.client && all.layout === top5.layout && all.main === top5.main && all.layout <= Math.max(420, all.win * 0.8) + 1, { top5, all });
+    step(flow, 'scroll: one page scroller, only the two panel scrollers inside', oneScroll(await scrollState(page)), await scrollState(page));
+    const types = await page.evaluate(() => [...document.querySelectorAll('ol.sources .source__type')].map(x => x.textContent.trim()));
+    step(flow, 'source type lines in the known words only', types.length > 0 && types.every(t => ['Web', 'Academic or repository', 'Rubrilo essay', 'Same student, another assignment', 'Another class'].includes(t)),
+      [...new Set(types)]);
+    step(flow, 'another teacher\'s essay reads "Another class"', types.includes('Another class'), [...new Set(types)]);
+    // a highlight opens its source in the list (past the top 5): click the last highlight
+    const lastMatch = await page.evaluate(() => { const m = [...document.querySelectorAll('mark.similarity-mark')].pop(); m.click(); return m.getAttribute('data-match'); });
+    await sleep(300);
+    const fromText = await page.evaluate(() => {
+      const list = document.querySelector('[data-sim-scroller="sources"]').getBoundingClientRect();
+      const b = document.querySelector('ol.sources button.source[aria-expanded="true"]');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return { visible: r.top >= list.top - 1 && r.bottom <= list.bottom + 1, number: b.querySelector('.source__number').textContent.trim(), live: document.querySelector('app-similarity-report [aria-live="polite"]').textContent };
+    });
+    step(flow, 'a highlight opens its source, scrolled into view in the list, announced', Boolean(fromText?.visible && /^Source \d+ selected/.test(fromText.live)), { lastMatch, fromText });
+    // a source opens at its first highlight in the essay (pulsed): click the first row
+    await page.evaluate(() => document.querySelector('[data-sim-scroller="sources"]').scrollTop = 0);
+    await page.evaluate(() => document.querySelectorAll('ol.sources button.source')[0].click());
+    await page.evaluate(() => document.querySelectorAll('ol.sources button.source')[0].getAttribute('aria-expanded') === 'true' || document.querySelectorAll('ol.sources button.source')[0].click());
+    await sleep(150);
+    const toText = await page.evaluate(() => {
+      const box = document.querySelector('[data-sim-scroller="text"]').getBoundingClientRect();
+      const m = document.querySelector('mark.similarity-mark--current');
+      if (!m) return null;
+      const r = m.getBoundingClientRect();
+      return { visible: r.top >= box.top - 1 && r.top <= box.bottom, pulse: m.classList.contains('similarity-mark--pulse'), match: m.getAttribute('data-match') };
+    });
+    step(flow, 'a source opens at its first highlight in the essay, scrolled into the text panel and pulsed', Boolean(toText?.visible && toText.pulse), toText);
+    await shoot('match-overview-selected-1280', page, seen);
+    // Previous / Next with the keyboard
+    const counter = () => page.evaluate(() => document.querySelector('.match-nav__count').textContent.trim());
+    const before = await counter();
+    await page.evaluate(() => [...document.querySelectorAll('.match-nav button')].find(b => b.textContent.includes('Next')).focus());
+    await page.keyboard.press('Enter');
+    await sleep(200);
+    const afterNext = await counter();
+    await page.keyboard.press('Enter');
+    await sleep(200);
+    const afterTwo = await counter();
+    const nextLive = await page.evaluate(() => document.querySelector('app-similarity-report [aria-live="polite"]').textContent);
+    const focusKept = await page.evaluate(() => document.activeElement?.textContent?.includes('Next'));
+    // expected from the real count: Next goes one further and stops at the last match (it never wraps)
+    const pos = text => { const m = /^(\d+) of (\d+)$/.exec(text); return m ? { i: Number(m[1]), n: Number(m[2]) } : { i: 0, n: Number(/^(\d+)/.exec(text)?.[1] || 0) }; };
+    const start = pos(before);
+    const want1 = `${Math.min(start.i + 1, start.n)} of ${start.n}`, want2 = `${Math.min(start.i + 2, start.n)} of ${start.n}`;
+    step(flow, 'Next with the keyboard moves the counter (stopping at the last match), is announced, and keeps focus', start.n > 1 && afterNext === want1 && afterTwo === want2
+      && /^Match \d+ of \d+: source \d+/.test(nextLive) && focusKept, { before, afterNext, afterTwo, want1, want2, nextLive, focusKept });
+    await page.evaluate(() => [...document.querySelectorAll('.match-nav button')].find(b => b.textContent.includes('Previous')).click());
+    await sleep(150);
+    step(flow, 'Previous steps back', (await counter()) === `${Math.max(pos(afterTwo).i - 1, 1)} of ${start.n}`, await counter());
+    // the essay scroller follows the current match
+    const followed = await page.evaluate(() => {
+      const box = document.querySelector('[data-sim-scroller="text"]').getBoundingClientRect();
+      const r = document.querySelector('mark.similarity-mark--current').getBoundingClientRect();
+      return r.top >= box.top - 1 && r.top <= box.bottom;
+    });
+    step(flow, 'the current match is visible in the text panel', followed);
+    // sort by order in the essay: the first row is the source of the first highlight
+    await page.select('#sim-sort', 'essay');
+    await sleep(200);
+    const firstRow = await page.evaluate(() => document.querySelector('ol.sources .source__number').textContent.trim());
+    const firstMarkNumber = await page.evaluate(() => document.querySelector('mark.similarity-mark sup').textContent.trim());
+    step(flow, 'sort by order in the essay: the first source is the first highlight\'s', firstRow === firstMarkNumber, { firstRow, firstMarkNumber });
+    await page.select('#sim-sort', 'percent');
+    // settings: raise the shortest match counted, then back
+    await clickButton(page, 'Settings');
+    await sleep(150);
+    const settingsText = await page.evaluate(() => document.querySelector('#sim-settings')?.innerText || '');
+    step(flow, 'settings: quotes read-only, the shortest match counted from the check\'s minimum', /Quotes (excluded|included)/.test(settingsText) && /Exclude matches shorter than/.test(settingsText), settingsText.replace(/\s+/g, ' '));
+    const overallBefore = await page.evaluate(() => document.querySelector('.overall__value').textContent.trim());
+    await page.select('#sim-min-words', '40');
+    const changed = await waitFor(async () => page.evaluate(() => /Matches shorter than 40 words are not counted now\. Similarity is now/.test(document.querySelector('app-similarity-report [aria-live="polite"]').textContent)), 10000);
+    const overallAfter = await page.evaluate(() => document.querySelector('.overall__value').textContent.trim());
+    const server = await page.evaluate(async (id) => (await (await fetch(`/api/similarity/submissions/${id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('backend_jwt')}` } })).json()).data, String(fixture.IDS.registered));
+    step(flow, 'shortest match 40: saved, announced, the overall is the server\'s', changed && server.settings.viewMinMatchWords === 40 && overallAfter === `${server.overallPercent}%`,
+      { overallBefore, overallAfter, server: server.overallPercent, setting: server.settings });
+    await shoot('settings-1280', page, seen);
+    await page.select('#sim-min-words', String(server.settings.minMatchWords));
+    step(flow, 'back to the check\'s minimum: the overall is back', await waitFor(async () => page.evaluate(b => document.querySelector('.overall__value').textContent.trim() === b, overallBefore), 10000));
+    await page.keyboard.press('Escape');
+    // the word count
+    const words = await page.evaluate(() => document.querySelector('.text-footer')?.textContent?.trim());
+    step(flow, 'the word count under the text', words === `${api.totalWords} ${api.totalWords === 1 ? 'word' : 'words'}`, words);
+    // All sources: Exclude selected stays visible below the list, even with the list scrolled to its end
+    await clickButton(page, 'All sources');
+    await page.evaluate(() => { const l = document.querySelector('[data-sim-scroller="sources"]'); l.scrollTop = l.scrollHeight; });
+    await sleep(150);
+    const bar = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('app-similarity-report button')].find(x => x.textContent.trim().startsWith('Exclude selected'));
+      const aside = document.querySelector('.layout__overview').getBoundingClientRect();
+      const r = b.getBoundingClientRect();
+      return { inScroller: Boolean(b.closest('[data-sim-scroller]')), inAside: r.top >= aside.top && r.bottom <= aside.bottom + 1 };
+    });
+    step(flow, 'Exclude selected stays below the list, outside the scroller', !bar.inScroller && bar.inAside, bar);
+    await shoot('all-sources-20-1280', page, seen);
+    const badges = await badgeCheck(page);
+    step(flow, 'every number badge sits before its words and covers none (page)', badges.marks > 0 && !badges.overlapping.length, badges);
+    // the PDF layout: the same view rendered with the PDF's HTML, measured in the browser
+    const { renderSimilarityHtml } = need('src/services/similarity/pdfHtml');
+    const pdfPage = await context.newPage();
+    await pdfPage.setViewport({ width: 703, height: 1000 });
+    const restored = await page.evaluate(async (id) => (await (await fetch(`/api/similarity/submissions/${id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('backend_jwt')}` } })).json()).data, String(fixture.IDS.registered));
+    await pdfPage.setContent(renderSimilarityHtml(restored, { generatedAt: new Date() }));
+    const pdfBadges = await pdfPage.evaluate(() => {
+      const bad = [];
+      const marks = [...document.querySelectorAll('.essay mark')];
+      for (const m of marks) {
+        const sup = m.querySelector('sup').getBoundingClientRect();
+        const t = [...m.childNodes].find(n => n.nodeType === 3);
+        const r = document.createRange(); r.selectNodeContents(t);
+        if ([...r.getClientRects()].some(x => sup.left < x.right - 0.5 && sup.right > x.left + 0.5 && sup.top < x.bottom - 0.5 && sup.bottom > x.top + 0.5)) bad.push(m.className);
+      }
+      return { marks: marks.length, overlapping: bad, types: [...document.querySelectorAll('.type')].map(x => x.textContent) };
+    });
+    step(flow, 'PDF layout: every badge sits before its words and covers none; type lines present', pdfBadges.marks > 0 && !pdfBadges.overlapping.length && pdfBadges.types.length > 0,
+      { marks: pdfBadges.marks, overlapping: pdfBadges.overlapping, types: [...new Set(pdfBadges.types)] });
+    await pdfPage.screenshot({ path: path.join(out, 'pdf-layout.png'), fullPage: true });
+    await context.close();
+  }
+
   // ---- 2. Screens at four widths (completed report) ----
   for (const viewport of VIEWPORTS) {
     const { page, context, seen } = await open(viewport, teacherToken, teacherUrl);
@@ -263,6 +434,13 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     const ready = await waitFor(async () => (await panelText(page)).includes('of the essay matches other text'));
     if (!ready) report.failures.push(`screen ${viewport.name}: report not shown`);
     await shoot(`report-${viewport.name}`, page, seen);
+    await clickButton(page, 'Show all (');
+    await page.evaluate(() => document.querySelectorAll('ol.sources button.source')[2]?.click());
+    await sleep(300);
+    await shoot(`report-show-all-${viewport.name}`, page, seen);
+    await clickButton(page, 'Settings');
+    await sleep(200);
+    await shoot(`settings-${viewport.name}`, page, seen);
     await context.close();
   }
 

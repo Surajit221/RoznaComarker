@@ -29,105 +29,162 @@
       @if (hasResult && externalText) { <p class="message message--muted">{{ externalText }}</p> }
 
       @if (hasResult) {
+      <!-- A fixed height (about 80% of the window): the essay text and the source list scroll inside their own panels, so the page never
+           grows with the number of sources. Scrolling to an item only moves its panel (scrollWithin), never the page. -->
       <div class="layout">
         <div class="layout__text">
           <div class="text-tools">
             <label class="toggle"><input type="checkbox" [checked]="showHighlights" (change)="showHighlights = $any($event.target).checked" /> Show highlights</label>
+            <!-- aria-disabled, not disabled: at either end the button keeps keyboard focus -->
+            <div class="match-nav" role="group" aria-label="Matches in the essay">
+              <button type="button" class="btn btn--small" [attr.aria-disabled]="!canPrevious" (click)="step(-1)"><span aria-hidden="true">‹ </span>Previous</button>
+              <span class="match-nav__count">{{ matchCounter }}</span>
+              <button type="button" class="btn btn--small" [attr.aria-disabled]="!canNext" (click)="step(1)">Next<span aria-hidden="true"> ›</span></button>
+            </div>
           </div>
-          <app-similarity-text [text]="r.text" [highlights]="r.highlights" [sources]="r.sources" [selectedSourceId]="selectedSourceId"
-            [showHighlights]="showHighlights" (selectSource)="select($event)" />
+          <div class="scroller scroller--text" data-sim-scroller="text" tabindex="0" role="region" aria-label="Essay text" #textScroller
+            (focusin)="keepVisible($event, textScroller)">
+            <app-similarity-text [text]="r.text" [highlights]="r.highlights" [sources]="r.sources" [selectedSourceId]="selectedSourceId"
+              [showHighlights]="showHighlights" [currentMatch]="currentMatch" (selectMatch)="fromText($event)" />
+          </div>
+          <p class="text-footer">{{ r.totalWords }} {{ r.totalWords === 1 ? 'word' : 'words' }}</p>
         </div>
 
         <aside class="layout__overview" aria-label="Match overview">
-          <div class="overall">
-            <span class="overall__value">{{ overall }}</span>&ngsp;
-            <span class="overall__label">of the essay matches other text<br><small>{{ r.matchedWords }} of {{ r.totalWords }} words, each counted once</small></span>
-          </div>
-          <p class="overall__note">Overall counts each word once; sources can overlap.</p>
+          <div class="overview__top">
+            <div class="overall">
+              <span class="overall__value">{{ overall }}</span>&ngsp;
+              <span class="overall__label">of the essay matches other text<br><small>{{ r.matchedWords }} of {{ r.totalWords }} words, each counted once</small></span>
+            </div>
+            <p class="overall__note">Overall counts each word once; sources can overlap.</p>
 
-          <div class="tabs" role="tablist" aria-label="Sources">
-            <button type="button" role="tab" id="sim-tab-overview" [attr.aria-selected]="tab === 'overview'" aria-controls="sim-panel-overview"
-              [class.tab--active]="tab === 'overview'" (click)="tab = 'overview'">Match overview</button>
-            <button type="button" role="tab" id="sim-tab-all" [attr.aria-selected]="tab === 'all'" aria-controls="sim-panel-all"
-              [class.tab--active]="tab === 'all'" (click)="tab = 'all'">All sources ({{ r.sources.length }})</button>
+            <div class="tabs" role="tablist" aria-label="Sources">
+              <button type="button" role="tab" id="sim-tab-overview" [attr.aria-selected]="tab === 'overview'" aria-controls="sim-panel-overview"
+                [class.tab--active]="tab === 'overview'" (click)="tab = 'overview'">Match overview</button>
+              <button type="button" role="tab" id="sim-tab-all" [attr.aria-selected]="tab === 'all'" aria-controls="sim-panel-all"
+                [class.tab--active]="tab === 'all'" (click)="tab = 'all'">All sources ({{ r.sources.length }})</button>
+            </div>
+            <div class="list-tools">
+              <label for="sim-sort">Sort</label>
+              <select id="sim-sort" [value]="sortBy" (change)="setSort($any($event.target).value)">
+                <option value="percent">Percentage</option>
+                <option value="essay">Order in essay</option>
+              </select>
+              <div class="settings">
+                <button type="button" class="btn btn--small" #settingsButton [attr.aria-expanded]="settingsOpen" aria-controls="sim-settings"
+                  (click)="toggleSettings()">Settings</button>
+                @if (settingsOpen) {
+                  <div class="settings__panel" id="sim-settings" role="group" aria-labelledby="sim-settings-title" (keydown.escape)="closeSettings()">
+                    <h3 id="sim-settings-title">Similarity settings</h3>
+                    <p class="settings__row">@if (r.settings.excludeQuotes) {<span aria-hidden="true">✓ </span>Quotes excluded} @else {Quotes included}</p>
+                    <p class="settings__hint">Set when the check runs.</p>
+                    <label class="settings__label" for="sim-min-words">Exclude matches shorter than</label>
+                    <span class="settings__inline">
+                      <select id="sim-min-words" (change)="setMinWords($any($event.target).value)">
+                        @for (n of minWordOptions; track n) { <option [value]="n" [selected]="n === minWordsInUse">{{ n }}</option> }
+                      </select> words
+                    </span>
+                    <p class="settings__hint">From {{ minWordsFloor }} (the check's own minimum) to 50. Saved with this report; the percentages update at once.</p>
+                  </div>
+                }
+              </div>
+            </div>
           </div>
 
-          @if (tab === 'overview') {
-          <div role="tabpanel" id="sim-panel-overview" aria-labelledby="sim-tab-overview">
-            @if (!counted.length) { <p class="message message--good"><span aria-hidden="true">✓ </span>No matching text was found.</p> }
-            <ol class="sources" id="sim-source-list">
-              @for (s of visibleCounted; track s.sourceId) {
-                <li>
-                  <button type="button" class="source" [class.source--selected]="s.sourceId === selectedSourceId" [attr.aria-pressed]="s.sourceId === selectedSourceId"
-                    (click)="select(s.sourceId)">
-                    <span class="source__number" [style.background]="color(s.number)">{{ s.number }}</span>
-                    <span class="source__text"><b>{{ s.label }}</b>@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}@if (s.sameAs) {&ngsp;<span class="source__title">same text as source {{ s.sameAs }}</span>}</span>
-                    <span class="source__pct">{{ percentText(s) }}</span>
-                  </button>
-                </li>
-              }
-            </ol>
-            @if (counted.length > topCount) {
-              <button type="button" class="btn btn--link" [attr.aria-expanded]="showAllSources" aria-controls="sim-source-list" (click)="toggleShowAll()">
-                {{ showAllSources ? 'Show top ' + topCount : 'Show all (' + counted.length + ')' }}</button>
-            }
-          </div>
-          }
-
-          @if (tab === 'all') {
-          <div role="tabpanel" id="sim-panel-all" aria-labelledby="sim-tab-all">
-            <ul class="all">
-              @for (s of r.sources; track s.sourceId) {
-                @if (!s.excluded) {
-                  <li class="all__row">
-                    <label>
-                      <input type="checkbox" [checked]="checked.has(s.sourceId)" (change)="toggleChecked(s.sourceId, $any($event.target).checked)" [disabled]="busy" />
-                      <span class="source__number" [style.background]="color(s.number)">{{ s.number ?? '–' }}</span>
-                      <span class="source__text"><b>{{ s.label }}</b>@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}
-                        @if (!s.compared) {<span class="source__title">Found but not compared{{ s.approxWords ? ' (about ' + s.approxWords + ' words)' : '' }}</span>}</span>
+          <div class="scroller scroller--sources" data-sim-scroller="sources" tabindex="0" role="region" aria-label="Source list" #listScroller
+            (focusin)="keepVisible($event, listScroller)">
+            @if (tab === 'overview') {
+            <div role="tabpanel" id="sim-panel-overview" aria-labelledby="sim-tab-overview">
+              @if (!counted.length) { <p class="message message--good"><span aria-hidden="true">✓ </span>No matching text was found.</p> }
+              <ol class="sources" id="sim-source-list">
+                @for (s of visibleCounted; track s.sourceId) {
+                  <li [attr.data-source]="s.sourceId">
+                    <button type="button" class="source" [class.source--selected]="s.sourceId === selectedSourceId" [attr.aria-expanded]="s.sourceId === selectedSourceId"
+                      [attr.aria-controls]="s.sourceId === selectedSourceId ? 'sim-detail-' + s.sourceId : null" (click)="select(s.sourceId)">
+                      <span class="source__number" [style.background]="color(s.number)">{{ s.number }}</span>
+                      <span class="source__text"><b>{{ s.label }}</b>@if (typeText(s)) {&ngsp;<span class="source__type">{{ typeText(s) }}</span>}@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}@if (s.sameAs) {&ngsp;<span class="source__title">same text as source {{ s.sameAs }}</span>}</span>
                       <span class="source__pct">{{ percentText(s) }}</span>
-                    </label>
+                      <span class="source__chevron" aria-hidden="true"></span>
+                    </button>
+                    @if (s.sourceId === selectedSourceId) { <ng-container [ngTemplateOutlet]="detailTpl" [ngTemplateOutletContext]="{ $implicit: s }" /> }
                   </li>
                 }
+              </ol>
+              @if (counted.length > topCount) {
+                <button type="button" class="btn btn--link" [attr.aria-expanded]="showAllSources" aria-controls="sim-source-list" (click)="toggleShowAll()">
+                  {{ showAllSources ? collapseLabel : 'Show all (' + counted.length + ')' }}</button>
               }
-            </ul>
-            <button type="button" class="btn btn--secondary" [disabled]="busy || !checked.size" (click)="excludeChecked()">Exclude selected ({{ checked.size }})</button>
-            @if (excluded.length) {
-              <h3 class="excluded__title">Excluded ({{ excluded.length }})</h3>
+            </div>
+            }
+
+            @if (tab === 'all') {
+            <div role="tabpanel" id="sim-panel-all" aria-labelledby="sim-tab-all">
               <ul class="all">
-                @for (s of excluded; track s.sourceId) {
-                  <li class="all__row all__row--excluded">
-                    <span class="source__text"><b>{{ s.label }}</b>@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}</span>
-                    <button type="button" class="btn btn--link" [disabled]="busy" (click)="setExcluded(s, false)" [attr.aria-label]="'Restore ' + s.label">Restore</button>
-                  </li>
+                @for (s of listed; track s.sourceId) {
+                  @if (!s.excluded) {
+                    <li class="all__row" [attr.data-source]="s.sourceId">
+                      <label>
+                        <input type="checkbox" [checked]="checked.has(s.sourceId)" (change)="toggleChecked(s.sourceId, $any($event.target).checked)" [disabled]="busy" />
+                        <span class="source__number" [style.background]="color(s.number)">{{ s.number ?? '–' }}</span>
+                        <span class="source__text"><b>{{ s.label }}</b>@if (typeText(s)) {&ngsp;<span class="source__type">{{ typeText(s) }}</span>}@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}
+                          @if (!s.compared) {<span class="source__title">Found but not compared{{ s.approxWords ? ' (about ' + s.approxWords + ' words)' : '' }}</span>}</span>
+                        <span class="source__pct">{{ percentText(s) }}</span>
+                      </label>
+                      @if (s.sourceId === selectedSourceId) { <ng-container [ngTemplateOutlet]="detailTpl" [ngTemplateOutletContext]="{ $implicit: s }" /> }
+                    </li>
+                  }
                 }
               </ul>
-              <button type="button" class="btn btn--link" [disabled]="busy" (click)="restoreAll()">Restore all</button>
+              @if (excluded.length) {
+                <h3 class="excluded__title">Excluded ({{ excluded.length }})</h3>
+                <ul class="all">
+                  @for (s of excluded; track s.sourceId) {
+                    <li class="all__row all__row--excluded" [attr.data-source]="s.sourceId">
+                      <div class="all__excluded">
+                        <span class="source__text"><b>{{ s.label }}</b>@if (typeText(s)) {&ngsp;<span class="source__type">{{ typeText(s) }}</span>}@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}</span>
+                        <button type="button" class="btn btn--link" [disabled]="busy" (click)="setExcluded(s, false)" [attr.aria-label]="'Restore ' + s.label">Restore</button>
+                      </div>
+                      @if (s.sourceId === selectedSourceId) { <ng-container [ngTemplateOutlet]="detailTpl" [ngTemplateOutletContext]="{ $implicit: s }" /> }
+                    </li>
+                  }
+                </ul>
+                <button type="button" class="btn btn--link" [disabled]="busy" (click)="restoreAll()">Restore all</button>
+              }
+            </div>
             }
-          </div>
-          }
 
-          @if (selected; as s) {
-            <div class="detail" role="region" aria-label="Selected source">
-              <h3><span class="source__number" [style.background]="color(s.number)">{{ s.number ?? '–' }}</span> {{ s.label }} <span class="source__pct">{{ percentText(s) }}</span></h3>
-              @if (s.title) { <p class="detail__title">{{ s.title }}</p> }
-              @if (s.sameAs) { <p class="detail__title">same text as source {{ s.sameAs }}</p> }
-              @if (s.alsoIn?.length) { <p class="detail__title">{{ alsoInText(s) }}</p> }
-              @if (s.url) { <p><a [href]="s.url" target="_blank" rel="noopener noreferrer">{{ s.url }}</a></p> }
-              @if (s.viewUrl) { <p><a [href]="s.viewUrl" target="_blank" rel="noopener noreferrer">View the comparison</a></p> }
-              @if (passages(s).length) {
-                <h4>Matched text in this essay</h4>
-                @for (p of passages(s); track $index) { <blockquote>{{ p }}</blockquote> }
-              } @else if (s.kind === 'internal' && !s.open) { <p class="message message--muted">Matched in a submission outside your classes: only its percentage is shown.</p> }
-              <div class="detail__actions">
-                @if (s.open) { <button type="button" class="btn btn--secondary" (click)="open(s)">Open submission</button> }
-                @if (!s.excluded) { <button type="button" class="btn btn--secondary" [disabled]="busy" (click)="setExcluded(s, true)">Exclude this source</button> }
-                @else { <button type="button" class="btn btn--secondary" [disabled]="busy" (click)="setExcluded(s, false)">Restore this source</button> }
-              </div>
+            <!-- a selected source that is not in the list on screen (not counted, in the overview): its details below the list -->
+            @if (selected; as s) { @if (!selectedInList) { <ng-container [ngTemplateOutlet]="detailTpl" [ngTemplateOutletContext]="{ $implicit: s }" /> } }
+          </div>
+
+          @if (tab === 'all') {
+            <div class="overview__actions">
+              <button type="button" class="btn btn--secondary" [disabled]="busy || !checked.size" (click)="excludeChecked()">Exclude selected ({{ checked.size }})</button>
             </div>
           }
         </aside>
       </div>
+
+      <ng-template #detailTpl let-s>
+        <div class="detail" role="region" aria-label="Selected source" [id]="'sim-detail-' + s.sourceId">
+          <h3><span class="source__number" [style.background]="color(s.number)">{{ s.number ?? '–' }}</span> {{ s.label }} <span class="source__pct">{{ percentText(s) }}</span></h3>
+          @if (typeText(s)) { <p class="detail__title">{{ typeText(s) }}</p> }
+          @if (s.title) { <p class="detail__title">{{ s.title }}</p> }
+          @if (s.sameAs) { <p class="detail__title">same text as source {{ s.sameAs }}</p> }
+          @if (s.alsoIn?.length) { <p class="detail__title">{{ alsoInText(s) }}</p> }
+          @if (s.url) { <p><a [href]="s.url" target="_blank" rel="noopener noreferrer">{{ s.url }}</a></p> }
+          @if (s.viewUrl) { <p><a [href]="s.viewUrl" target="_blank" rel="noopener noreferrer">View the comparison</a></p> }
+          @if (passages(s).length) {
+            <h4>Matched text in this essay</h4>
+            @for (p of passages(s); track $index) { <blockquote>{{ p }}</blockquote> }
+          } @else if (s.kind === 'internal' && !s.open) { <p class="message message--muted">Matched in a submission outside your classes: only its percentage is shown.</p> }
+          <div class="detail__actions">
+            @if (s.open) { <button type="button" class="btn btn--secondary" (click)="open(s)">Open submission</button> }
+            @if (!s.excluded) { <button type="button" class="btn btn--secondary" [disabled]="busy" (click)="setExcluded(s, true)">Exclude this source</button> }
+            @else { <button type="button" class="btn btn--secondary" [disabled]="busy" (click)="setExcluded(s, false)">Restore this source</button> }
+          </div>
+        </div>
+      </ng-template>
       }
     }
 

@@ -1,6 +1,6 @@
 // Similarity panel display helpers: source colours (always shown with the source number: colour is never the only signal), percentages,
 // and the fixed English texts for states and reasons.
-import type { SimilaritySource } from '../api/similarity-api.service';
+import type { SimilarityOrigin, SimilaritySource } from '../api/similarity-api.service';
 
 export const SIMILARITY_COLORS: readonly string[] = ['#f8c9c9', '#c9dff8', '#cdeccf', '#f8e2c0', '#e3d1f5', '#c8eeee', '#f5d0e6', '#e6e6b8'];
 export const colorFor = (number: number | null | undefined): string =>
@@ -10,6 +10,14 @@ export const colorFor = (number: number | null | undefined): string =>
 export function percentText(source: Pick<SimilaritySource, 'percent' | 'words'>): string {
   if (source.percent === null || source.percent === undefined) return '';
   return source.percent === 0 && source.words > 0 ? '<1%' : `${source.percent}%`;
+}
+/** The source type under its name (the same words as the PDF, backend pdfHtml.js ORIGIN_TEXT). */
+export const ORIGIN_TEXT: Readonly<Record<SimilarityOrigin, string>> = { web: 'Web', repository: 'Academic or repository', own_class: 'Rubrilo essay',
+  same_student: 'Same student, another assignment', other_class: 'Another class', removed: '' };
+/** The type line for a source, or '' (a removed essay, an unknown type, or a type that would only repeat its name). */
+export function originText(source: Pick<SimilaritySource, 'origin' | 'label'>): string {
+  const text = source.origin && Object.prototype.hasOwnProperty.call(ORIGIN_TEXT, source.origin) ? ORIGIN_TEXT[source.origin] : '';
+  return text && text !== source.label ? text : '';
 }
 export const overallText = (percent: number, matchedWords: number): string => (percent === 0 && matchedWords > 0 ? '<1%' : `${percent}%`);
 
@@ -60,4 +68,17 @@ export function flowText(text: string): string {
     if (i > 0 && t[i - 1] === '\r') out[i - 1] = ' ';
   }
   return out.join('');
+}
+
+/**
+ * Brings el into view inside its panel scroller by setting that scroller's scrollTop only. Never scrollIntoView: it also scrolls every
+ * scrolling ancestor (the layout's main area, the document), which is how a second page scrollbar and a page that jumps came about.
+ * Does nothing when el is already fully visible or is not inside the scroller.
+ */
+export function scrollWithin(scroller: HTMLElement, el: HTMLElement, margin = 8): void {
+  if (!scroller || !el || el === scroller || !scroller.contains(el)) return;
+  const box = scroller.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.top < box.top + margin) scroller.scrollTop += r.top - box.top - margin;
+  else if (r.bottom > box.bottom - margin) scroller.scrollTop += Math.min(r.bottom - box.bottom + margin, r.top - box.top - margin);
 }

@@ -10,6 +10,8 @@ export type SimilarityState = 'none' | 'queued' | 'running' | 'submitted' | 'com
 export type SimilarityExternalState = 'skipped' | 'not_configured' | 'not_permitted' | 'pending' | 'submitted' | 'completed' | 'failed' | 'expired';
 export type SimilarityReason = 'no_text' | 'transcript_not_confirmed' | 'too_long' | null;
 export type SimilaritySourceKind = 'web' | 'repository' | 'internal';
+/** What kind of source it is, for the type line under its name (never who: another teacher's class is only "other_class"). */
+export type SimilarityOrigin = 'web' | 'repository' | 'own_class' | 'same_student' | 'other_class' | 'removed';
 
 export interface SimilaritySpan { start: number; end: number; }
 export interface SimilarityOpenLink { studentId: string; classId: string; assignmentId: string; submissionId: string; }
@@ -18,6 +20,7 @@ export interface SimilaritySource {
   /** 1, 2, 3 ... (by own match, largest first) for sources that count; null when excluded or not compared. */
   number: number | null;
   kind: SimilaritySourceKind;
+  origin?: SimilarityOrigin;
   label: string;
   /** The source's OWN match: its matched words / the essay's words (sources may overlap); null while excluded or not compared. */
   percent: number | null;
@@ -61,7 +64,8 @@ export interface SimilarityReport extends SimilarityPanelBase {
   matchedWords: number;
   overallPercent: number;
   external: { state: SimilarityExternalState; reason: string | null };
-  settings: { excludeQuotes: boolean; minMatchWords: number };
+  /** excludeQuotes and minMatchWords: what the check used; viewMinMatchWords: the shortest match counted now (the teacher may raise it). */
+  settings: { excludeQuotes: boolean; minMatchWords: number; viewMinMatchWords?: number };
   sources: SimilaritySource[];
   highlights: SimilarityHighlight[];
   audit: { provider: string | null; units: number | null; costUsd: number | null; resultCount: number | null };
@@ -121,6 +125,12 @@ export class SimilarityApiService {
   async restoreAll(submissionId: string, revision: number, requestId: string): Promise<SimilarityReport> {
     return (await firstValueFrom(this.http.post<Envelope<SimilarityReport>>(`${this.url(submissionId)}/sources/restore-all`,
       { revision, requestId }))).data;
+  }
+
+  /** "Exclude matches shorter than N words" (N from the check's minimum up to 50), saved with the report; returns the recomputed report. */
+  async setMinMatchWords(submissionId: string, minMatchWords: number, revision: number, requestId: string): Promise<SimilarityReport> {
+    return (await firstValueFrom(this.http.post<Envelope<SimilarityReport>>(`${this.url(submissionId)}/sources/settings`,
+      { minMatchWords, revision, requestId }))).data;
   }
 
   /** The teacher-only similarity PDF (uses the saved exclusions). */
