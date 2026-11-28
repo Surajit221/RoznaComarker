@@ -2,7 +2,7 @@ import { TestBed, fakeAsync, flushMicrotasks, tick, type ComponentFixture } from
 import { HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { SimilarityReportPanel } from './similarity-report';
-import { SimilarityText } from './similarity-text';
+import { SimilarityText, buildSegments } from './similarity-text';
 import type { SimilarityReport, SimilaritySource } from '../../../api/similarity-api.service';
 import { httpTestingProviders } from '../../../../testing/standalone-test-providers';
 
@@ -360,7 +360,9 @@ describe('SimilarityText', () => {
   it('each highlight shows its number as text, is a keyboard button with a label, and selects its source', () => {
     const el = render('one two three', [{ start: 4, end: 7, sourceId: 's1' }], [src({})]);
     const mark = el.querySelector('mark')!;
-    expect(mark.textContent).toBe('two1');
+    expect(mark.textContent).toBe('1two');
+    expect(mark.firstElementChild!.tagName).toBe('SUP');
+    expect(mark.firstElementChild!.getAttribute('aria-hidden')).toBe('true');
     expect(mark.getAttribute('tabindex')).toBe('0');
     expect(mark.getAttribute('role')).toBe('button');
     expect(mark.getAttribute('aria-label')).toBe('Source 1, Internet source, 20%');
@@ -369,7 +371,7 @@ describe('SimilarityText', () => {
     mark.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     mark.click();
     expect(seen).toEqual(['s1', 's1']);
-    expect(el.textContent).toBe('one two1 three');
+    expect(el.textContent).toBe('one 1two three');
   });
   it('text stays text (no HTML), a highlight of a source without a number is not marked, page breaks are dropped', () => {
     const el = render('<b>x</b> y\fz', [{ start: 0, end: 8, sourceId: 's9' }], [src({ sourceId: 's9', number: null })]);
@@ -379,11 +381,42 @@ describe('SimilarityText', () => {
   });
   it('line breaks inside a paragraph flow as spaces; paragraph breaks stay; highlights keep their words', () => {
     const el = render('one two\nthree four\n\nfive', [{ start: 4, end: 13, sourceId: 's1' }], [src({})]);
-    expect(el.textContent).toBe('one two three1 four\n\nfive');
-    expect(el.querySelector('mark')!.textContent).toBe('two three1');
+    expect(el.textContent).toBe('one 1two three four\n\nfive');
+    expect(el.querySelector('mark')!.textContent).toBe('1two three');
   });
   it('positions after a page break still land on the right words', () => {
     const el = render('ab\fcd ef', [{ start: 3, end: 5, sourceId: 's1' }], [src({})]);
-    expect(el.querySelector('mark')!.textContent).toBe('cd1');
+    expect(el.querySelector('mark')!.textContent).toBe('1cd');
+  });
+  it('numbers the matches in essay order (data-match 0, 1, ...); the current one is marked; a click or Enter reports its index', () => {
+    const el = render('aa bb cc dd ee', [{ start: 9, end: 11, sourceId: 's2' }, { start: 0, end: 2, sourceId: 's1' }],
+      [src({}), src({ sourceId: 's2', number: 2 })]);
+    const marks = Array.from(el.querySelectorAll('mark'));
+    expect(marks.map(m => m.getAttribute('data-match'))).toEqual(['0', '1']);
+    expect(marks.map(m => m.textContent)).toEqual(['1aa', '2dd']);
+    const picked: number[] = [];
+    fixture.componentInstance.selectMatch.subscribe((i: number) => picked.push(i));
+    marks[1].click();
+    marks[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(picked).toEqual([1, 0]);
+    fixture.componentRef.setInput('currentMatch', 1);
+    fixture.detectChanges();
+    expect(marks[1].classList).toContain('similarity-mark--current');
+    expect(marks[0].classList).not.toContain('similarity-mark--current');
+  });
+  it('buildSegments: the match list in essay order with the server offsets (for Previous / Next and jumping to a source)', () => {
+    const segs = buildSegments('ab\fcd ef gh', [{ start: 9, end: 11, sourceId: 's1' }, { start: 3, end: 5, sourceId: 's1' }], [src({})]);
+    const matches = segs.filter(x => x.match !== null);
+    expect(matches.map(x => [x.match, x.text, x.start, x.end])).toEqual([[0, 'cd', 3, 5], [1, 'gh', 9, 11]]);
+    expect(segs.map(x => x.text).join('')).toBe('abcd ef gh');
+  });
+  it('the badge is inline before the words (it takes its own space: it never covers the text)', () => {
+    document.body.appendChild(fixture.nativeElement);
+    const el = render('one two three', [{ start: 4, end: 7, sourceId: 's1' }], [src({})]);
+    const sup = el.querySelector('mark sup') as HTMLElement;
+    expect(getComputedStyle(sup).position).toBe('static');
+    const range = document.createRange(); range.selectNodeContents(el.querySelector('mark')!.lastChild!);
+    expect(sup.getBoundingClientRect().right).toBeLessThanOrEqual(range.getBoundingClientRect().left + 0.5);
+    (fixture.nativeElement as HTMLElement).remove();
   });
 });
