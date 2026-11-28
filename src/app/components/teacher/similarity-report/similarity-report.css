@@ -28,7 +28,9 @@ h2 { font-size: 1.25rem; font-weight: 700; }
 .layout__overview { order: -1; }
 .layout__text { border: 1px solid #e5e7eb; border-radius: 14px; padding: 12px 16px; }
 .overview__top, .text-tools, .text-footer, .overview__actions { flex: none; }
-.scroller { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+/* No overscroll-behavior on the scrollers: the mouse wheel scrolls a panel while it can scroll that way, then the page (the default
+   scroll chaining). "contain" stopped the wheel at a panel with nothing to scroll or at its end, so the page never moved. */
+.scroller { min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .scroller:focus-visible { outline: 3px solid #087f83; outline-offset: -3px; border-radius: 8px; }
 .scroller--text { height: clamp(240px, 55dvh, 520px); }
 .scroller--sources { height: clamp(220px, 50dvh, 460px); padding: 2px; }

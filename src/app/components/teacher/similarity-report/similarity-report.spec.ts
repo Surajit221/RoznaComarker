@@ -312,6 +312,14 @@ describe('SimilarityReportPanel', () => {
       if (matchMedia('(min-width: 901px)').matches) expect(q('.layout')!.getBoundingClientRect().height).toBeLessThanOrEqual(Math.max(420, window.innerHeight * 0.8) + 1);
       else expect(list.getBoundingClientRect().height).toBeLessThanOrEqual(461);
     }));
+    it("the mouse wheel is passed on to the page at a panel's end: neither scroller sets overscroll-behavior (contain would trap it)", fakeAsync(() => {
+      document.body.appendChild(fixture.nativeElement);
+      load(report());
+      for (const x of scrollers()) {
+        expect(getComputedStyle(x).overscrollBehaviorY).toBe('auto');
+        expect(['auto', 'scroll']).toContain(getComputedStyle(x).overflowY);   // still its own scroller (keyboard scrolling keeps working)
+      }
+    }));
     it('All sources: "Exclude selected" sits below the list, outside the scroller (always visible)', fakeAsync(() => {
       load(many(20));
       button('All sources')!.click(); fixture.detectChanges();
