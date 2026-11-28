@@ -70,6 +70,24 @@
                 <option value="percent">Percentage</option>
                 <option value="essay">Order in essay</option>
               </select>
+              <div class="settings">
+                <button type="button" class="btn btn--small" #settingsButton [attr.aria-expanded]="settingsOpen" aria-controls="sim-settings"
+                  (click)="toggleSettings()">Settings</button>
+                @if (settingsOpen) {
+                  <div class="settings__panel" id="sim-settings" role="group" aria-labelledby="sim-settings-title" (keydown.escape)="closeSettings()">
+                    <h3 id="sim-settings-title">Similarity settings</h3>
+                    <p class="settings__row">@if (r.settings.excludeQuotes) {<span aria-hidden="true">✓ </span>Quotes excluded} @else {Quotes included}</p>
+                    <p class="settings__hint">Set when the check runs.</p>
+                    <label class="settings__label" for="sim-min-words">Exclude matches shorter than</label>
+                    <span class="settings__inline">
+                      <select id="sim-min-words" (change)="setMinWords($any($event.target).value)">
+                        @for (n of minWordOptions; track n) { <option [value]="n" [selected]="n === minWordsInUse">{{ n }}</option> }
+                      </select> words
+                    </span>
+                    <p class="settings__hint">From {{ minWordsFloor }} (the check's own minimum) to 50. Saved with this report; the percentages update at once.</p>
+                  </div>
+                }
+              </div>
             </div>
           </div>
 

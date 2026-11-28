@@ -64,7 +64,8 @@ export interface SimilarityReport extends SimilarityPanelBase {
   matchedWords: number;
   overallPercent: number;
   external: { state: SimilarityExternalState; reason: string | null };
-  settings: { excludeQuotes: boolean; minMatchWords: number };
+  /** excludeQuotes and minMatchWords: what the check used; viewMinMatchWords: the shortest match counted now (the teacher may raise it). */
+  settings: { excludeQuotes: boolean; minMatchWords: number; viewMinMatchWords?: number };
   sources: SimilaritySource[];
   highlights: SimilarityHighlight[];
   audit: { provider: string | null; units: number | null; costUsd: number | null; resultCount: number | null };
@@ -124,6 +125,12 @@ export class SimilarityApiService {
   async restoreAll(submissionId: string, revision: number, requestId: string): Promise<SimilarityReport> {
     return (await firstValueFrom(this.http.post<Envelope<SimilarityReport>>(`${this.url(submissionId)}/sources/restore-all`,
       { revision, requestId }))).data;
+  }
+
+  /** "Exclude matches shorter than N words" (N from the check's minimum up to 50), saved with the report; returns the recomputed report. */
+  async setMinMatchWords(submissionId: string, minMatchWords: number, revision: number, requestId: string): Promise<SimilarityReport> {
+    return (await firstValueFrom(this.http.post<Envelope<SimilarityReport>>(`${this.url(submissionId)}/sources/settings`,
+      { minMatchWords, revision, requestId }))).data;
   }
 
   /** The teacher-only similarity PDF (uses the saved exclusions). */

@@ -486,6 +486,85 @@ describe('SimilarityReportPanel', () => {
     }));
   });
 
+  describe('settings (teacher only, saved with the report)', () => {
+    const open = () => { button('Settings')!.click(); fixture.detectChanges(); };
+    const minWords = () => q<HTMLSelectElement>('#sim-min-words')!;
+    const choose = (n: number) => { minWords().value = String(n); minWords().dispatchEvent(new Event('change')); fixture.detectChanges(); };
+    const withMin = (n: number, over: Partial<SimilarityReport> = {}) => report({ settings: { excludeQuotes: true, minMatchWords: 8, viewMinMatchWords: n }, ...over });
+
+    it('a Settings button opens a small panel: quotes (read-only) and "Exclude matches shorter than N words" from the check\'s minimum to 50', fakeAsync(() => {
+      load(withMin(8));
+      const toggle = button('Settings')!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(q('#sim-settings')).toBeNull();
+      open();
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(toggle.getAttribute('aria-controls')).toBe('sim-settings');
+      const panel = q('#sim-settings')!;
+      expect(panel.textContent).toContain('Quotes excluded');
+      expect(panel.textContent).toContain('Set when the check runs.');
+      expect(panel.querySelector('input')).toBeNull();   // quotes cannot be switched here
+      expect(q('label[for="sim-min-words"]')!.textContent!.trim()).toBe('Exclude matches shorter than');
+      const options = Array.from(minWords().options).map(o => Number(o.value));
+      expect(options[0]).toBe(8);
+      expect(options[options.length - 1]).toBe(50);
+      expect(options.length).toBe(43);
+      expect(minWords().value).toBe('8');
+    }));
+    it('choosing N saves it at once; the new percentage is shown and announced', fakeAsync(() => {
+      load(withMin(8));
+      open();
+      choose(12);
+      const req = http.expectOne(`${API}/sources/settings`);
+      expect(req.request.body).toEqual({ minMatchWords: 12, revision: 4, requestId: jasmine.stringMatching(/^sim_/) });
+      req.flush({ success: true, data: withMin(12, { revision: 5, overallPercent: 20, matchedWords: 2 }) });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(live()).toBe('Matches shorter than 12 words are not counted now. Similarity is now 20%.');
+      expect(text()).toContain('20% of the essay matches other text');
+      expect(minWords().value).toBe('12');
+    }));
+    it('choices made while a save runs are not lost: the latest one is saved next, with the new revision', fakeAsync(() => {
+      load(withMin(8));
+      open();
+      choose(12);
+      const first = http.expectOne(`${API}/sources/settings`);
+      choose(15); choose(20);
+      http.expectNone(`${API}/sources/settings`);
+      first.flush({ success: true, data: withMin(12, { revision: 5 }) });
+      flushMicrotasks(); fixture.detectChanges();
+      const second = http.expectOne(`${API}/sources/settings`);
+      expect(second.request.body).toEqual({ minMatchWords: 20, revision: 5, requestId: jasmine.stringMatching(/^sim_/) });
+      second.flush({ success: true, data: withMin(20, { revision: 6 }) });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(minWords().value).toBe('20');
+    }));
+    it('a choice that changes nothing sends nothing; a stale revision reloads the report and says so', fakeAsync(() => {
+      load(withMin(10));
+      open();
+      choose(10);
+      http.expectNone(`${API}/sources/settings`);
+      choose(14);
+      http.expectOne(`${API}/sources/settings`).flush({ success: false, code: 'SIMILARITY_REVISION_CONFLICT', data: withMin(16, { revision: 9 }) },
+        { status: 409, statusText: 'Conflict' });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(live()).toBe('This report changed and has been reloaded.');
+      expect(minWords().value).toBe('16');
+    }));
+    it('Escape closes the panel and puts focus back on Settings; quotes included and an older report (no teacher minimum) read right', fakeAsync(() => {
+      document.body.appendChild(fixture.nativeElement);
+      load(report({ settings: { excludeQuotes: false, minMatchWords: 10 } }));
+      open();
+      expect(q('#sim-settings')!.textContent).toContain('Quotes included');
+      expect(minWords().value).toBe('10');
+      expect(Number(minWords().options[0].value)).toBe(10);
+      q('#sim-settings')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(q('#sim-settings')).toBeNull();
+      expect(document.activeElement).toBe(button('Settings')!);
+      (fixture.nativeElement as HTMLElement).remove();
+    }));
+  });
+
   describe('own percentages with many overlapping sources (20 near-identical copies)', () => {
     const many = () => report({ overallPercent: 92, matchedWords: 9, totalWords: 10, highlights: [{ start: 0, end: 10, sourceId: 's1' }],
       sources: Array.from({ length: 20 }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, kind: 'internal', label: 'Another submission in Rubrilo',

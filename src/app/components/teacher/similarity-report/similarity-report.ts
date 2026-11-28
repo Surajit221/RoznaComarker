@@ -9,6 +9,8 @@ import { SimilarityText, buildSegments, type Segment } from './similarity-text';
 const ACTIVE = ['queued', 'running', 'submitted'];
 const POLL_MS = 4000;
 const PULSE_MS = 1300;
+/** The longest "shortest match counted" the server accepts (backend views.js MAX_VIEW_MIN_MATCH_WORDS). */
+const MAX_MIN_MATCH_WORDS = 50;
 
 /**
  * The teacher's similarity "Match Overview" for one essay: the overall percentage (computed by the server: words counted once), numbered
@@ -66,6 +68,11 @@ export class SimilarityReportPanel implements OnDestroy {
   /** The essay's highlights in essay order (the matches Previous / Next step through), rebuilt with each report. */
   private matchList: Segment[] = [];
   private pulseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The settings panel (quotes, shortest match counted) is open. */
+  settingsOpen = false;
+  /** A shortest-match choice made while another change was being saved: saved next (only the latest). */
+  private pendingMin: number | null = null;
+  @ViewChild('settingsButton') private settingsButton?: ElementRef<HTMLButtonElement>;
   @ViewChild('textScroller') private textScroller?: ElementRef<HTMLElement>;
   @ViewChild('listScroller') private listScroller?: ElementRef<HTMLElement>;
 
@@ -96,6 +103,13 @@ export class SimilarityReportPanel implements OnDestroy {
     return shared ? shared.match : null;
   }
   get matchCount(): number { return this.matchList.length; }
+  /** The check's own minimum (shorter matches were never stored), and the shortest match counted now. */
+  get minWordsFloor(): number { return this.report?.settings.minMatchWords ?? 8; }
+  get minWordsInUse(): number { const s = this.report?.settings; return s ? Math.max(s.minMatchWords, s.viewMinMatchWords ?? s.minMatchWords) : 8; }
+  get minWordOptions(): number[] {
+    const from = this.minWordsFloor;
+    return Array.from({ length: Math.max(0, MAX_MIN_MATCH_WORDS - from + 1) }, (_, i) => from + i);
+  }
   get matchCounter(): string {
     const n = this.matchList.length;
     return this.currentMatch === null ? `${n} ${n === 1 ? 'match' : 'matches'}` : `${this.currentMatch + 1} of ${n}`;
@@ -156,7 +170,7 @@ export class SimilarityReportPanel implements OnDestroy {
     this.version++;
     this.stopPolling();
     this.view = null; this.hidden = true; this.error = ''; this.announcement = ''; this.selectedSourceId = null; this.checked = new Set(); this.tab = 'overview'; this.showAllSources = false;
-    this.matchList = []; this.currentMatch = null;
+    this.matchList = []; this.currentMatch = null; this.settingsOpen = false; this.pendingMin = null;
   }
 
   /** Moves focus to the panel heading (the page calls it when the view opens). */
@@ -218,7 +232,7 @@ export class SimilarityReportPanel implements OnDestroy {
     } catch (error) {
       if (version === this.version) this.failWith(error);
     } finally {
-      if (version === this.version) { this.busy = false; this.cdr.markForCheck(); }
+      if (version === this.version) { this.busy = false; this.cdr.markForCheck(); this.flushMinWords(); }
     }
   }
 
@@ -270,7 +284,7 @@ export class SimilarityReportPanel implements OnDestroy {
     } catch (error) {
       if (version === this.version) this.failWith(error);
     } finally {
-      if (version === this.version) { this.busy = false; this.cdr.markForCheck(); }
+      if (version === this.version) { this.busy = false; this.cdr.markForCheck(); this.flushMinWords(); }
     }
   }
 
@@ -309,6 +323,36 @@ export class SimilarityReportPanel implements OnDestroy {
     this.showMatch(next);
     const source = this.report?.sources.find(s => s.sourceId === this.matchList[next].sourceId);
     this.announce(`Match ${next + 1} of ${this.matchList.length}: source ${source?.number}, ${source?.label}.`);
+  }
+
+  toggleSettings(): void { this.settingsOpen = !this.settingsOpen; this.cdr.markForCheck(); }
+  /** Escape in the settings panel: close it and put focus back on its button. */
+  closeSettings(): void {
+    this.settingsOpen = false;
+    this.cdr.detectChanges();
+    this.settingsButton?.nativeElement.focus();
+  }
+
+  /**
+   * "Exclude matches shorter than N words": saved at once (like the exclusions, so there is never unsaved input). A choice made while
+   * another change is being saved waits and the latest one is saved next, with the revision that change returned.
+   */
+  setMinWords(value: string): void {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < this.minWordsFloor || n > MAX_MIN_MATCH_WORDS) return;
+    this.pendingMin = n;
+    this.flushMinWords();
+  }
+
+  private flushMinWords(): void {
+    const report = this.report;
+    const n = this.pendingMin;
+    if (this.busy || n === null || !report) return;
+    this.pendingMin = null;
+    if (n === this.minWordsInUse) return;
+    const requestId = newSimilarityRequestId();
+    void this.run(() => this.api.setMinMatchWords(this.id, n, report.revision, requestId),
+      view => `Matches shorter than ${n} words are not counted now. Similarity is now ${isReport(view) ? overallText(view.overallPercent, view.matchedWords) : ''}.`);
   }
 
   setSort(value: string): void {
