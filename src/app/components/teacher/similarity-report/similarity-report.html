@@ -34,7 +34,6 @@
       <div class="layout">
         <div class="layout__text">
           <div class="text-tools">
-            <label class="toggle"><input type="checkbox" [checked]="showHighlights" (change)="showHighlights = $any($event.target).checked" /> Show highlights</label>
             <!-- aria-disabled, not disabled: at either end the button keeps keyboard focus -->
             <div class="match-nav" role="group" aria-label="Matches in the essay">
               <button type="button" class="btn btn--small" [attr.aria-disabled]="!canPrevious" (click)="step(-1)"><span aria-hidden="true">‹ </span>Previous</button>
@@ -50,6 +49,50 @@
           <p class="text-footer">{{ r.totalWords }} {{ r.totalWords === 1 ? 'word' : 'words' }}</p>
         </div>
 
+        <!-- The tools (Turnitin-style icon toolbar): beside the essay on a wide panel, a row above the panels on a narrow one. Every button has
+             an aria-label, a description (aria-describedby) and a tooltip on hover, keyboard focus or a tap (Escape hides it). A button that
+             cannot run is aria-disabled (it keeps focus) and its tooltip says why. Badges are part of the aria-label. -->
+        <div class="toolbar" role="group" aria-label="Similarity tools">
+          @for (g of toolGroups; track g.label) {
+            <div class="toolbar__group" role="group" [attr.aria-label]="g.label">
+              @for (t of g.tools; track t.id) {
+                <button type="button" class="tool" [id]="'sim-tool-' + t.id" [class.tool--tip]="tipFor === t.id"
+                  [attr.aria-label]="t.badge ? t.label + ' (' + t.badge + ')' : t.label" [attr.aria-describedby]="'sim-tipdesc-' + t.id"
+                  [attr.aria-disabled]="t.off ? 'true' : 'false'" [attr.aria-pressed]="t.pressed"
+                  [attr.aria-expanded]="t.popover ? popover === t.popover : null" [attr.aria-controls]="t.popover === 'sort' ? 'sim-sort-panel' : t.popover === 'settings' ? 'sim-settings' : null"
+                  (click)="useTool(t)" (focus)="showTip(t.id)" (blur)="hideTip(t.id)" (mouseenter)="showTip(t.id)" (mouseleave)="hideTip(t.id)"
+                  (pointerdown)="tapTip($event, t.id)">
+                  <span class="tool__icon"><i [class]="'bx ' + t.icon" aria-hidden="true"></i>@if (t.badge) {<span class="tool__badge" aria-hidden="true">{{ t.badge }}</span>}</span>
+                  <span class="tool__tip" role="tooltip"><b class="tool__label" aria-hidden="true">{{ t.label }}</b>&ngsp;<span class="tool__desc" [id]="'sim-tipdesc-' + t.id">{{ t.text }}@if (t.off) {&ngsp;<span class="tool__why">{{ t.off }}</span>}</span></span>
+                </button>
+              }
+            </div>
+          }
+          @if (popover === 'sort') {
+            <div class="popover" id="sim-sort-panel" role="group" aria-label="Sort">
+              <label class="settings__label" for="sim-sort">Sort sources by</label>
+              <select id="sim-sort" [value]="sortBy" (change)="setSort($any($event.target).value)">
+                <option value="percent">Percentage</option>
+                <option value="essay">Order in essay</option>
+              </select>
+            </div>
+          }
+          @if (popover === 'settings') {
+            <div class="popover" id="sim-settings" role="group" aria-labelledby="sim-settings-title">
+              <h3 id="sim-settings-title">Similarity settings</h3>
+              <p class="settings__row">@if (r.settings.excludeQuotes) {<span aria-hidden="true">✓ </span>Quotes excluded} @else {Quotes included}</p>
+              <p class="settings__hint">Set when the check runs.</p>
+              <label class="settings__label" for="sim-min-words">Exclude matches shorter than</label>
+              <span class="settings__inline">
+                <select id="sim-min-words" (change)="setMinWords($any($event.target).value)">
+                  @for (n of minWordOptions; track n) { <option [value]="n" [selected]="n === minWordsInUse">{{ n }}</option> }
+                </select> words
+              </span>
+              <p class="settings__hint">From {{ minWordsFloor }} (the check's own minimum) to 50. Saved with this report; the percentages update at once.</p>
+            </div>
+          }
+        </div>
+
         <aside class="layout__overview" aria-label="Match overview">
           <div class="overview__top">
             <div class="overall">
@@ -60,34 +103,9 @@
 
             <div class="tabs" role="tablist" aria-label="Sources">
               <button type="button" role="tab" id="sim-tab-overview" [attr.aria-selected]="tab === 'overview'" aria-controls="sim-panel-overview"
-                [class.tab--active]="tab === 'overview'" (click)="tab = 'overview'">Match overview</button>
+                [class.tab--active]="tab === 'overview'" (click)="setTab('overview')">Match overview</button>
               <button type="button" role="tab" id="sim-tab-all" [attr.aria-selected]="tab === 'all'" aria-controls="sim-panel-all"
-                [class.tab--active]="tab === 'all'" (click)="tab = 'all'">All sources ({{ r.sources.length }})</button>
-            </div>
-            <div class="list-tools">
-              <label for="sim-sort">Sort</label>
-              <select id="sim-sort" [value]="sortBy" (change)="setSort($any($event.target).value)">
-                <option value="percent">Percentage</option>
-                <option value="essay">Order in essay</option>
-              </select>
-              <div class="settings">
-                <button type="button" class="btn btn--small" #settingsButton [attr.aria-expanded]="settingsOpen" aria-controls="sim-settings"
-                  (click)="toggleSettings()">Settings</button>
-                @if (settingsOpen) {
-                  <div class="settings__panel" id="sim-settings" role="group" aria-labelledby="sim-settings-title" (keydown.escape)="closeSettings()">
-                    <h3 id="sim-settings-title">Similarity settings</h3>
-                    <p class="settings__row">@if (r.settings.excludeQuotes) {<span aria-hidden="true">✓ </span>Quotes excluded} @else {Quotes included}</p>
-                    <p class="settings__hint">Set when the check runs.</p>
-                    <label class="settings__label" for="sim-min-words">Exclude matches shorter than</label>
-                    <span class="settings__inline">
-                      <select id="sim-min-words" (change)="setMinWords($any($event.target).value)">
-                        @for (n of minWordOptions; track n) { <option [value]="n" [selected]="n === minWordsInUse">{{ n }}</option> }
-                      </select> words
-                    </span>
-                    <p class="settings__hint">From {{ minWordsFloor }} (the check's own minimum) to 50. Saved with this report; the percentages update at once.</p>
-                  </div>
-                }
-              </div>
+                [class.tab--active]="tab === 'all'" (click)="setTab('all')">All sources ({{ r.sources.length }})</button>
             </div>
           </div>
 
@@ -148,7 +166,6 @@
                     </li>
                   }
                 </ul>
-                <button type="button" class="btn btn--link" [disabled]="busy" (click)="restoreAll()">Restore all</button>
               }
             </div>
             }
@@ -157,9 +174,20 @@
             @if (selected; as s) { @if (!selectedInList) { <ng-container [ngTemplateOutlet]="detailTpl" [ngTemplateOutletContext]="{ $implicit: s }" /> } }
           </div>
 
-          @if (tab === 'all') {
+          <!-- Below the list (always visible): what is ticked (All sources) and the undo for the last exclude / restore -->
+          @if (tab === 'all' || undo) {
             <div class="overview__actions">
-              <button type="button" class="btn btn--secondary" [disabled]="busy || !checked.size" (click)="excludeChecked()">Exclude selected ({{ checked.size }})</button>
+              @if (tab === 'all') {
+                <div class="selection">
+                  <p class="selection__status" role="status">{{ checked.size ? checked.size + ' selected' : 'No sources selected' }}</p>
+                  @if (checked.size) { <button type="button" class="btn btn--link" (click)="clearChecked()">Clear</button> }
+                </div>
+                @if (!checked.size) { <p class="selection__hint">Tick sources to exclude them from the percentage</p> }
+              }
+              @if (undo; as u) {
+                <p class="undo"><span id="sim-undo-text">{{ u.text }}</span>&ngsp;<button type="button" class="btn btn--link" [disabled]="busy"
+                  aria-describedby="sim-undo-text" (click)="undoLast()">Undo</button></p>
+              }
             </div>
           }
         </aside>
@@ -198,11 +226,8 @@
       </div>
     }
     <footer class="actions">
-      @if (canCheck) { <button type="button" class="btn btn--primary" [disabled]="busy" (click)="startCheck()">{{ report ? 'Check again' : 'Check similarity' }}</button> }
+      @if (canCheck && !hasResult) { <button type="button" class="btn btn--primary" [disabled]="busy" (click)="startCheck()">{{ report ? 'Check again' : 'Check similarity' }}</button> }
       @if (canRetry) { <button type="button" class="btn btn--secondary" [disabled]="busy" (click)="retry()">Try the internet check again</button> }
-      @if (report && (report.state === 'completed' || report.state === 'expired')) {
-        <button type="button" class="btn btn--secondary" [disabled]="busy" (click)="downloadPdf()">Download PDF</button>
-      }
       <span class="actions__left">{{ v.checksLeftToday }} {{ v.checksLeftToday === 1 ? 'check' : 'checks' }} left today · {{ v.checksLeftForSubmission }} left for this essay</span>
     </footer>
   }
