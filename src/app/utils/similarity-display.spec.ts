@@ -1,4 +1,4 @@
-import { flowText, scrollWithin } from './similarity-display';
+import { flowText, originText, scrollWithin } from './similarity-display';
 
 describe('flowText (display only: the essay as flowing paragraphs, same length, same offsets)', () => {
   it('turns a single line break into a space and keeps the length', () => {
@@ -66,5 +66,20 @@ describe('scrollWithin (moves one panel scroller only, never the page: no scroll
   it('an element outside the box is ignored', () => {
     scrollWithin(box, outer);
     expect(box.scrollTop).toBe(0);
+  });
+});
+
+describe('originText (the source type under its name)', () => {
+  const t = (origin: string | undefined, label = 'Another submission in Rubrilo') => originText({ origin, label } as never);
+  it('the known types, in the page\'s words; nothing for a removed essay, an unknown type, or when it would repeat the name', () => {
+    expect(t('web', 'Internet source')).toBe('Web');
+    expect(t('repository', 'Published or institutional source')).toBe('Academic or repository');
+    expect(t('own_class')).toBe('Rubrilo essay');
+    expect(t('other_class')).toBe('Another class');
+    expect(t('same_student', 'Same student, another assignment')).toBe('');
+    expect(t('same_student', 'Another submission in Rubrilo')).toBe('Same student, another assignment');
+    expect(t('removed', 'A submission that was removed')).toBe('');
+    expect(t(undefined)).toBe('');
+    expect(t('teacher_x')).toBe('');
   });
 });

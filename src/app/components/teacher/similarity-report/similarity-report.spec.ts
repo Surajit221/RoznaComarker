@@ -372,6 +372,120 @@ describe('SimilarityReportPanel', () => {
     }));
   });
 
+  describe('source type, the link between the list and the essay, Previous / Next, sort', () => {
+    const rowText = (i: number) => qa('ol.sources li')[i].querySelector('.source__text')!.textContent!.replace(/\s+/g, ' ').trim();
+    const counter = () => q('.match-nav__count')!.textContent!.trim();
+    const nav = (label: string) => qa('.match-nav button').find(b => b.textContent!.includes(label)) as HTMLButtonElement;
+    const current = () => qa('mark.similarity-mark--current').map(m => m.getAttribute('data-match'));
+    const many = () => report({ highlights: Array.from({ length: 20 }, (_, i) => ({ start: i, end: i + 1, sourceId: `s${i + 1}` })),
+      text: 'abcdefghijklmnopqrstuvwxyz', totalWords: 1,
+      sources: Array.from({ length: 20 }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, percent: 40 - i, words: 1, spans: [{ start: i, end: i + 1 }] })) });
+    afterEach(() => (fixture.nativeElement as HTMLElement).remove());
+
+    it('each source shows its type under its name; same student is not said twice; a removed essay has none; never a teacher', fakeAsync(() => {
+      load(report({ sources: [
+        src({ sourceId: 's1', number: 1, origin: 'web' }),
+        src({ sourceId: 's2', number: 2, kind: 'repository', origin: 'repository', label: 'Published or institutional source' }),
+        src({ sourceId: 's3', number: 3, kind: 'internal', origin: 'own_class', label: 'Another submission in Rubrilo' }),
+        src({ sourceId: 's4', number: 4, kind: 'internal', origin: 'other_class', label: 'Another submission in Rubrilo' }),
+        src({ sourceId: 's5', number: 5, kind: 'internal', origin: 'same_student', label: 'Same student, another assignment' }),
+        src({ sourceId: 's6', number: 6, kind: 'internal', origin: 'removed', label: 'A submission that was removed' })] }));
+      button('Show all (6)')!.click(); fixture.detectChanges();
+      expect([0, 1, 2, 3, 4, 5].map(rowText)).toEqual(['Internet source Web', 'Published or institutional source Academic or repository',
+        'Another submission in Rubrilo Rubrilo essay', 'Another submission in Rubrilo Another class', 'Same student, another assignment',
+        'A submission that was removed']);
+      expect(qa('ol.sources .source__type').length).toBe(4);
+      button('All sources')!.click(); fixture.detectChanges();
+      expect(qa('.all .source__type').map(x => x.textContent!.trim())).toEqual(['Web', 'Academic or repository', 'Rubrilo essay', 'Another class']);
+    }));
+
+    it('clicking a source scrolls the essay to its first highlight and pulses it; a source with no highlight of its own goes to the one with its words', fakeAsync(() => {
+      const into = spyOn(Element.prototype, 'scrollIntoView');
+      document.body.appendChild(fixture.nativeElement);
+      load(report({ sources: [...report().sources, src({ sourceId: 's5', number: 3, percent: 20, words: 2, sameAs: 1, spans: [{ start: 0, end: 10 }] })] }));
+      qa('ol.sources button.source')[1].click(); fixture.detectChanges();
+      expect(current()).toEqual(['1']);
+      expect(q('mark[data-match="1"]')!.classList).toContain('similarity-mark--pulse');
+      qa('ol.sources button.source')[2].click(); fixture.detectChanges();
+      expect(current()).toEqual(['0']);
+      expect(counter()).toBe('1 of 2');
+      tick(2000);
+      expect(q('mark.similarity-mark--pulse')).toBeNull();
+      expect(into).not.toHaveBeenCalled();
+    }));
+
+    it('clicking a highlight selects its source, shows it (past the top 5 too) and scrolls the list to it', fakeAsync(() => {
+      document.body.appendChild(fixture.nativeElement);
+      load(many());
+      expect(qa('ol.sources li').length).toBe(5);
+      (q('mark[data-match="19"]') as HTMLElement).click(); fixture.detectChanges();
+      expect(qa('ol.sources li').length).toBe(20);
+      const row = q('li[data-source="s20"]')!;
+      expect(row.querySelector('button.source')!.getAttribute('aria-expanded')).toBe('true');
+      const list = q('[data-sim-scroller="sources"]')!.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      expect(r.top).toBeGreaterThanOrEqual(list.top - 0.5);
+      expect(r.top).toBeLessThan(list.bottom);
+      expect(counter()).toBe('20 of 20');
+      expect(live()).toBe('Source 20 selected: Internet source, 21%.');
+    }));
+
+    it('Previous / Next step through the highlights in essay order with a counter, announced; they stay focusable at the ends', fakeAsync(() => {
+      load(report());
+      expect(counter()).toBe('2 matches');
+      expect(nav('Previous').getAttribute('aria-disabled')).toBe('true');
+      nav('Next').click(); fixture.detectChanges();
+      expect(counter()).toBe('1 of 2');
+      expect(current()).toEqual(['0']);
+      expect(live()).toBe('Match 1 of 2: source 1, Internet source.');
+      expect(fixture.componentInstance.selectedSourceId).toBe('s1');
+      nav('Next').click(); fixture.detectChanges();
+      expect(counter()).toBe('2 of 2');
+      expect(live()).toBe('Match 2 of 2: source 2, Another submission in Rubrilo.');
+      expect(nav('Next').getAttribute('aria-disabled')).toBe('true');
+      expect(nav('Next').disabled).toBeFalse();
+      nav('Next').click(); fixture.detectChanges();
+      expect(counter()).toBe('2 of 2');
+      nav('Previous').click(); fixture.detectChanges();
+      expect(counter()).toBe('1 of 2');
+      expect(q('.match-nav')!.getAttribute('role')).toBe('group');
+      expect(q('.match-nav')!.getAttribute('aria-label')).toBe('Matches in the essay');
+      tick(2000);
+    }));
+
+    it('with the highlights hidden, Previous and Next do nothing', fakeAsync(() => {
+      load(report());
+      q<HTMLInputElement>('.toggle input')!.click(); fixture.detectChanges();
+      expect(nav('Next').getAttribute('aria-disabled')).toBe('true');
+      nav('Next').click(); fixture.detectChanges();
+      expect(counter()).toBe('2 matches');
+    }));
+
+    it('sort: by percentage (default) or by order in the essay, in both tabs, announced; "Show first 5" in essay order', fakeAsync(() => {
+      const r = report({ highlights: [{ start: 0, end: 10, sourceId: 's2' }, { start: 11, end: 16, sourceId: 's1' }] });
+      load(r);
+      const sort = q<HTMLSelectElement>('#sim-sort')!;
+      expect(sort.value).toBe('percent');
+      expect(q('label[for="sim-sort"]')!.textContent!.trim()).toBe('Sort');
+      expect(qa('ol.sources .source__number').map(x => x.textContent!.trim())).toEqual(['1', '2']);
+      sort.value = 'essay'; sort.dispatchEvent(new Event('change')); fixture.detectChanges();
+      expect(qa('ol.sources .source__number').map(x => x.textContent!.trim())).toEqual(['2', '1']);
+      expect(live()).toBe('Sources sorted by order in the essay.');
+      button('All sources')!.click(); fixture.detectChanges();
+      expect(qa('.all__row .source__number').map(x => x.textContent!.trim())).toEqual(['2', '1', '–', '–']);
+      sort.value = 'percent'; sort.dispatchEvent(new Event('change')); fixture.detectChanges();
+      expect(live()).toBe('Sources sorted by percentage.');
+      fixture.destroy(); fixture = TestBed.createComponent(SimilarityReportPanel);
+      load(many());
+      const sort2 = q<HTMLSelectElement>('#sim-sort')!;
+      sort2.value = 'essay'; sort2.dispatchEvent(new Event('change')); fixture.detectChanges();
+      button('Show all (20)')!.click(); fixture.detectChanges();
+      expect(button('Show first 5')).toBeDefined();
+      button('Show first 5')!.click(); fixture.detectChanges();
+      expect(live()).toBe('Showing the first 5 of 20 sources.');
+    }));
+  });
+
   describe('own percentages with many overlapping sources (20 near-identical copies)', () => {
     const many = () => report({ overallPercent: 92, matchedWords: 9, totalWords: 10, highlights: [{ start: 0, end: 10, sourceId: 's1' }],
       sources: Array.from({ length: 20 }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, kind: 'internal', label: 'Another submission in Rubrilo',

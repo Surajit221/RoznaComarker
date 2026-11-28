@@ -10,6 +10,8 @@ export type SimilarityState = 'none' | 'queued' | 'running' | 'submitted' | 'com
 export type SimilarityExternalState = 'skipped' | 'not_configured' | 'not_permitted' | 'pending' | 'submitted' | 'completed' | 'failed' | 'expired';
 export type SimilarityReason = 'no_text' | 'transcript_not_confirmed' | 'too_long' | null;
 export type SimilaritySourceKind = 'web' | 'repository' | 'internal';
+/** What kind of source it is, for the type line under its name (never who: another teacher's class is only "other_class"). */
+export type SimilarityOrigin = 'web' | 'repository' | 'own_class' | 'same_student' | 'other_class' | 'removed';
 
 export interface SimilaritySpan { start: number; end: number; }
 export interface SimilarityOpenLink { studentId: string; classId: string; assignmentId: string; submissionId: string; }
@@ -18,6 +20,7 @@ export interface SimilaritySource {
   /** 1, 2, 3 ... (by own match, largest first) for sources that count; null when excluded or not compared. */
   number: number | null;
   kind: SimilaritySourceKind;
+  origin?: SimilarityOrigin;
   label: string;
   /** The source's OWN match: its matched words / the essay's words (sources may overlap); null while excluded or not compared. */
   percent: number | null;

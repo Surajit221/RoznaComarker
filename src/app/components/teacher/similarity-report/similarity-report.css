@@ -86,3 +86,13 @@ blockquote { margin: 6px 0; padding: 6px 10px; border-left: 3px solid #087f83; b
 .permission input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
 #similarity-title:focus { outline: none; }
 .overall__note { margin: 6px 2px 0; font-size: 0.8rem; color: #4b5563; }
+/* Previous / Next through the highlights, the sort control, the source type line (the panel's teal and grey only) */
+.match-nav { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.match-nav__count { min-width: 4.5em; text-align: center; font-size: 0.8rem; color: #4b5563; font-variant-numeric: tabular-nums; }
+.btn--small { min-height: 36px; padding: 6px 10px; font-size: 0.8rem; background: #fff; color: #065f61; border-color: #9ccfcf; }
+.btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 0.8rem; color: #4b5563; }
+.list-tools select { font: inherit; font-size: 0.8rem; min-height: 36px; padding: 4px 8px; border: 1px solid #d7dee3; border-radius: 8px; background: #fff; color: #17233d; }
+.list-tools select:focus-visible { outline: 3px solid #087f83; outline-offset: 2px; }
+.source__type { color: #065f61; font-size: 0.75rem; font-weight: 600; }
+@media (max-width: 420px) { .match-nav { margin-left: 0; } }

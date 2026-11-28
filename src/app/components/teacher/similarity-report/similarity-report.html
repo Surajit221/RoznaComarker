@@ -35,11 +35,17 @@
         <div class="layout__text">
           <div class="text-tools">
             <label class="toggle"><input type="checkbox" [checked]="showHighlights" (change)="showHighlights = $any($event.target).checked" /> Show highlights</label>
+            <!-- aria-disabled, not disabled: at either end the button keeps keyboard focus -->
+            <div class="match-nav" role="group" aria-label="Matches in the essay">
+              <button type="button" class="btn btn--small" [attr.aria-disabled]="!canPrevious" (click)="step(-1)"><span aria-hidden="true">‹ </span>Previous</button>
+              <span class="match-nav__count">{{ matchCounter }}</span>
+              <button type="button" class="btn btn--small" [attr.aria-disabled]="!canNext" (click)="step(1)">Next<span aria-hidden="true"> ›</span></button>
+            </div>
           </div>
           <div class="scroller scroller--text" data-sim-scroller="text" tabindex="0" role="region" aria-label="Essay text" #textScroller
             (focusin)="keepVisible($event, textScroller)">
             <app-similarity-text [text]="r.text" [highlights]="r.highlights" [sources]="r.sources" [selectedSourceId]="selectedSourceId"
-              [showHighlights]="showHighlights" (selectSource)="select($event)" />
+              [showHighlights]="showHighlights" [currentMatch]="currentMatch" (selectMatch)="fromText($event)" />
           </div>
           <p class="text-footer">{{ r.totalWords }} {{ r.totalWords === 1 ? 'word' : 'words' }}</p>
         </div>
@@ -58,6 +64,13 @@
               <button type="button" role="tab" id="sim-tab-all" [attr.aria-selected]="tab === 'all'" aria-controls="sim-panel-all"
                 [class.tab--active]="tab === 'all'" (click)="tab = 'all'">All sources ({{ r.sources.length }})</button>
             </div>
+            <div class="list-tools">
+              <label for="sim-sort">Sort</label>
+              <select id="sim-sort" [value]="sortBy" (change)="setSort($any($event.target).value)">
+                <option value="percent">Percentage</option>
+                <option value="essay">Order in essay</option>
+              </select>
+            </div>
           </div>
 
           <div class="scroller scroller--sources" data-sim-scroller="sources" tabindex="0" role="region" aria-label="Source list" #listScroller
@@ -71,7 +84,7 @@
                     <button type="button" class="source" [class.source--selected]="s.sourceId === selectedSourceId" [attr.aria-expanded]="s.sourceId === selectedSourceId"
                       [attr.aria-controls]="s.sourceId === selectedSourceId ? 'sim-detail-' + s.sourceId : null" (click)="select(s.sourceId)">
                       <span class="source__number" [style.background]="color(s.number)">{{ s.number }}</span>
-                      <span class="source__text"><b>{{ s.label }}</b>@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}@if (s.sameAs) {&ngsp;<span class="source__title">same text as source {{ s.sameAs }}</span>}</span>
+                      <span class="source__text"><b>{{ s.label }}</b>@if (typeText(s)) {&ngsp;<span class="source__type">{{ typeText(s) }}</span>}@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}@if (s.sameAs) {&ngsp;<span class="source__title">same text as source {{ s.sameAs }}</span>}</span>
                       <span class="source__pct">{{ percentText(s) }}</span>
                       <span class="source__chevron" aria-hidden="true"></span>
                     </button>
@@ -81,7 +94,7 @@
               </ol>
               @if (counted.length > topCount) {
                 <button type="button" class="btn btn--link" [attr.aria-expanded]="showAllSources" aria-controls="sim-source-list" (click)="toggleShowAll()">
-                  {{ showAllSources ? 'Show top ' + topCount : 'Show all (' + counted.length + ')' }}</button>
+                  {{ showAllSources ? collapseLabel : 'Show all (' + counted.length + ')' }}</button>
               }
             </div>
             }
@@ -89,13 +102,13 @@
             @if (tab === 'all') {
             <div role="tabpanel" id="sim-panel-all" aria-labelledby="sim-tab-all">
               <ul class="all">
-                @for (s of r.sources; track s.sourceId) {
+                @for (s of listed; track s.sourceId) {
                   @if (!s.excluded) {
                     <li class="all__row" [attr.data-source]="s.sourceId">
                       <label>
                         <input type="checkbox" [checked]="checked.has(s.sourceId)" (change)="toggleChecked(s.sourceId, $any($event.target).checked)" [disabled]="busy" />
                         <span class="source__number" [style.background]="color(s.number)">{{ s.number ?? '–' }}</span>
-                        <span class="source__text"><b>{{ s.label }}</b>@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}
+                        <span class="source__text"><b>{{ s.label }}</b>@if (typeText(s)) {&ngsp;<span class="source__type">{{ typeText(s) }}</span>}@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}
                           @if (!s.compared) {<span class="source__title">Found but not compared{{ s.approxWords ? ' (about ' + s.approxWords + ' words)' : '' }}</span>}</span>
                         <span class="source__pct">{{ percentText(s) }}</span>
                       </label>
@@ -110,7 +123,7 @@
                   @for (s of excluded; track s.sourceId) {
                     <li class="all__row all__row--excluded" [attr.data-source]="s.sourceId">
                       <div class="all__excluded">
-                        <span class="source__text"><b>{{ s.label }}</b>@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}</span>
+                        <span class="source__text"><b>{{ s.label }}</b>@if (typeText(s)) {&ngsp;<span class="source__type">{{ typeText(s) }}</span>}@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}</span>
                         <button type="button" class="btn btn--link" [disabled]="busy" (click)="setExcluded(s, false)" [attr.aria-label]="'Restore ' + s.label">Restore</button>
                       </div>
                       @if (s.sourceId === selectedSourceId) { <ng-container [ngTemplateOutlet]="detailTpl" [ngTemplateOutletContext]="{ $implicit: s }" /> }
@@ -137,6 +150,7 @@
       <ng-template #detailTpl let-s>
         <div class="detail" role="region" aria-label="Selected source" [id]="'sim-detail-' + s.sourceId">
           <h3><span class="source__number" [style.background]="color(s.number)">{{ s.number ?? '–' }}</span> {{ s.label }} <span class="source__pct">{{ percentText(s) }}</span></h3>
+          @if (typeText(s)) { <p class="detail__title">{{ typeText(s) }}</p> }
           @if (s.title) { <p class="detail__title">{{ s.title }}</p> }
           @if (s.sameAs) { <p class="detail__title">same text as source {{ s.sameAs }}</p> }
           @if (s.alsoIn?.length) { <p class="detail__title">{{ alsoInText(s) }}</p> }
