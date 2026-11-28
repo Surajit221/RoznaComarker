@@ -61,3 +61,16 @@ export function flowText(text: string): string {
   }
   return out.join('');
 }
+
+/**
+ * Brings el into view inside its panel scroller by setting that scroller's scrollTop only. Never scrollIntoView: it also scrolls every
+ * scrolling ancestor (the layout's main area, the document), which is how a second page scrollbar and a page that jumps came about.
+ * Does nothing when el is already fully visible or is not inside the scroller.
+ */
+export function scrollWithin(scroller: HTMLElement, el: HTMLElement, margin = 8): void {
+  if (!scroller || !el || el === scroller || !scroller.contains(el)) return;
+  const box = scroller.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.top < box.top + margin) scroller.scrollTop += r.top - box.top - margin;
+  else if (r.bottom > box.bottom - margin) scroller.scrollTop += Math.min(r.bottom - box.bottom + margin, r.top - box.top - margin);
+}

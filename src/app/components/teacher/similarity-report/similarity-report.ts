@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, Input, OnDestroy, Output, inject } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { SimilarityApiService, isReport, newSimilarityRequestId, similarityErrorOf, type SimilarityReport as Report, type SimilaritySource,
   type SimilarityView } from '../../../api/similarity-api.service';
-import { ERROR_TEXT, NOT_ELIGIBLE_TEXT, colorFor, externalNote, flowText, overallText, percentText } from '../../../utils/similarity-display';
+import { ERROR_TEXT, NOT_ELIGIBLE_TEXT, colorFor, externalNote, flowText, overallText, percentText, scrollWithin } from '../../../utils/similarity-display';
 import { SimilarityText } from './similarity-text';
 
 const ACTIVE = ['queued', 'running', 'submitted'];
@@ -16,7 +17,7 @@ const POLL_MS = 4000;
  */
 @Component({
   selector: 'app-similarity-report',
-  imports: [SimilarityText],
+  imports: [SimilarityText, NgTemplateOutlet],
   templateUrl: './similarity-report.html',
   styleUrl: './similarity-report.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -77,6 +78,17 @@ export class SimilarityReportPanel implements OnDestroy {
   get notCompared(): SimilaritySource[] { return this.report?.sources.filter(s => !s.excluded && !s.compared) ?? []; }
   get excluded(): SimilaritySource[] { return this.report?.sources.filter(s => s.excluded) ?? []; }
   get selected(): SimilaritySource | null { return this.report?.sources.find(s => s.sourceId === this.selectedSourceId) ?? null; }
+  /** The selected source has a row on screen (its details open under that row); otherwise they are shown below the list. */
+  get selectedInList(): boolean {
+    const id = this.selectedSourceId;
+    if (!id) return false;
+    return this.tab === 'all' ? Boolean(this.report?.sources.some(s => s.sourceId === id)) : this.visibleCounted.some(s => s.sourceId === id);
+  }
+  /** Keyboard focus moved inside a panel scroller: keep the focused item visible in that scroller (the page never moves). */
+  keepVisible(event: FocusEvent, scroller: HTMLElement): void {
+    const target = event.target as HTMLElement | null;
+    if (target && target !== scroller) scrollWithin(scroller, target);
+  }
   get overall(): string { return this.report ? overallText(this.report.overallPercent, this.report.matchedWords) : ''; }
   get notEligibleText(): string { return this.view?.reason ? NOT_ELIGIBLE_TEXT[this.view.reason] || 'This essay cannot be checked yet.' : ''; }
   get externalText(): string { return this.report ? externalNote(this.report.external.state, this.report.external.reason) : ''; }

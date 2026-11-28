@@ -279,6 +279,99 @@ describe('SimilarityReportPanel', () => {
     expect(qa('mark').length).toBe(0);
   }));
 
+  describe('layout: two panel scrollers with a fixed height', () => {
+    const many = (n = 20) => report({ highlights: [{ start: 0, end: 10, sourceId: 's1' }],
+      sources: Array.from({ length: n }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, kind: 'internal', label: 'Another submission in Rubrilo',
+        percent: 30 - i, words: 3, spans: [{ start: 0, end: 10 }] })) });
+    const scrollers = () => qa('[data-sim-scroller]');
+    afterEach(() => (fixture.nativeElement as HTMLElement).remove());
+
+    it('the essay text and the source list are the two scrollers: focusable, with an accessible name', fakeAsync(() => {
+      load(report());
+      expect(scrollers().map(x => [x.getAttribute('data-sim-scroller'), x.getAttribute('tabindex'), x.getAttribute('role'), x.getAttribute('aria-label')]))
+        .toEqual([['text', '0', 'region', 'Essay text'], ['sources', '0', 'region', 'Source list']]);
+      expect(q('[data-sim-scroller="text"] app-similarity-text')).not.toBeNull();
+      expect(q('[data-sim-scroller="sources"] ol.sources')).not.toBeNull();
+      expect(q('[data-sim-scroller] .overall')).toBeNull();   // the overall percentage and the tabs stay fixed above the list
+      expect(q('[data-sim-scroller] [role="tablist"]')).toBeNull();
+    }));
+    it('the page does not grow with the number of sources: the list scrolls inside its own height', fakeAsync(() => {
+      document.body.appendChild(fixture.nativeElement);
+      load(many(2));
+      const small = q('.layout')!.getBoundingClientRect().height;
+      fixture.destroy();
+      fixture = TestBed.createComponent(SimilarityReportPanel);
+      document.body.appendChild(fixture.nativeElement);
+      load(many(20));
+      button('Show all (20)')!.click(); fixture.detectChanges();
+      const list = q('[data-sim-scroller="sources"]')!;
+      expect(q('.layout')!.getBoundingClientRect().height).toBeCloseTo(small, 0);
+      expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+      expect(['auto', 'scroll']).toContain(getComputedStyle(list).overflowY);
+      // two columns (wider than 900 px): the whole layout is at most 80% of the window (at least 420 px); one column: each scroller is fixed
+      if (matchMedia('(min-width: 901px)').matches) expect(q('.layout')!.getBoundingClientRect().height).toBeLessThanOrEqual(Math.max(420, window.innerHeight * 0.8) + 1);
+      else expect(list.getBoundingClientRect().height).toBeLessThanOrEqual(461);
+    }));
+    it('All sources: "Exclude selected" sits below the list, outside the scroller (always visible)', fakeAsync(() => {
+      load(many(20));
+      button('All sources')!.click(); fixture.detectChanges();
+      const exclude = button('Exclude selected')!;
+      expect(exclude.closest('[data-sim-scroller]')).toBeNull();
+      expect(exclude.closest('.layout__overview')).not.toBeNull();
+      button('Match overview')!.click(); fixture.detectChanges();
+      expect(button('Exclude selected')).toBeUndefined();
+    }));
+    it('a source opens its details inline under its row, with a chevron and aria-expanded; clicking again closes them', fakeAsync(() => {
+      load(report());
+      const row = qa('ol.sources li')[1];
+      const btn = row.querySelector('button.source')!;
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      expect(btn.querySelector('.source__chevron')!.getAttribute('aria-hidden')).toBe('true');
+      (btn as HTMLElement).click(); fixture.detectChanges();
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
+      const detail = row.querySelector('.detail')!;
+      expect(detail).not.toBeNull();
+      expect(btn.getAttribute('aria-controls')).toBe(detail.id);
+      expect(qa('.detail').length).toBe(1);
+      (btn as HTMLElement).click(); fixture.detectChanges();
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+      expect(q('.detail')).toBeNull();
+    }));
+    it('All sources: the selected source\'s details sit under its row too', fakeAsync(() => {
+      load(report());
+      button('All sources')!.click(); fixture.detectChanges();
+      fixture.componentInstance.select('s2'); fixture.detectChanges();
+      const row = qa('.all__row').find(r => r.textContent!.includes('10%'))!;
+      expect(row.querySelector('.detail')).not.toBeNull();
+    }));
+    it('the word count sits under the essay text ("10 words", "1 word")', fakeAsync(() => {
+      load(report());
+      const footer = q('.text-footer')!;
+      expect(footer.textContent!.trim()).toBe('10 words');
+      expect(footer.closest('[data-sim-scroller]')).toBeNull();
+      fixture.destroy();
+      fixture = TestBed.createComponent(SimilarityReportPanel);
+      load(report({ totalWords: 1 }));
+      expect(q('.text-footer')!.textContent!.trim()).toBe('1 word');
+    }));
+    it('keyboard focus on a source or a highlight keeps it in view inside its scroller; nothing ever calls scrollIntoView', fakeAsync(() => {
+      const into = spyOn(Element.prototype, 'scrollIntoView');
+      document.body.appendChild(fixture.nativeElement);
+      load(many(20));
+      button('Show all (20)')!.click(); fixture.detectChanges();
+      const list = q('[data-sim-scroller="sources"]')!;
+      list.scrollTop = 0;
+      const last = qa('ol.sources button.source')[19];
+      last.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      const l = list.getBoundingClientRect(), r = last.getBoundingClientRect();
+      expect(list.scrollTop).toBeGreaterThan(0);
+      expect(r.bottom).toBeLessThanOrEqual(l.bottom + 0.5);
+      last.click(); fixture.detectChanges();
+      qa('mark')[0].click(); fixture.detectChanges();
+      expect(into).not.toHaveBeenCalled();
+    }));
+  });
+
   describe('own percentages with many overlapping sources (20 near-identical copies)', () => {
     const many = () => report({ overallPercent: 92, matchedWords: 9, totalWords: 10, highlights: [{ start: 0, end: 10, sourceId: 's1' }],
       sources: Array.from({ length: 20 }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, kind: 'internal', label: 'Another submission in Rubrilo',
@@ -318,10 +411,10 @@ describe('SimilarityReportPanel', () => {
 
     it('the popup says which other sources share the passage; a source shown after Show all can be excluded', fakeAsync(() => {
       load(many());
-      qa('ol.sources button')[0].click(); fixture.detectChanges();
+      qa('ol.sources button.source')[0].click(); fixture.detectChanges();
       expect(q('.detail')!.textContent).toContain('Also in sources 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20');
       button('Show all (20)')!.click(); fixture.detectChanges();
-      qa('ol.sources button')[19].click(); fixture.detectChanges();
+      qa('ol.sources button.source')[19].click(); fixture.detectChanges();   // the source rows (an open source's details hold buttons too)
       expect(q('.detail')!.textContent).toContain('Also in source 1');
       expect(q('.detail')!.textContent).toContain('same text as source 1');
       button('Exclude this source')!.click();
