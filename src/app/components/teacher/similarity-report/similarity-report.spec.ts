@@ -550,6 +550,18 @@ describe('SimilarityReportPanel', () => {
       expect(live()).toBe('This report changed and has been reloaded.');
       expect(minWords().value).toBe('16');
     }));
+    it('on a phone-width panel the settings panel stays inside the overview column (never past its left or right edge)', fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.cssText = 'display: block; width: 300px;';
+      document.body.appendChild(host);
+      load(withMin(8));
+      open();
+      const column = q('.layout__overview')!.getBoundingClientRect();
+      const panel = q('#sim-settings')!.getBoundingClientRect();
+      expect(panel.left).toBeGreaterThanOrEqual(column.left - 0.5);
+      expect(panel.right).toBeLessThanOrEqual(column.right + 0.5);
+      host.remove();
+    }));
     it('Escape closes the panel and puts focus back on Settings; quotes included and an older report (no teacher minimum) read right', fakeAsync(() => {
       document.body.appendChild(fixture.nativeElement);
       load(report({ settings: { excludeQuotes: false, minMatchWords: 10 } }));

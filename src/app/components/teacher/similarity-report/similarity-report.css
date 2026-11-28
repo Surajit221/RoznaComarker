@@ -91,14 +91,15 @@ blockquote { margin: 6px 0; padding: 6px 10px; border-left: 3px solid #087f83; b
 .match-nav__count { min-width: 4.5em; text-align: center; font-size: 0.8rem; color: #4b5563; font-variant-numeric: tabular-nums; }
 .btn--small { min-height: 36px; padding: 6px 10px; font-size: 0.8rem; background: #fff; color: #065f61; border-color: #9ccfcf; }
 .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
-.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 0.8rem; color: #4b5563; }
+.list-tools { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 0.8rem; color: #4b5563; }
 .list-tools select { font: inherit; font-size: 0.8rem; min-height: 36px; padding: 4px 8px; border: 1px solid #d7dee3; border-radius: 8px; background: #fff; color: #17233d; }
 .list-tools select:focus-visible { outline: 3px solid #087f83; outline-offset: 2px; }
 .source__type { color: #065f61; font-size: 0.75rem; font-weight: 600; }
 @media (max-width: 420px) { .match-nav { margin-left: 0; } }
-/* Settings: a small panel under its button (teacher only), inside the fixed top of the overview */
-.settings { position: relative; margin-left: auto; }
-.settings__panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; box-sizing: border-box; width: min(290px, calc(100vw - 32px));
+/* Settings: a small panel under the sort row (teacher only), inside the fixed top of the overview. Anchored to the whole row (not the
+   button, which wraps onto its own line on a phone) and never wider than it: it cannot stick out of the panel at 320 px. */
+.settings { margin-left: auto; }
+.settings__panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; box-sizing: border-box; width: min(290px, 100%);
   padding: 12px 14px; background: #fff; border: 1px solid #d7dee3; border-radius: 12px; box-shadow: 0 8px 24px rgba(23, 35, 61, 0.14); color: #17233d; }
 .settings__panel h3 { font-size: 0.9rem; margin-bottom: 6px; }
 .settings__row { font-size: 0.85rem; }
