@@ -6,6 +6,7 @@
 .panel {
   position: relative; box-sizing: border-box; width: 100%; padding: 28px; color: var(--color-text, #17233d); background: var(--color-white, #fff);
   border: 1px solid var(--color-border, #e5e7eb); border-radius: var(--radius-xl, 20px); font-family: var(--font-main, 'Poppins', sans-serif);
+  container: sim-panel / inline-size;
 }
 .panel__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 h2, h3, h4, p { margin: 0; }
@@ -21,30 +22,33 @@ h2 { font-size: 1.25rem; font-weight: 700; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 /* The layout has a fixed height (about 80% of the window, at least 420 px): the essay text and the source list scroll inside their own
-   panels (.scroller), the overall percentage, the tabs and the action bar stay put, and the page never grows with the sources.
-   900 px and below: one column (the overview first), each scroller with its own fixed height. */
+   panels (.scroller), the overall percentage, the tabs and the tools stay put, and the page never grows with the sources.
+   Three columns (essay text | tools | sources) when the panel has room for them (780 px of content: 320 + 56 + 380 + gaps); otherwise
+   (900 px and below, or a narrow panel beside the menu) one column: the tools as a row of icons, the overview, then the essay text,
+   each scroller with its own fixed height.
+   No overscroll-behavior on the scrollers: the mouse wheel scrolls a panel while it can scroll that way, then the page (the default
+   scroll chaining). "contain" stopped the wheel at a panel with nothing to scroll or at its end, so the page never moved. */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 12px; }
 .layout__text, .layout__overview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .layout__overview { order: -1; }
+.toolbar { order: -2; }
 .layout__text { border: 1px solid #e5e7eb; border-radius: 14px; padding: 12px 16px; }
 .overview__top, .text-tools, .text-footer, .overview__actions { flex: none; }
-.scroller { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.scroller { min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .scroller:focus-visible { outline: 3px solid #087f83; outline-offset: -3px; border-radius: 8px; }
 .scroller--text { height: clamp(240px, 55dvh, 520px); }
 .scroller--sources { height: clamp(220px, 50dvh, 460px); padding: 2px; }
-@media (min-width: 901px) {
-  .layout { grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); height: max(420px, 80vh); height: max(420px, 80dvh); }
-  .layout__overview { order: 0; }
-  .scroller--text, .scroller--sources { height: auto; flex: 1 1 0; }
-}
 .text-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-bottom: 8px; font-size: 0.85rem; }
 .text-footer { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid #eef1f3; font-size: 0.8rem; color: #4b5563; }
-.overview__actions { padding-top: 10px; margin-top: 6px; border-top: 1px solid #e5e7eb; }
+.overview__actions { padding-top: 8px; margin-top: 6px; border-top: 1px solid #e5e7eb; font-size: 0.8rem; color: #4b5563; }
+.selection { display: flex; align-items: center; gap: 4px; min-height: 36px; }
+.selection__status { font-weight: 600; color: #17233d; }
+.selection__hint { margin-top: 2px; }
+.undo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; color: #17233d; }
 .source__chevron { flex: none; width: 8px; height: 8px; border-right: 2px solid #4b5563; border-bottom: 2px solid #4b5563; transform: rotate(-45deg); margin: 0 4px 0 2px; transition: transform 0.15s; }
 .source[aria-expanded="true"] .source__chevron { transform: rotate(45deg); }
 @media (prefers-reduced-motion: reduce) { .source__chevron { transition: none; } }
 .all__excluded { display: flex; align-items: center; gap: 10px; }
-.toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .overall { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 14px; background: #f3fafa; border: 1px solid #cfe7e7; }
 .overall__value { font-size: 2.25rem; font-weight: 800; color: #065f61; line-height: 1; }
 .overall__label { font-size: 0.875rem; color: #17233d; }
@@ -91,20 +95,52 @@ blockquote { margin: 6px 0; padding: 6px 10px; border-left: 3px solid #087f83; b
 .match-nav__count { min-width: 4.5em; text-align: center; font-size: 0.8rem; color: #4b5563; font-variant-numeric: tabular-nums; }
 .btn--small { min-height: 36px; padding: 6px 10px; font-size: 0.8rem; background: #fff; color: #065f61; border-color: #9ccfcf; }
 .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
-.list-tools { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 0.8rem; color: #4b5563; }
-.list-tools select { font: inherit; font-size: 0.8rem; min-height: 36px; padding: 4px 8px; border: 1px solid #d7dee3; border-radius: 8px; background: #fff; color: #17233d; }
-.list-tools select:focus-visible { outline: 3px solid #087f83; outline-offset: 2px; }
 .source__type { color: #065f61; font-size: 0.75rem; font-weight: 600; }
 @media (max-width: 420px) { .match-nav { margin-left: 0; } }
-/* Settings: a small panel under the sort row (teacher only), inside the fixed top of the overview. Anchored to the whole row (not the
-   button, which wraps onto its own line on a phone) and never wider than it: it cannot stick out of the panel at 320 px. */
-.settings { margin-left: auto; }
-.settings__panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; box-sizing: border-box; width: min(290px, 100%);
+/* The toolbar's popovers (Sort, Settings): anchored to the whole toolbar, never wider than it (a row on a narrow panel), or beside it over
+   the essay text (three columns). One at a time; a press outside or Escape closes them. */
+.popover { position: absolute; left: 0; top: calc(100% + 6px); z-index: 7; box-sizing: border-box; width: min(290px, 100%);
   padding: 12px 14px; background: #fff; border: 1px solid #d7dee3; border-radius: 12px; box-shadow: 0 8px 24px rgba(23, 35, 61, 0.14); color: #17233d; }
-.settings__panel h3 { font-size: 0.9rem; margin-bottom: 6px; }
+.popover h3 { font-size: 0.9rem; margin-bottom: 6px; }
+.popover select { font: inherit; font-size: 0.85rem; min-height: 36px; padding: 4px 8px; border: 1px solid #d7dee3; border-radius: 8px; background: #fff; color: #17233d; }
+.popover select:focus-visible { outline: 3px solid #087f83; outline-offset: 2px; }
+#sim-sort { display: block; margin-top: 4px; width: 100%; }
 .settings__row { font-size: 0.85rem; }
 .settings__hint { font-size: 0.75rem; color: #4b5563; margin-top: 2px; }
 .settings__label { display: block; margin-top: 10px; font-size: 0.85rem; }
 .settings__inline { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 0.85rem; }
-.settings__inline select { font: inherit; min-height: 36px; padding: 4px 8px; border: 1px solid #d7dee3; border-radius: 8px; background: #fff; color: #17233d; }
-.settings__inline select:focus-visible { outline: 3px solid #087f83; outline-offset: 2px; }
+/* The tools: navy bar, white icons, teal when on (pressed / open). Icon buttons 40 px (44 px on touch). The tooltip is state driven (hover,
+   focus, a tap; Escape hides it); on a row it spans the toolbar under it, beside the toolbar it opens to the left over the essay text.
+   aria-disabled fades only the icon (the tooltip with its reason stays fully readable). */
+.toolbar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; background: #17233d; border-radius: 12px; }
+.toolbar__group { display: flex; flex-wrap: wrap; gap: 4px; }
+.toolbar__group + .toolbar__group { border-left: 1px solid rgba(255, 255, 255, 0.28); padding-left: 6px; }
+.tool { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 40px; height: 40px; padding: 0; border: 0;
+  border-radius: 8px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+.tool:hover, .tool--tip { background: rgba(255, 255, 255, 0.14); }
+.tool[aria-pressed="true"], .tool[aria-expanded="true"] { background: #087f83; }
+.tool[aria-disabled="true"] { cursor: not-allowed; }
+.tool[aria-disabled="true"] .tool__icon { opacity: 0.45; }
+.tool:focus-visible { outline: 3px solid #7fd6d6; outline-offset: 2px; }
+.tool__icon { position: relative; display: inline-flex; font-size: 1.3rem; line-height: 1; }
+.tool__badge { position: absolute; top: -9px; right: -12px; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: #e6f4f4; color: #065f61; font-size: 0.7rem; font-weight: 700; line-height: 18px; text-align: center; }
+.tool__tip { position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 6px); box-sizing: border-box; visibility: hidden; padding: 8px 10px;
+  border-radius: 8px; background: #17233d; color: #fff; font-size: 0.8rem; font-weight: 400; line-height: 1.35; text-align: left; white-space: normal;
+  pointer-events: none; box-shadow: 0 6px 18px rgba(23, 35, 61, 0.25); }
+.tool--tip .tool__tip { visibility: visible; }
+.tool[aria-expanded="true"] .tool__tip { visibility: hidden; }
+.tool__label { display: block; font-weight: 700; }
+.tool__why { display: block; margin-top: 3px; color: #ffe2a8; }
+@media (pointer: coarse) { .tool { width: 44px; height: 44px; } }
+@container sim-panel (min-width: 780px) {
+  .layout { grid-template-columns: minmax(320px, 1fr) 56px clamp(380px, 45%, 440px); gap: 12px; height: max(420px, 80vh); height: max(420px, 80dvh); }
+  .layout__overview, .toolbar { order: 0; }
+  .scroller--text, .scroller--sources { height: auto; flex: 1 1 0; }
+  .toolbar { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; padding: 8px 0; }
+  .toolbar__group { flex-direction: column; flex-wrap: nowrap; }
+  .toolbar__group + .toolbar__group { border-left: 0; padding-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.28); padding-top: 6px; }
+  .tool { position: relative; }
+  .tool__tip { left: auto; right: calc(100% + 10px); top: 0; width: max-content; max-width: 240px; }
+  .popover { left: auto; right: calc(100% + 8px); top: 0; width: 290px; }
+}
