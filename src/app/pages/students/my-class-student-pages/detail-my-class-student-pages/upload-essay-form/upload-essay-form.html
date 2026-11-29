@@ -81,6 +81,7 @@
 @if (files.length > 0) {
   <div
     class="mt-4 w-full overflow-y-auto space-y-3"
+    data-upload-list tabindex="-1" aria-label="Your pages"
     [ngClass]="{
       'max-h-[350px]': device.isMobile() || device.isTablet(),
       'max-h-[260px]': device.isDesktop()
@@ -171,6 +172,35 @@
     [skipLabel]="reviewing ? 'Use full image' : ''" [showCancel]="!reviewing"
     (applied)="applyCrop(entry, $event)" (skipped)="useFullImage(entry)" (cancelled)="cancelCrop()" />
 }
+
+<!-- After the crop step: the page is frozen (a modal dialog: everything else is inert, Escape is blocked) until the page is uploaded and
+     checked. Real steps, announced; an error has Retry; past the time limit the student may try again or keep waiting without the freeze. -->
+<dialog #blocker class="upload-blocker" aria-labelledby="upload-blocker-title" (cancel)="$event.preventDefault()" (close)="onBlockerClosed()">
+  @if (blocking; as b) {
+    <h2 id="upload-blocker-title" class="upload-blocker__title" tabindex="-1">{{ blockTitle }}</h2>
+    @if (b.step === 'uploading' || b.step === 'checking') {
+      <div class="upload-blocker__bar" role="progressbar" aria-label="Uploading and checking your page"><span></span></div>
+      <ol class="upload-blocker__steps">
+        <li [attr.aria-current]="b.step === 'uploading' ? 'step' : null" [class.is-done]="b.step === 'checking'">@if (b.step === 'checking') {<span aria-hidden="true">✓ </span>}Uploading@if (b.step === 'checking') {<span class="sr-only">, done</span>}</li>
+        <li [attr.aria-current]="b.step === 'checking' ? 'step' : null">Checking your page</li>
+      </ol>
+      <p class="upload-blocker__status" role="status">{{ b.step === 'uploading' ? 'Uploading your page. Please wait.' : 'Checking your page. Please wait.' }}</p>
+      <p class="upload-blocker__hint">Keep this page open until it finishes.</p>
+    } @else if (b.step === 'slow') {
+      <p class="upload-blocker__message" role="alert">Your page is still being checked. You can try again, or keep waiting without this screen.</p>
+      <div class="upload-blocker__actions">
+        <button type="button" class="upload-blocker__btn upload-blocker__btn--primary" data-blocker-primary (click)="retryBlocked()">Try again</button>
+        <button type="button" class="upload-blocker__btn" (click)="releaseBlocked()">Keep waiting</button>
+      </div>
+    } @else {
+      <p class="upload-blocker__message upload-blocker__message--error" role="alert">{{ b.error }}</p>
+      <div class="upload-blocker__actions">
+        <button type="button" class="upload-blocker__btn upload-blocker__btn--primary" data-blocker-primary (click)="retryBlocked()">Retry</button>
+        <button type="button" class="upload-blocker__btn" (click)="releaseBlocked()">Close</button>
+      </div>
+    }
+  }
+</dialog>
 
 <!-- The similarity notice (only while Similarity Reporting is on); the shown version is sent with the upload. -->
 <app-similarity-notice />

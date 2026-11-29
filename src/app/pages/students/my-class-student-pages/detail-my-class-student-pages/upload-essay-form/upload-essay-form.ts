@@ -17,6 +17,13 @@ import { Subscription } from 'rxjs';
 import { ImagePreflightResult, ImagePreflightService } from '../../../../../services/image-preflight.service';
 import { ImageQualityChecklist } from '../../../../../components/image-quality-checklist/image-quality-checklist';
 import { DeviceService } from '../../../../../services/device.service';
+import { UnsavedWorkRegistry } from '../../../../../core/app-update/unsaved-work';
+
+/** The freeze after the crop step never lasts longer than this: then "Try again" or "Keep waiting" (unfrozen). */
+export const UPLOAD_BLOCK_TIMEOUT_MS = 90_000;
+let uploadFormCount = 0;
+/** uploading: until the first answer of the check; checking: the handwriting check; slow: past the time limit; failed: an error. */
+type BlockStep = 'uploading' | 'checking' | 'slow' | 'failed';
 
 interface UploadEntry {
   file: File; name: string; size: number; preview?: string;
@@ -46,6 +53,15 @@ export class UploadEssayForm implements OnDestroy {
   private preflight = inject(ImagePreflightService);
   private active?: { entry: UploadEntry; request: Subscription };
   private destroyed = false;
+
+  // The freeze after the crop step (student, guest and teacher uploads all use this form): a modal dialog (the rest of the page is inert)
+  // with the real steps until the image's upload and check finish, a clear error with Retry, and never longer than the time limit.
+  private unsaved = inject(UnsavedWorkRegistry);
+  private host = inject(ElementRef) as ElementRef<HTMLElement>;
+  private readonly unsavedKey = `upload-essay-check-${++uploadFormCount}`;
+  private blockTimer: ReturnType<typeof setTimeout> | null = null;
+  @ViewChild('blocker') private blocker?: ElementRef<HTMLDialogElement>;
+  blocking: { entry: UploadEntry; step: BlockStep; error: string } | null = null;
 
   isDragging = false;
   files: UploadEntry[] = [];
@@ -237,6 +253,7 @@ export class UploadEssayForm implements OnDestroy {
     if (removed.preview) URL.revokeObjectURL(removed.preview);
     if (this.active?.entry === removed) { this.active.request.unsubscribe(); this.active = undefined; }
     this.files = this.files.filter((entry) => entry !== removed);
+    if (this.blocking?.entry === removed) this.endBlocking(false);
     this.filesSelected.emit(this.files.map((f) => f.file));
     this.advanceReview();
     this.updateReadiness();
@@ -276,6 +293,7 @@ export class UploadEssayForm implements OnDestroy {
   }
 
   reset(): void {
+    this.endBlocking(false);
     this.editingEntry = undefined;
     this.reviewing = false; this.reviewQueue = []; this.reviewTotal = 0; this.reviewDone = 0;
     this.cancelChecks();
@@ -314,6 +332,7 @@ export class UploadEssayForm implements OnDestroy {
     this.advanceReview();
     this.updateReadiness();
     this.cropTrigger?.focus();
+    this.startBlocking(entry);
   }
 
   openCrop(entry: UploadEntry, event?: Event): void {
@@ -337,6 +356,115 @@ export class UploadEssayForm implements OnDestroy {
     const wasReview = this.reviewing;
     if (!this.replaceCandidate(entry, crop.file, crop.rect)) return;
     if (wasReview) { this.reviewing = false; this.reviewDone++; this.advanceReview(); }
+    this.startBlocking(entry);
+  }
+
+  // ---- the freeze after the crop step ----
+
+  get blockTitle(): string {
+    switch (this.blocking?.step) {
+      case 'checking': return 'Checking your page';
+      case 'slow': return 'This is taking longer than usual';
+      case 'failed': return 'We could not finish checking your page';
+      default: return 'Uploading your page';
+    }
+  }
+
+  /** The image's check has started (or finished at once): freeze until it is done. */
+  private startBlocking(entry: UploadEntry): void {
+    if (this.destroyed || this.blocking) return;
+    this.blocking = { entry, step: 'uploading', error: '' };
+    this.unsaved.register(this.unsavedKey, 'Your page is still uploading and being checked. Leave and stop it?');
+    this.armBlockTimer();
+    this.syncBlocking();
+    if (this.blocking) this.openBlocker();
+  }
+
+  private armBlockTimer(): void {
+    if (this.blockTimer) clearTimeout(this.blockTimer);
+    this.blockTimer = setTimeout(() => {
+      this.blockTimer = null;
+      const b = this.blocking;
+      if (!b || this.destroyed || b.step === 'failed') return;
+      b.step = 'slow';
+      this.cdr.detectChanges();
+      this.focusInBlocker('[data-blocker-primary]');
+    }, UPLOAD_BLOCK_TIMEOUT_MS);
+  }
+
+  /** Follows the frozen image's check: the step, an error, or the end. */
+  private syncBlocking(): void {
+    const b = this.blocking;
+    if (!b || b.step === 'failed') return;
+    const entry = b.entry;
+    if (!this.files.includes(entry)) { this.endBlocking(); return; }
+    // the dialog's own words (the page list keeps showing the check's message, once)
+    if (entry.qualityState === 'unavailable') { this.failBlocking('Your page could not be uploaded or checked. Check your connection and try again.'); return; }
+    if (entry.quality?.sourceReadStatus === 'FAILED_SERVICE') { this.failBlocking('The handwriting check is not available right now. Please try again in a moment.'); return; }
+    if (entry.qualityState === 'done') { this.endBlocking(); return; }
+    if (b.step !== 'slow') b.step = entry.qualityState === 'checking' && entry.quality ? 'checking' : 'uploading';
+    this.cdr.markForCheck();
+  }
+
+  private failBlocking(message: string): void {
+    const b = this.blocking;
+    if (!b) return;
+    b.step = 'failed'; b.error = message;
+    if (this.blockTimer) { clearTimeout(this.blockTimer); this.blockTimer = null; }
+    this.cdr.detectChanges();
+    this.focusInBlocker('[data-blocker-primary]');
+  }
+
+  /** Retry / Try again: the frozen image's check starts again (a slow one is cancelled first), frozen again. */
+  retryBlocked(): void {
+    const b = this.blocking;
+    if (!b || this.destroyed) return;
+    const entry = b.entry;
+    if (this.active?.entry === entry) { this.active.request.unsubscribe(); this.active = undefined; }
+    entry.quality = undefined; entry.qualityError = undefined; entry.qualityState = 'queued';
+    b.step = 'uploading'; b.error = '';
+    this.armBlockTimer();
+    this.updateReadiness();
+    this.cdr.detectChanges();
+    if (this.blocking) this.focusInBlocker('#upload-blocker-title');
+  }
+
+  /** Keep waiting (past the time limit) or Close (after an error): unfreeze; a running check goes on and the list shows its state. */
+  releaseBlocked(): void { this.endBlocking(); }
+
+  /** The browser closed the dialog by itself (a second Escape): open it again while the upload still runs. */
+  onBlockerClosed(): void { if (this.blocking && !this.destroyed) queueMicrotask(() => { if (this.blocking && !this.destroyed) this.openBlocker(); }); }
+
+  private openBlocker(): void {
+    this.cdr.detectChanges();
+    const dialog = this.blocker?.nativeElement;
+    if (!dialog) return;
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+    }
+    this.focusInBlocker(this.blocking?.step === 'failed' || this.blocking?.step === 'slow' ? '[data-blocker-primary]' : '#upload-blocker-title');
+  }
+
+  private focusInBlocker(selector: string): void {
+    this.blocker?.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+  }
+
+  private endBlocking(restoreFocus = true): void {
+    if (this.blockTimer) { clearTimeout(this.blockTimer); this.blockTimer = null; }
+    this.unsaved.clear(this.unsavedKey);
+    if (!this.blocking) return;
+    this.blocking = null;
+    const dialog = this.blocker?.nativeElement;
+    if (dialog?.open) dialog.close();
+    if (this.destroyed) return;
+    this.cdr.detectChanges();
+    // back on the page: the next image's crop editor when it is waiting, else the page list
+    if (restoreFocus) queueMicrotask(() => {
+      if (this.destroyed) return;
+      const root = this.host.nativeElement;
+      (root.querySelector<HTMLElement>('app-image-crop h3') ?? (this.cropTrigger?.isConnected ? this.cropTrigger : null)
+        ?? root.querySelector<HTMLElement>('[data-upload-list]'))?.focus();
+    });
   }
 
   resetCrop(entry: UploadEntry): void {
@@ -385,6 +513,7 @@ export class UploadEssayForm implements OnDestroy {
         if (this.destroyed || this.active !== task || !this.files.includes(entry)) return;
         entry.quality = result;
         entry.qualityState = result.sourceReadStatus === 'CHECKING' ? 'checking' : 'done';
+        this.syncBlocking();
       },
       error: () => {
         if (this.destroyed || this.active !== task || !this.files.includes(entry)) return;
@@ -401,6 +530,7 @@ export class UploadEssayForm implements OnDestroy {
     this.active = undefined;
     if (task.entry.qualityState === 'checking') task.entry.qualityState = 'done';
     this.updateReadiness();
+    this.syncBlocking();
     this.cdr.markForCheck();
   }
 
@@ -412,6 +542,7 @@ export class UploadEssayForm implements OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.endBlocking(false);
     this.cancelChecks();
   }
 
