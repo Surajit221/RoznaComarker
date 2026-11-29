@@ -57,7 +57,9 @@
 [data-upload-list]:focus-visible { outline: 3px solid #155eef; outline-offset: 2px; }
 
 /* The freeze after the crop step: a modal dialog (top layer, above any other dialog), the app's teal, tablet-size buttons */
-.upload-blocker { width: min(92vw, 26rem); max-width: 92vw; border: none; border-radius: 1rem; padding: 1.5rem; color: #1f2937;
+/* centred explicitly: the app's CSS reset removes the browser's own dialog margins */
+.upload-blocker { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100vh - 2rem); overflow-y: auto;
+  width: min(92vw, 26rem); max-width: 92vw; border: none; border-radius: 1rem; padding: 1.5rem; color: #1f2937; background: #fff;
   box-shadow: 0 20px 50px rgba(15, 23, 42, .25); font: inherit; }
 .upload-blocker::backdrop { background: rgba(15, 23, 42, .55); }
 .upload-blocker__title { margin: 0 0 1rem; font-size: 1.125rem; font-weight: 700; color: #134e4a; outline: none; }
