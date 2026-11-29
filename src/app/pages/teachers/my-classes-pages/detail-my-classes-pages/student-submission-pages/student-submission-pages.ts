@@ -10,6 +10,7 @@ import { TeacherEvaluationEditor } from '../../../../../components/teacher/evalu
 import { ASSESSMENT_CATEGORY_LABELS } from '../../../../../constants/assessment-categories';
 import { WritingModelEditor } from '../../../../../components/teacher/writing-model-editor/writing-model-editor';
 import { StudentPreview } from '../../../../../components/teacher/student-preview/student-preview';
+import { SubmissionReviewHeader } from '../../../../../components/teacher/submission-review-header/submission-review-header';
 import { UnsavedWorkRegistry } from '../../../../../core/app-update/unsaved-work';
 import { SubmissionPageReview } from '../../../../../components/submission-page-review/submission-page-review';
 import { SharedPageImages } from '../../../../../components/submission-page-review/shared-page-images';
@@ -177,7 +178,7 @@ type SectionLoadState = 'idle' | 'loading' | 'processing' | 'partial' | 'loaded'
 
 
 
-  imports: [SimilarityReportPanel,CorrectionStatistics,SourceFidelityComponent,SubmissionPageReview,GuestRecoveryLinkAction,AnnotationControls,AnnotationMarkMenu,AnnotationEditFields,TeacherEvaluationEditor,WritingModelEditor,StudentPreview,
+  imports: [SimilarityReportPanel,CorrectionStatistics,SourceFidelityComponent,SubmissionPageReview,GuestRecoveryLinkAction,AnnotationControls,AnnotationMarkMenu,AnnotationEditFields,TeacherEvaluationEditor,WritingModelEditor,StudentPreview,SubmissionReviewHeader,
 
 
 

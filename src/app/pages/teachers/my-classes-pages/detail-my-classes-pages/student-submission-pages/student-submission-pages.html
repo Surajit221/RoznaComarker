@@ -22,9 +22,10 @@
     </div>
     }
 
-    <header class="submission-page-header mb-6">
-      <h1 class="text-4xl text-center font-bold text-gray-800">Student Submissions</h1>
-      <div class="submission-page-actions" aria-label="Submission actions">
+    <!-- The header and the Previous / student / Next bar, shared with the speaking page (same markup and rules, moved unchanged). -->
+    <app-submission-review-header [studentName]="studentName" [showEmail]="currentSubmission?.submissionMode === 'guest'"
+      [email]="currentSubmission?.guest?.normalizedEmail" [studentId]="studentDisplayId" [canGoPrev]="canGoPrev" [canGoNext]="canGoNext"
+      (previous)="onPrevSubmission()" (next)="onNextSubmission()">
         @if (currentSubmission?._id) {
           @if (currentSubmission?.submissionMode === 'guest') { <app-guest-recovery-link-action [submissionId]="currentSubmission!._id" /> }
           <app-student-preview [submission]="previewSubmission" [refreshKey]="annotationSaves" />
@@ -33,20 +34,7 @@
           View All Submission
         </button>
         <button type="button" class="btn-danger" (click)="toBack()">{{ currentSubmission?.submissionMode === 'guest' ? 'Back to class' : 'Back To Student Profile' }}</button>
-      </div>
-    </header>
-
-    <div class="submission-navigation w-full bg-white mb-4 rounded-2xl p-4 flex flex-row justify-between items-center">
-      <button class="btn-warning" [disabled]="!canGoPrev" (click)="onPrevSubmission()">Previous</button>
-      <div class="submission-student-identity flex flex-col justify-center items-center">
-        <p class="font-bold text-2xl">{{ studentName }}</p>
-        @if (currentSubmission?.submissionMode === 'guest') {
-          <p class="text-sm text-gray-500">{{ currentSubmission?.guest?.normalizedEmail }}</p>
-        }
-        <p class="font-bold text-sm text-gray-500">ID:{{ studentDisplayId }}</p>
-      </div>
-      <button class="btn-primary" [disabled]="!canGoNext" (click)="onNextSubmission()">Next</button>
-    </div>
+    </app-submission-review-header>
 
     <ng-template #reviewCorrectionsTrigger>
       @if (currentSubmission?._id) {

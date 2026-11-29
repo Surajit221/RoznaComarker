@@ -1,0 +1,19 @@
+<header class="submission-page-header mb-6">
+  <h1 class="text-4xl text-center font-bold text-gray-800">Student Submissions</h1>
+  <div class="submission-page-actions" aria-label="Submission actions">
+    <ng-content />
+  </div>
+</header>
+
+<div class="submission-navigation w-full bg-white mb-4 rounded-2xl p-4 flex flex-row justify-between items-center">
+  <button class="btn-warning" [disabled]="!canGoPrev" (click)="previous.emit()">Previous</button>
+  <div class="submission-student-identity flex flex-col justify-center items-center">
+    <p class="font-bold text-2xl">{{ studentName }}</p>
+    @if (showEmail) {
+      <p class="text-sm text-gray-500">{{ email }}</p>
+    }
+    <ng-content select="[identity-extra]" />
+    <p class="font-bold text-sm text-gray-500">ID:{{ studentId }}</p>
+  </div>
+  <button class="btn-primary" [disabled]="!canGoNext" (click)="next.emit()">Next</button>
+</div>
