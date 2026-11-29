@@ -87,6 +87,10 @@ export interface TeacherSpeakingSubmission {
   assignmentId: string;
   studentId: string | null;
   studentName: string | null;
+  /** The account's display name (null when it has none), the account email or the guest's address, and the kind (owning teacher only). */
+  studentDisplayName?: string | null;
+  studentEmail?: string | null;
+  submissionMode?: 'registered' | 'guest';
   status: string;
   submittedAt: string | null;
   isLate: boolean;

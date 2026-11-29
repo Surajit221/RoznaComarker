@@ -45,9 +45,12 @@ describe('TeacherSpeakingSubmissionPage (stage 7e)', () => {
   }
   const media = () => http.match(`${API}/audio/submissions/s1/media`).forEach(r => r.flush(new Blob(['ID3'], { type: 'audio/mpeg' })));
 
-  it('header: the assignment title and whose recording it is; the player (with Download) is labelled with the name', fakeAsync(() => {
+  // Changed on purpose (speaking teacher page): the page title is the essay page's "Student Submissions"; the assignment title and whose
+  // recording it is head the recording card.
+  it('the recording card heading: the assignment title and whose recording it is; the player (with Download) is labelled with the name', fakeAsync(() => {
     load(view(), result('transcribing'));
-    expect(root().querySelector('h1')!.textContent).toContain('Describe your town');
+    expect(root().querySelector('h1')!.textContent!.trim()).toBe('Student Submissions');
+    expect(root().querySelector('[data-recording-heading] h2')!.textContent).toContain('Describe your town');
     expect(root().textContent).toContain('Recording by Ana Lima');
     const player = fixture.debugElement.query(el => el.componentInstance instanceof SpeakingAudioPlayer).componentInstance as SpeakingAudioPlayer;
     expect(player.label).toBe('Recording by Ana Lima');
