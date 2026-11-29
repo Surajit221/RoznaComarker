@@ -91,6 +91,26 @@ describe('Upload freeze after the crop step', () => {
     expect(dialog().open).toBeTrue();
   }));
 
+  it('keys pressed in the dialog never reach the page behind it (a host that closes on Escape or traps Tab would close the form)', fakeAsync(() => {
+    const seen: string[] = [];
+    const listener = (event: KeyboardEvent) => seen.push(event.key);
+    document.addEventListener('keydown', listener);
+    try {
+      select(file('a'));
+      crop();
+      const target = document.activeElement as HTMLElement;
+      expect(dialog().contains(target)).toBeTrue();
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      target.dispatchEvent(escape);
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      expect(seen).toEqual([]);
+      expect(escape.defaultPrevented).toBeTrue();
+      expect(dialog().open).toBeTrue();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }));
+      expect(seen).toEqual(['x']);   // the page's own keys still work when the dialog is not involved
+    } finally { document.removeEventListener('keydown', listener); }
+  }));
+
   it('no double submit: applying the crop again does nothing and nothing else on the page can be used', fakeAsync(() => {
     select(file('a'));
     const entry = form.editingEntry!;

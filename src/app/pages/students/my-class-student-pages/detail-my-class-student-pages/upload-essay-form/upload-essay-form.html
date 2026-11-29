@@ -175,7 +175,8 @@
 
 <!-- After the crop step: the page is frozen (a modal dialog: everything else is inert, Escape is blocked) until the page is uploaded and
      checked. Real steps, announced; an error has Retry; past the time limit the student may try again or keep waiting without the freeze. -->
-<dialog #blocker class="upload-blocker" aria-labelledby="upload-blocker-title" (cancel)="$event.preventDefault()" (close)="onBlockerClosed()">
+<dialog #blocker class="upload-blocker" aria-labelledby="upload-blocker-title" (cancel)="$event.preventDefault()" (close)="onBlockerClosed()"
+  (keydown)="onBlockerKeydown($event)">
   @if (blocking; as b) {
     <h2 id="upload-blocker-title" class="upload-blocker__title" tabindex="-1">{{ blockTitle }}</h2>
     @if (b.step === 'uploading' || b.step === 'checking') {

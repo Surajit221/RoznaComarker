@@ -432,6 +432,15 @@ export class UploadEssayForm implements OnDestroy {
   /** Keep waiting (past the time limit) or Close (after an error): unfreeze; a running check goes on and the list shows its state. */
   releaseBlocked(): void { this.endBlocking(); }
 
+  /**
+   * Keys pressed in the dialog never reach the page behind it: a host's own document listeners (the teacher's upload dialog closes on
+   * Escape and traps Tab; the phone sheet closes on Escape) would otherwise close the form under the freeze. Escape does nothing here.
+   */
+  onBlockerKeydown(event: KeyboardEvent): void {
+    event.stopPropagation();
+    if (event.key === 'Escape') event.preventDefault();
+  }
+
   /** The browser closed the dialog by itself (a second Escape): open it again while the upload still runs. */
   onBlockerClosed(): void { if (this.blocking && !this.destroyed) queueMicrotask(() => { if (this.blocking && !this.destroyed) this.openBlocker(); }); }
 
