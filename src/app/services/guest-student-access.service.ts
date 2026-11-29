@@ -1,4 +1,5 @@
 import { WritingModelApiService } from '../api/writing-model-api.service';
+import { SimilarityPercentApiService, type SimilarityPercent } from '../api/similarity-percent-api.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, Provider } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
@@ -108,6 +109,18 @@ export const GUEST_STUDENT_PROVIDERS: Provider[] = [
     return {
       forSubmission: async () => {
         try { return await firstValueFrom(access.get<{ available: boolean; text?: string }>('writing-model')); } catch (error) {
+          if (error instanceof HttpErrorResponse && error.status === 404) return null;
+          throw error;
+        }
+      },
+    };
+  } },
+  // Similarity: the overall percentage only, when the teacher shows it; the guest link or a recovery-portal session (404 = off: nothing shown).
+  { provide: SimilarityPercentApiService, useFactory: () => {
+    const access = inject(GuestStudentAccess);
+    return {
+      forSubmission: async () => {
+        try { return await firstValueFrom(access.get<SimilarityPercent>('similarity')); } catch (error) {
           if (error instanceof HttpErrorResponse && error.status === 404) return null;
           throw error;
         }

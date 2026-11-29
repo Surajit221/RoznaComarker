@@ -159,6 +159,24 @@ export class SimilarityReportPanel implements OnDestroy {
   get overall(): string { return this.report ? overallText(this.report.overallPercent, this.report.matchedWords) : ''; }
   get notEligibleText(): string { return this.view?.reason ? NOT_ELIGIBLE_TEXT[this.view.reason] || 'This essay cannot be checked yet.' : ''; }
   get externalText(): string { return this.report ? externalNote(this.report.external.state, this.report.external.reason) : ''; }
+  /** A transcribed essay whose internet check ran: reading errors in the transcript can hide some internet matches. */
+  get transcriptNote(): string {
+    return this.report?.textOrigin === 'ocr' && this.report.external.state === 'completed'
+      ? 'This essay was transcribed from a photo or file. Reading errors in the transcript can hide some internet matches.' : '';
+  }
+  /** "Show percentage to the student" (saved with the report; the server refuses it while a check runs). */
+  get studentVisible(): boolean { return this.report?.studentVisible === true; }
+  get canSetStudentVisible(): boolean { return Boolean(this.report && ['completed', 'expired'].includes(this.report.state) && !this.busy); }
+  /** The switch changed: saved at once; it always shows the saved state afterwards (put back when the save fails). */
+  async setStudentVisible(input: HTMLInputElement): Promise<void> {
+    const report = this.report;
+    const show = input.checked;
+    if (!report || !this.canSetStudentVisible || show === this.studentVisible) { input.checked = this.studentVisible; return; }
+    const requestId = newSimilarityRequestId();
+    await this.run(() => this.api.setStudentVisibility(this.id, show, report.revision, requestId),
+      view => (isReport(view) && view.studentVisible ? 'The student now sees the overall percentage.' : 'The percentage is now hidden from the student.'));
+    input.checked = this.studentVisible;
+  }
   get canCheck(): boolean {
     const v = this.view;
     return Boolean(v && v.eligible && !this.active && v.checksLeftForSubmission > 0 && v.checksLeftToday > 0);

@@ -3,6 +3,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { WritingModelApiService } from '../../../../../api/writing-model-api.service';
+import { SimilarityPercentApiService } from '../../../../../api/similarity-percent-api.service';
 
 import { MySubmissionPage } from './my-submission-page';
 import { CorrectionOverlay } from '../../../../../components/correction-overlay/correction-overlay';
@@ -32,7 +33,8 @@ describe('MySubmissionPage', () => {
       imports: [MySubmissionPage], providers: [
         ...routedComponentProviders({ classId: 'class-1', assignmentId: 'assignment-1', submissionId: 'submission-1' }),
         ...httpTestingProviders, ...authenticatedUserProviders('student'),
-        { provide: WritingModelApiService, useValue: { forSubmission: async () => ({ available: false }) } }
+        { provide: WritingModelApiService, useValue: { forSubmission: async () => ({ available: false }) } },
+        { provide: SimilarityPercentApiService, useValue: { forSubmission: async () => ({ shown: false }) } }
       ]
     })
     .compileComponents();
@@ -96,6 +98,22 @@ describe('MySubmissionPage', () => {
       expect(getComputedStyle(text).overflowWrap).toBe('anywhere');
       expect(brief().scrollWidth).toBeLessThanOrEqual(brief().clientWidth + 1);
     });
+  });
+  it('similarity: the overall percentage when the teacher shows it, nothing when hidden, and never in the teacher preview', async () => {
+    const api = spyOn(TestBed.inject(SimilarityPercentApiService), 'forSubmission').and.resolveTo({ shown: true, percent: 12 });
+    component.submission = { _id: 'submission-1', draftNumber: 1 } as NonNullable<typeof component.submission>;
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    expect(api).toHaveBeenCalledOnceWith('submission-1');
+    expect(fixture.nativeElement.querySelector('[data-similarity-percent]')?.textContent?.replace(/\s+/g, ' ').trim())
+      .toBe('Similarity: 12%. The share of your writing that matches other texts. Your teacher reviews it.');
+    api.and.resolveTo({ shown: false });
+    component.submission = { _id: 'submission-2', draftNumber: 1 } as NonNullable<typeof component.submission>;
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-similarity-percent]')).toBeNull();
+    (component as unknown as { preview: boolean }).preview = true;
+    api.and.resolveTo({ shown: true, percent: 12 });
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-similarity-percent-card')).toBeNull();
   });
   it('asks the API on draft 1 but renders no unreleased text', async () => {
     const api = spyOn(TestBed.inject(WritingModelApiService), 'forSubmission').and.resolveTo({ available: false });

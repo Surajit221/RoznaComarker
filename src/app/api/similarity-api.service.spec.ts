@@ -73,6 +73,14 @@ describe('SimilarityApiService', () => {
     req.flush({ success: true, data: REPORT });
     expect(await out).toEqual(REPORT);
   });
+  it('"Show percentage to the student": POST student-visibility { show, revision, requestId }', async () => {
+    const out = api.setStudentVisibility('s 1', false, 5, 'sim_v');
+    const req = http.expectOne(`${API}/submissions/s%201/student-visibility`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ show: false, revision: 5, requestId: 'sim_v' });
+    req.flush({ success: true, data: REPORT });
+    expect(await out).toEqual(REPORT);
+  });
   it('the PDF is a blob; the notice is null when unavailable', async () => {
     const pdf = api.pdf('s1');
     const p = http.expectOne(`${API}/submissions/s1/pdf`);

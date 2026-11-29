@@ -144,3 +144,10 @@ blockquote { margin: 6px 0; padding: 6px 10px; border-left: 3px solid #087f83; b
   .tool__tip { left: auto; right: calc(100% + 10px); top: 0; width: max-content; max-width: 240px; }
   .popover { left: auto; right: calc(100% + 8px); top: 0; width: 290px; }
 }
+/* "Show percentage to the student": a labelled switch (checkbox with role=switch) under the overall percentage; tablet-size touch target */
+.student-visible { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 10px 2px 0; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fbfcfd; }
+.student-visible input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: #087f83; cursor: pointer; }
+.student-visible input:disabled { cursor: not-allowed; }
+.student-visible input:focus-visible { outline: 3px solid #087f83; outline-offset: 2px; }
+.student-visible label { font-size: 0.875rem; font-weight: 600; color: #1f2937; cursor: pointer; min-height: 32px; display: inline-flex; align-items: center; }
+.student-visible__hint { flex-basis: 100%; margin: 0; font-size: 0.75rem; color: #4b5563; }

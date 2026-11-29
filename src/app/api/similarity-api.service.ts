@@ -54,6 +54,8 @@ export interface SimilarityPanelBase {
   noticeShown: boolean;
   /** An internet provider is configured but the essay has no notice: the internet check runs only if the teacher confirms permission. */
   confirmationNeeded: boolean;
+  /** 'ocr': a transcription (reading errors can hide internet matches: the page says so); 'exact': a confirmed exact transcript. */
+  textOrigin?: 'ocr' | 'exact' | null;
 }
 export interface SimilarityReport extends SimilarityPanelBase {
   revision: number;
@@ -68,6 +70,8 @@ export interface SimilarityReport extends SimilarityPanelBase {
   settings: { excludeQuotes: boolean; minMatchWords: number; viewMinMatchWords?: number };
   sources: SimilaritySource[];
   highlights: SimilarityHighlight[];
+  /** "Show percentage to the student": the student or guest sees the overall percentage only. Absent on older servers: off. */
+  studentVisible?: boolean;
   audit: { provider: string | null; units: number | null; costUsd: number | null; resultCount: number | null };
   failed?: { reason: string | null };
 }
@@ -131,6 +135,12 @@ export class SimilarityApiService {
   async setMinMatchWords(submissionId: string, minMatchWords: number, revision: number, requestId: string): Promise<SimilarityReport> {
     return (await firstValueFrom(this.http.post<Envelope<SimilarityReport>>(`${this.url(submissionId)}/sources/settings`,
       { minMatchWords, revision, requestId }))).data;
+  }
+
+  /** "Show percentage to the student", saved with the report; returns the report. Changes no percentage. */
+  async setStudentVisibility(submissionId: string, show: boolean, revision: number, requestId: string): Promise<SimilarityReport> {
+    return (await firstValueFrom(this.http.post<Envelope<SimilarityReport>>(`${this.url(submissionId)}/student-visibility`,
+      { show, revision, requestId }))).data;
   }
 
   /** The teacher-only similarity PDF (uses the saved exclusions). */
