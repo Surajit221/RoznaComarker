@@ -511,6 +511,80 @@ describe('SimilarityReportPanel', () => {
     }));
   });
 
+  describe('"Show percentage to the student" and the transcribed-essay note', () => {
+    const toggle = () => q<HTMLInputElement>('#sim-student-visible');
+    const click = () => { toggle()!.click(); fixture.detectChanges(); };
+    const NOTE = 'This essay was transcribed from a photo or file. Reading errors in the transcript can hide some internet matches.';
+
+    it('a labelled switch beside the overall percentage, on when the server says so, saying what the student sees', fakeAsync(() => {
+      load(report({ studentVisible: true }));
+      expect(toggle()!.checked).toBeTrue();
+      expect(toggle()!.type).toBe('checkbox');
+      expect(toggle()!.getAttribute('role')).toBe('switch');
+      expect(q('label[for="sim-student-visible"]')!.textContent!.trim()).toBe('Show percentage to the student');
+      expect(toggle()!.getAttribute('aria-describedby')).toBe('sim-student-visible-hint');
+      expect(q('#sim-student-visible-hint')!.textContent!.trim()).toBe('The student sees only the overall percentage, never the sources or the matched text.');
+      expect(q('.layout__overview')!.contains(toggle())).toBeTrue();
+    }));
+    it('off for a report without the setting (checked before this option existed)', fakeAsync(() => {
+      load(report());
+      expect(toggle()!.checked).toBeFalse();
+    }));
+    it('switching saves at once with the revision and a request id, shows the saved state and announces it; disabled while saving', fakeAsync(() => {
+      load(report({ studentVisible: true }));
+      click();
+      expect(toggle()!.disabled).toBeTrue();
+      const off = http.expectOne(`${API}/student-visibility`);
+      expect(off.request.body).toEqual({ show: false, revision: 4, requestId: jasmine.stringMatching(/^sim_/) });
+      off.flush({ success: true, data: report({ studentVisible: false, revision: 5 }) });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(toggle()!.checked).toBeFalse();
+      expect(toggle()!.disabled).toBeFalse();
+      expect(live()).toBe('The percentage is now hidden from the student.');
+      click();
+      const on = http.expectOne(`${API}/student-visibility`);
+      expect(on.request.body).toEqual({ show: true, revision: 5, requestId: jasmine.stringMatching(/^sim_/) });
+      on.flush({ success: true, data: report({ studentVisible: true, revision: 6 }) });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(toggle()!.checked).toBeTrue();
+      expect(live()).toBe('The student now sees the overall percentage.');
+    }));
+    it('a failed save puts the switch back and says so', fakeAsync(() => {
+      load(report({ studentVisible: true }));
+      click();
+      http.expectOne(`${API}/student-visibility`).flush({ success: false }, { status: 500, statusText: 'Server Error' });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(toggle()!.checked).toBeTrue();
+      expect(text()).toContain('Something went wrong. Please try again.');
+    }));
+    it('a stale revision reloads the report with its current setting and says so', fakeAsync(() => {
+      load(report({ studentVisible: true }));
+      click();
+      http.expectOne(`${API}/student-visibility`).flush({ success: false, code: 'SIMILARITY_REVISION_CONFLICT', data: report({ studentVisible: false, revision: 9 }) },
+        { status: 409, statusText: 'Conflict' });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(toggle()!.checked).toBeFalse();
+      expect(live()).toBe('This report changed and has been reloaded.');
+    }));
+    it('no switch before any check', fakeAsync(() => {
+      load(PANEL);
+      expect(toggle()).toBeNull();
+    }));
+    it('a transcribed essay whose internet check ran: the note about reading errors', fakeAsync(() => {
+      load(report({ textOrigin: 'ocr' }));
+      expect(text()).toContain(NOTE);
+    }));
+    it('no note for a confirmed exact transcript, or when the internet check did not run', fakeAsync(() => {
+      load(report({ textOrigin: 'exact' }));
+      expect(text()).not.toContain(NOTE);
+      fixture.componentInstance.submissionId = 'sub2';
+      fixture.detectChanges();
+      http.expectOne(`${API.replace('sub1', 'sub2')}`).flush({ success: true, data: report({ textOrigin: 'ocr', external: { state: 'not_permitted', reason: null } }) });
+      flushMicrotasks(); fixture.detectChanges();
+      expect(text()).not.toContain(NOTE);
+    }));
+  });
+
   describe('settings (teacher only, saved with the report)', () => {
     const open = () => { tool('settings').click(); fixture.detectChanges(); };
     const minWords = () => q<HTMLSelectElement>('#sim-min-words')!;
