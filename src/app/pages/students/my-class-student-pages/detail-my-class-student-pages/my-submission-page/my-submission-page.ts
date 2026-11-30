@@ -42,6 +42,7 @@ import { normalizeAssetUrls, normalizeToHttps } from '../../../../../utils/url-n
 import { AdaptiveWritingStudio } from '../../../../../components/student/adaptive-writing-studio/adaptive-writing-studio';
 import { DraftComparisonComponent } from '../../../../../components/draft-comparison/draft-comparison';
 import { WritingModelCard } from '../../../../../components/student/writing-model-card/writing-model-card';
+import { SimilarityPercentCard } from '../../../../../components/student/similarity-percent-card/similarity-percent-card';
 import type { AdaptiveSkillScore } from '../../../../../components/student/adaptive-writing-studio/adaptive-writing-studio.types';
 import { CorrectionStatistics } from '../../../../../components/correction-statistics/correction-statistics';
 import { canonicalFailureMessage, canonicalRetryLabel, categoryDisplay,
@@ -60,7 +61,7 @@ type SectionLoadState = 'idle' | 'loading' | 'processing' | 'partial' | 'loaded'
 
 @Component({
   selector: 'app-my-submission-page',
-  imports: [CorrectionStatistics,AnalysisProgress,SourceFidelityComponent,SubmissionPageReview,CommonModule, ReactiveFormsModule, TokenizedTranscript, CorrectionOverlay, WritingCorrectionsLegendComponent, CanonicalDetailedFeedbackComponent, ModalDialog, AdaptiveWritingStudio, DraftComparisonComponent, WritingModelCard],
+  imports: [CorrectionStatistics,AnalysisProgress,SourceFidelityComponent,SubmissionPageReview,CommonModule, ReactiveFormsModule, TokenizedTranscript, CorrectionOverlay, WritingCorrectionsLegendComponent, CanonicalDetailedFeedbackComponent, ModalDialog, AdaptiveWritingStudio, DraftComparisonComponent, WritingModelCard, SimilarityPercentCard],
   templateUrl: './my-submission-page.html',
   styleUrl: './my-submission-page.css',
 })

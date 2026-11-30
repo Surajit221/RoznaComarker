@@ -27,6 +27,7 @@
     @if (report; as r) {
       @if (hasResult && r.outdated) { <p class="message message--warning">The essay changed after this check. Run a new check for an up-to-date report.</p> }
       @if (hasResult && externalText) { <p class="message message--muted">{{ externalText }}</p> }
+      @if (hasResult && transcriptNote) { <p class="message message--muted">{{ transcriptNote }}</p> }
 
       @if (hasResult) {
       <!-- A fixed height (about 80% of the window): the essay text and the source list scroll inside their own panels, so the page never
@@ -100,6 +101,13 @@
               <span class="overall__label">of the essay matches other text<br><small>{{ r.matchedWords }} of {{ r.totalWords }} words, each counted once</small></span>
             </div>
             <p class="overall__note">Overall counts each word once; sources can overlap.</p>
+            <!-- What the student (or guest) sees: the overall percentage only, saved at once with the report -->
+            <div class="student-visible">
+              <input type="checkbox" role="switch" id="sim-student-visible" [checked]="studentVisible" [disabled]="!canSetStudentVisible"
+                aria-describedby="sim-student-visible-hint" (change)="setStudentVisible($any($event.target))" />
+              <label for="sim-student-visible">Show percentage to the student</label>
+              <p class="student-visible__hint" id="sim-student-visible-hint">The student sees only the overall percentage, never the sources or the matched text.</p>
+            </div>
 
             <div class="tabs" role="tablist" aria-label="Sources">
               <button type="button" role="tab" id="sim-tab-overview" [attr.aria-selected]="tab === 'overview'" aria-controls="sim-panel-overview"

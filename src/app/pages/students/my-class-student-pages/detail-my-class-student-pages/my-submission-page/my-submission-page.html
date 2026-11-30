@@ -415,6 +415,8 @@
       [refreshKey]="submission?.draftNumber + ':' + (submission?.assessmentCompletedAt || submission?.evaluationSourceHash || submission?.evaluationStatus || '')"></app-draft-comparison>
   }
   @if (!preview) {
+    <!-- Similarity: the overall percentage only, when the teacher shows it (student, guest link, recovery portal). Nothing otherwise. -->
+    <app-similarity-percent-card [submissionId]="submission?._id || null" [refreshKey]="submission?.draftNumber ?? null"></app-similarity-percent-card>
     <!-- The API enforces the release rule, including manual release on the first draft. -->
     <app-writing-model-card [submissionId]="submission?._id || null" [refreshKey]="submission?.draftNumber ?? null"></app-writing-model-card>
   }
