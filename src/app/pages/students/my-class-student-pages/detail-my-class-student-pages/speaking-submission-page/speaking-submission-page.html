@@ -1,7 +1,7 @@
-@if (device.isDesktop()) {
+@if (device.isDesktop() || preview) {
   <div class="mb-6 flex flex-row justify-between items-center gap-4">
     <h1 class="text-4xl font-bold text-gray-800 break-words min-w-0">{{ title }}</h1>
-    <button type="button" class="btn-danger shrink-0" (click)="back()">Back To Class</button>
+    @if (!preview) { <button type="button" class="btn-danger shrink-0" (click)="back()">Back To Class</button> }
   </div>
 } @else {
   <app-app-bar-back-button [title]="title" (back)="back()"></app-app-bar-back-button>
@@ -22,7 +22,7 @@
   } @else if (!submission) {
     <div class="bg-[#F3F3F3] p-4 rounded-2xl flex flex-col items-start gap-3">
       <p class="text-base font-semibold text-gray-700">You haven't uploaded a recording yet.</p>
-      <button type="button" class="btn-primary" (click)="openUpload()">Upload Recording</button>
+      @if (!preview) { <button type="button" class="btn-primary" (click)="openUpload()">Upload Recording</button> }
     </div>
   } @else {
     <section class="bg-[#F3F3F3] p-4 rounded-2xl flex flex-col gap-3" aria-label="Recording status">
@@ -30,7 +30,7 @@
         Uploaded {{ submission.submittedAt | date:'MMM d, y, h:mm a' }}@if (durationText) { · {{ durationText }}}@if (submission.isLate) { · Late}
       </p>
       <app-analysis-progress [progress]="progress" [showCompleted]="true"></app-analysis-progress>
-      @if (statusView?.canRetryTranscription || canReplaceRecording) {
+      @if (!preview && (statusView?.canRetryTranscription || canReplaceRecording)) {
         <div class="speaking-status-actions">
           @if (statusView?.canRetryTranscription) {
             <button type="button" class="btn-primary-sm" (click)="retryTranscription()" [disabled]="retrying" [attr.aria-busy]="retrying">Retry transcription</button>
@@ -55,10 +55,12 @@
     </div>
     <!-- Speaking Coach: from the time the recording is being marked (the card says when practice opens); hidden while the coach is off (404). -->
     @if (coachShown(result?.state) && coachClient) {
-      <app-speaking-coach [client]="coachClient!" [resultState]="result?.state ?? null"></app-speaking-coach>
+      <app-speaking-coach [client]="coachClient!" [resultState]="result?.state ?? null" [readOnly]="preview"></app-speaking-coach>
     }
   }
 </div>
 
-<app-speaking-upload-dialog [open]="dialogOpen" [assignment]="assignment" [limits]="limits" [replacing]="!!submission"
-  (closed)="dialogOpen = false" (uploaded)="onUploaded($event)"></app-speaking-upload-dialog>
+@if (!preview) {
+  <app-speaking-upload-dialog [open]="dialogOpen" [assignment]="assignment" [limits]="limits" [replacing]="!!submission"
+    (closed)="dialogOpen = false" (uploaded)="onUploaded($event)"></app-speaking-upload-dialog>
+}

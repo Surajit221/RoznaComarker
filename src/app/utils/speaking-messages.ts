@@ -83,6 +83,33 @@ export function messageForCode(code: string, limits: SpeakingMessageLimits = {})
   return BY_CODE[code] ?? null;
 }
 
+// Re-evaluate (the owning teacher): its own texts, because some shared codes are worded for a guest.
+const REEVALUATION: Readonly<Record<string, string>> = Object.freeze({
+  INSUFFICIENT_ASSESSMENT_CREDITS: 'There are not enough Assessment Credits to mark this recording again.',
+  SPEAKING_REEVALUATION_IN_PROGRESS: 'This recording is already being marked. Refresh the page to see its status.',
+  SPEAKING_REEVALUATION_NOT_ALLOWED: 'Only a marked recording can be marked again. Refresh the page.',
+  SPEAKING_REEVALUATION_NOT_READY: "This recording isn't ready to be marked again. Refresh the page.",
+  SPEAKING_REEVALUATION_OVERRIDDEN: 'You changed this result yourself, so it cannot be marked again automatically.',
+  NOT_FOUND: "This recording isn't available."
+});
+/** Whether the server's answer is unknown (it may have done the work): the same request must be repeated with the same key. */
+export function isAnswerLost(error: unknown): boolean {
+  return !(error instanceof HttpErrorResponse) || error.status === 0 || error.status === 408 || error.status >= 500;
+}
+/** The message for a failed Re-evaluate. */
+export function reevaluationErrorMessage(error: unknown): string {
+  if (isAnswerLost(error)) return 'We could not confirm this. Check your connection and try again. You will not be charged twice.';
+  const code = (error as HttpErrorResponse).error?.code;
+  return (typeof code === 'string' && REEVALUATION[code]) || speakingErrorMessage(error);
+}
+/** Why the last re-evaluation left the previous result in place (an outcome code from the server); null when it did not. */
+export function reevaluationOutcomeMessage(outcome: string | null | undefined): string | null {
+  if (!outcome) return null;
+  return outcome === 'INSUFFICIENT_ASSESSMENT_CREDITS'
+    ? 'There were not enough Assessment Credits for the last re-evaluation, so the previous result was kept. No credit was used.'
+    : "The last re-evaluation didn't finish, so the previous result was kept. No credit was used.";
+}
+
 /** The message for a failed speaking request. */
 export function speakingErrorMessage(error: unknown, limits: SpeakingMessageLimits = {}): string {
   if (!(error instanceof HttpErrorResponse)) return SPEAKING_GENERIC_MESSAGE;

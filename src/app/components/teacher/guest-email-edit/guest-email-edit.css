@@ -1,0 +1,42 @@
+:host { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+.edit { min-height: 44px; padding: 0 12px; font-size: .875rem; font-weight: 600; color: #0f766e; text-decoration: underline; cursor: pointer; }
+.edit:hover { color: #0b5f59; }
+.notice { max-width: 32rem; font-size: .875rem; line-height: 1.4; text-align: center; color: #0f2a4a; overflow-wrap: anywhere; }
+.notice:empty { display: none; }
+/* Below 768px the header aligns the student's lines to the left. */
+@media (max-width: 767px) {
+  :host { align-items: flex-start; }
+  .edit { padding: 0; }
+  .notice { text-align: left; }
+}
+/* The same card as app-confirm-dialog. margin: auto undoes Tailwind's reset. */
+.email-dialog {
+  position: fixed; inset: 0; margin: auto; padding: 0; border: 0; border-radius: 16px; width: min(460px, 92vw); max-height: calc(100dvh - 32px); overflow: auto;
+  background: #fff; color: #334155; box-shadow: 0 24px 48px rgb(15 23 42 / 22%), 0 2px 6px rgb(15 23 42 / 12%);
+}
+.email-dialog::backdrop { background: rgb(15 23 42 / 50%); }
+.card { padding: 20px 20px 16px; font-size: .925rem; line-height: 1.55; text-align: left; overflow-wrap: anywhere; }
+.card h2 { margin: 0 0 8px; font-size: 1.1rem; font-weight: 700; line-height: 1.35; color: #0f2a4a; }
+.card label { display: block; margin-top: 12px; font-weight: 600; color: #1e293b; }
+.card input[type='text'] { width: 100%; min-height: 44px; margin-top: 4px; padding: 0 12px; border: 1px solid #64748b; border-radius: 10px; font-size: 1rem; color: #1e293b; background: #fff; }
+.card input[aria-invalid='true'] { border: 2px solid #b91c1c; }
+.card .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; cursor: pointer; }
+.check input { flex: none; width: 20px; height: 20px; accent-color: #0f766e; }
+.hint { font-size: .85rem; }
+.error, .field-error { font-weight: 600; color: #b91c1c; }
+.field-error { margin-top: 4px; font-size: .85rem; }
+.field-error:empty { display: none; }
+.confirmation ul { margin: 8px 0 0; padding-left: 20px; list-style: disc; }
+.confirmation:focus { outline: none; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.actions button { min-height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 10px; font-weight: 600; cursor: pointer; }
+.actions button:disabled { opacity: .55; cursor: not-allowed; }
+.secondary { border-color: #cbd5e1 !important; background: #fff; color: #1e293b; }
+.secondary:hover:not(:disabled) { background: #f1f5f9; }
+.primary { background: #0f766e; color: #fff; }
+.primary:hover:not(:disabled) { background: #0b5f59; }
+button:focus-visible, input:focus-visible { outline: 3px solid #f5b800; outline-offset: 2px; }
+@media (max-width: 480px) {
+  .actions { flex-direction: column-reverse; }
+  .actions button { width: 100%; }
+}

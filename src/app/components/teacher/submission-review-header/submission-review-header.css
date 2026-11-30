@@ -1,0 +1,39 @@
+/* Moved unchanged from student-submission-pages.css (the essay page). Not encapsulated (the projected action buttons carry the page's own
+   style scope), so each class is repeated to keep the exact specificity the essay page's scoped rules had (one attribute per part there):
+   these rules win and lose against the global button and utility classes exactly as before. The classes are used only here. */
+app-submission-review-header { display: contents; }
+.submission-page-header.submission-page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+.submission-page-header.submission-page-header.submission-page-header h1 { flex: 1 1 16rem; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.submission-page-actions.submission-page-actions { display: flex; flex: 1 1 32rem; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.submission-page-actions.submission-page-actions.submission-page-actions > * { min-width: 0; max-width: 100%; }
+.submission-page-actions.submission-page-actions.submission-page-actions > button { min-height: 44px; white-space: normal; }
+@media (max-width: 767px) { .submission-page-actions.submission-page-actions { justify-content: flex-start; } }
+
+@media (max-width: 767px) {
+  .submission-page-header.submission-page-header { gap: 12px; margin-bottom: 16px; }
+  .submission-page-header.submission-page-header.submission-page-header h1 { flex: none; margin: 0; font-size: 1.65rem; }
+  .submission-page-actions.submission-page-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: none; width: 100%; align-items: stretch; }
+  .submission-page-actions.submission-page-actions.submission-page-actions > * { width: 100%; }
+  .submission-page-actions.submission-page-actions.submission-page-actions > .btn-danger { grid-column: 1 / -1; }
+  .submission-page-actions.submission-page-actions.submission-page-actions:has(> app-guest-recovery-link-action) > .btn-danger { grid-column: auto; }
+  .submission-page-actions.submission-page-actions.submission-page-actions > button { padding: 10px 12px; font-size: .875rem; line-height: 1.4; }
+  .submission-navigation.submission-navigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; }
+  .submission-student-identity.submission-student-identity { grid-column: 1 / -1; grid-row: 1; min-width: 0; align-items: flex-start; gap: 4px; }
+  .submission-student-identity.submission-student-identity.submission-student-identity p { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .submission-navigation.submission-navigation.submission-navigation > button { width: 100%; min-height: 44px; }
+}
+
+/* The essay page's own rules that reached this markup through its .submission-review-page root (student-submission-pages.css): the same
+   declarations, the same widths, at least the same specificity. The speaking page uses the same root class, so both pages look the same. */
+.submission-review-page.submission-review-page.submission-review-page app-submission-review-header p { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+@media (max-width: 768px) {
+  .submission-review-page.submission-review-page > app-submission-review-header > .mb-6.mb-6 { flex-direction: column; align-items: stretch; gap: .75rem; }
+  .submission-review-page.submission-review-page > app-submission-review-header > .mb-6.mb-6 h1 { font-size: 1.75rem; line-height: 1.2; text-align: left; }
+  .submission-review-page.submission-review-page > app-submission-review-header > .mb-6.mb-6 > div { flex-wrap: wrap; }
+  .submission-review-page.submission-review-page > app-submission-review-header > .mb-6.mb-6 .submission-page-actions > button { flex: 1 1 9rem; min-height: 2.75rem; }
+  .submission-review-page.submission-review-page app-submission-review-header .text-2xl.text-2xl { font-size: 1.25rem; line-height: 1.55rem; }
+  .submission-review-page.submission-review-page app-submission-review-header .flex-row.flex-row { min-width: 0; flex-wrap: wrap; }
+}
+@media (max-width: 430px) {
+  .submission-review-page.submission-review-page.submission-review-page app-submission-review-header .submission-navigation > button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}

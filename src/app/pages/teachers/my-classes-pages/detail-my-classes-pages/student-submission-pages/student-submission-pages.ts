@@ -2,6 +2,7 @@ import { SimilarityReportPanel } from '../../../../../components/teacher/similar
 import { SimilarityApiService, isReport, type SimilarityView } from '../../../../../api/similarity-api.service';
 import { overallText } from '../../../../../utils/similarity-display';
 import { SourceFidelityComponent, type SourceFidelity } from '../../../../../components/source-fidelity/source-fidelity';
+import { GuestEmailEdit } from '../../../../../components/teacher/guest-email-edit/guest-email-edit';
 import { GuestRecoveryLinkAction } from '../../../../../components/teacher/guest-recovery-link/guest-recovery-link-action';
 import { AnnotationControls } from '../../../../../components/teacher/annotation-controls/annotation-controls';
 import { AnnotationMarkMenu } from '../../../../../components/teacher/annotation-controls/annotation-mark-menu';
@@ -10,6 +11,7 @@ import { TeacherEvaluationEditor } from '../../../../../components/teacher/evalu
 import { ASSESSMENT_CATEGORY_LABELS } from '../../../../../constants/assessment-categories';
 import { WritingModelEditor } from '../../../../../components/teacher/writing-model-editor/writing-model-editor';
 import { StudentPreview } from '../../../../../components/teacher/student-preview/student-preview';
+import { SubmissionReviewHeader } from '../../../../../components/teacher/submission-review-header/submission-review-header';
 import { UnsavedWorkRegistry } from '../../../../../core/app-update/unsaved-work';
 import { SubmissionPageReview } from '../../../../../components/submission-page-review/submission-page-review';
 import { SharedPageImages } from '../../../../../components/submission-page-review/shared-page-images';
@@ -177,7 +179,7 @@ type SectionLoadState = 'idle' | 'loading' | 'processing' | 'partial' | 'loaded'
 
 
 
-  imports: [SimilarityReportPanel,CorrectionStatistics,SourceFidelityComponent,SubmissionPageReview,GuestRecoveryLinkAction,AnnotationControls,AnnotationMarkMenu,AnnotationEditFields,TeacherEvaluationEditor,WritingModelEditor,StudentPreview,
+  imports: [SimilarityReportPanel,CorrectionStatistics,SourceFidelityComponent,SubmissionPageReview,GuestEmailEdit,GuestRecoveryLinkAction,AnnotationControls,AnnotationMarkMenu,AnnotationEditFields,TeacherEvaluationEditor,WritingModelEditor,StudentPreview,SubmissionReviewHeader,
 
 
 
@@ -5555,6 +5557,15 @@ export class StudentSubmissionPages {
   get previewSubmission(): Record<string, unknown> { return this.currentSubmission as unknown as Record<string, unknown>; }
   /** Goes up after each saved correction change, so an open student preview reloads. */
   annotationSaves = 0;
+  /** Goes up when a guest's address changed, so Send recovery link checks again. */
+  guestEmailChanges = 0;
+  /** The address of that guest submission is now this one, wherever this page holds it. */
+  onGuestEmailChanged({ submissionId, email }: { submissionId: string; email: string }): void {
+    for (const item of new Set([this.currentSubmission, ...this.submissions])) {
+      if (item?._id === submissionId && item.guest) item.guest = { ...item.guest, normalizedEmail: email };
+    }
+    if (this.currentSubmission?._id === submissionId) this.guestEmailChanges++;
+  }
 
   async onAnnotationsSaved(submissionId: string): Promise<void> {
     if (this.currentSubmission?._id !== submissionId) return;

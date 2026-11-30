@@ -21,6 +21,12 @@ export interface SpeakingStatusView {
   invitesNewRecording: boolean;
 }
 
+/**
+ * What the server's result says while a teacher's re-evaluation runs (word for word REMARKING_MESSAGE in the backend's
+ * speakingReevaluation.service). Only this exact text is recognised; any other server text is ignored, as everywhere else.
+ */
+export const SPEAKING_REMARKING_MESSAGE = 'Your teacher asked for this recording to be marked again. The new result will be back shortly.';
+
 /** How often an open speaking page asks again while a recording is being turned into text or marked. */
 export const SPEAKING_POLL_MS = 10000;
 
@@ -34,12 +40,13 @@ const NOT_ASSESSABLE_OTHER = "This recording couldn't be marked. Record your ans
 const view = (tone: SpeakingStatusView['tone'], message: string, final: boolean, extra: Partial<SpeakingStatusView> = {}): SpeakingStatusView =>
   ({ tone, message, final, canRetryTranscription: false, canRetryAssessment: false, invitesNewRecording: false, ...extra });
 
-export function studentSpeakingStatus(result: { state: SpeakingResultState; reason: SpeakingResultReason | null },
+export function studentSpeakingStatus(result: { state: SpeakingResultState; reason: SpeakingResultReason | null; message?: string | null },
   recording: { canRetry?: boolean } = {}): SpeakingStatusView {
   const reason = notAssessable(result.reason);
   switch (result.state) {
     case 'transcribing': return view('progress', 'Turning your recording into text…', false);
-    case 'assessing': return view('progress', 'Marking your recording…', false);
+    case 'assessing':
+      return view('progress', result.message === SPEAKING_REMARKING_MESSAGE ? SPEAKING_REMARKING_MESSAGE : 'Marking your recording…', false);
     case 'ready': return view('done', 'Your recording has been marked.', true);
     case 'awaiting_teacher':
     case 'blocked':
@@ -69,13 +76,15 @@ const MINUTES: Readonly<Record<string, string>> = Object.freeze({
 
 /** The owning teacher's view: why marking is waiting (credits, a failed run, used-up minutes) and which retry applies. Codes map to fixed text. */
 export function teacherSpeakingStatus(
-  result: { state: SpeakingResultState; reason: SpeakingResultReason | null; errorCode?: string | null; canRetryAssessment?: boolean },
+  result: { state: SpeakingResultState; reason: SpeakingResultReason | null; message?: string | null; errorCode?: string | null;
+    canRetryAssessment?: boolean },
   recording: { status?: string; lastErrorCode?: string | null; audioAvailable?: boolean } | null): SpeakingStatusView {
   const retryMarking = result.canRetryAssessment === true;
   const reason = notAssessable(result.reason);
   switch (result.state) {
     case 'transcribing': return view('progress', 'Turning the recording into text…', false);
-    case 'assessing': return view('progress', 'Marking the recording…', false);
+    case 'assessing':
+      return view('progress', result.message === SPEAKING_REMARKING_MESSAGE ? 'Marking the recording again…' : 'Marking the recording…', false);
     case 'ready': return view('done', 'This recording has been marked.', true);
     case 'blocked':
       return view('problem', result.errorCode === 'INSUFFICIENT_ASSESSMENT_CREDITS' ? "You're out of assessment credits. Add credits, then retry marking."
