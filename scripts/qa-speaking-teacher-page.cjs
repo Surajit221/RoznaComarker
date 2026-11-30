@@ -8,7 +8,7 @@ const path = require('path');
 const BACKEND = path.resolve(__dirname, '../../backend');
 const FRONT_PORT = 4415;
 Object.assign(process.env, { JWT_SECRET: 'speaking-teacher-page-qa', NODE_ENV: 'test', AUDIO_STT_ENABLED: 'true', OPENROUTER_API_KEY: '',
-  FRONTEND_URL: `http://localhost:${FRONT_PORT}`, GUEST_SUBMISSION_ENABLED: 'true', UPLOAD_BASE_PATH: `uploads/speaking-teacher-page-qa-${process.pid}`,
+  FRONTEND_URL: `http://localhost:${FRONT_PORT}`, GUEST_SUBMISSION_ENABLED: 'true', RECOVERY_TEACHER_SENDS_PER_HOUR: '200', UPLOAD_BASE_PATH: `uploads/speaking-teacher-page-qa-${process.pid}`,
   SENSITIVE_RATE_LIMIT_MAX: '100000', AUTH_READ_RATE_LIMIT_MAX: '100000', AUTH_WRITE_RATE_LIMIT_MAX: '100000', BASELINE_RATE_LIMIT_MAX: '1000000',
   SSE_TOKEN_RATE_LIMIT_MAX: '100000', COARSE_IP_RATE_LIMIT_MAX: '1000000' });
 const localFetch = globalThis.fetch;
@@ -17,8 +17,18 @@ globalThis.fetch = async (url, init) => {
   if (!['127.0.0.1', 'localhost'].includes(host)) throw new Error(`REAL_NETWORK_CALL_BLOCKED ${host}`);
   return localFetch(url, init);
 };
+// And below fetch: no socket may leave this machine, whatever library opens it.
+const net = require('net');
+const realConnect = net.Socket.prototype.connect;
+let blockedSockets = 0;
+net.Socket.prototype.connect = function connect(...args) {
+  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+  const host = first && typeof first === 'object' ? first.host : typeof args[1] === 'string' ? args[1] : undefined;
+  if (host && !['127.0.0.1', 'localhost', '::1', '::'].includes(host)) { blockedSockets++; throw new Error('REAL_NETWORK_CALL_BLOCKED (socket)'); }
+  return realConnect.apply(this, args);
+};
 globalThis.jest = { fn: impl => { const fn = (...args) => impl(...args); return fn; } };
-setTimeout(() => { console.error('qa-speaking-teacher-page: watchdog (15 min), stopping'); process.exit(2); }, 15 * 60 * 1000).unref();
+setTimeout(() => { console.error('qa-speaking-teacher-page: watchdog (30 min), stopping'); process.exit(2); }, 30 * 60 * 1000).unref();
 
 const need = name => require(path.join(BACKEND, name));
 const express = need('node_modules/express'), puppeteer = need('node_modules/puppeteer');
@@ -28,6 +38,16 @@ for (const level of ['debug', 'info', 'warn', 'metric', 'error']) if (typeof qui
 const mailbox = [];
 const email = need('src/services/email.service');
 for (const name of Object.keys(email)) if (/^send/.test(name) && typeof email[name] === 'function') email[name] = async message => { mailbox.push({ name, ...message }); return { success: true }; };
+// A real teacher upload starts these: the handwriting run is only counted, the photo check always passes (both have their own tests).
+let analysesAsked = 0;
+need('src/services/assessmentRecovery.service').scheduleSubmissionAnalysis = () => { analysesAsked++; };
+need('src/services/imagePreflight.service').evaluateImage = async () => ({ ready: true, checks: [] });
+process.env.OCR_SOURCE_MODE = 'legacy';
+// This run makes more email changes than one teacher may (20 in 15 minutes; that limit has its own backend test): raised here only.
+const limits = need('src/middlewares/rateLimit.middleware');
+const realUserLimiter = limits.createUserRateLimiter;
+limits.createUserRateLimiter = options => realUserLimiter(options.reason === 'guest_email_change' ? { ...options, limit: 100000 } : options);
+const samples = need('tests/helpers/audioSamples');
 const app = need('src/app');
 const { connectInMemoryMongo, disconnectInMemoryMongo } = need('tests/helpers/testServer');
 const { seedTestPlans } = need('tests/helpers/seedTestPlans');
@@ -46,9 +66,11 @@ const build = path.resolve(__dirname, '../dist/rozna-comarker-fe/browser');
 const VIEWPORTS = [{ name: '1280', width: 1280, height: 900 }, { name: '900', width: 900, height: 1100 },
   { name: '390', width: 390, height: 844, hasTouch: true }, { name: '320', width: 320, height: 700, hasTouch: true }];
 const OLD = 'dee.typo@example.com';
+const REMARKING = 'Your teacher asked for this recording to be marked again. The new result will be back shortly.';
 const report = { checks: 0, failures: [], consoleErrors: {}, failedCalls: {}, screenshots: 0 };
 const check = (name, ok, detail = '') => { report.checks++; if (!ok) report.failures.push(`${name}${detail === '' ? '' : ` :: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`}`); };
 const count = (map, key) => { map[key] = (map[key] || 0) + 1; };
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6FYQAAAAASUVORK5CYII=', 'base64');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
@@ -163,6 +185,32 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check(`${v} buttons are at least 40px high`, small.length === 0, small);
     await shot(page, `speaking-guest-${v}`);
 
+    // ---- 1b. View All Submission: the assignment's recordings; choosing one opens it ----
+    await clickText(page, '.submission-page-actions button', 'View All Submission');
+    await page.waitForFunction(() => document.querySelectorAll('app-dialog-view-submissions .submission-action-button').length > 0, { timeout: 30000 });
+    await sleep(500);
+    const all = await page.evaluate(() => { const d = document.querySelector('app-dialog-view-submissions'), panel = d.closest('.bg-white').getBoundingClientRect();
+      return { text: d.innerText.replace(/\s+/g, ' '), rows: d.querySelectorAll('.submission-action-button').length, fits: panel.left >= 0 && panel.right <= innerWidth && panel.bottom <= innerHeight + 1,
+        inner: d.scrollWidth - d.clientWidth }; });
+    check(`${v} View All: the three recordings of this assignment`, all.rows === 3 && ['Dee Guest', 'Ana Lima', 'Eli Guest'].every(n => all.text.includes(n)), all);
+    check(`${v} View All: fits the screen, nothing cut off`, all.fits && all.inner <= 0, all);
+    await shot(page, `view-all-${v}`);
+    await page.evaluate(() => { const row = [...document.querySelectorAll('app-dialog-view-submissions .submission-action-button')].find(b => b.closest('.rounded-xl').innerText.includes('Ana Lima')); row.click(); });
+    await waitText(page, '.submission-student-identity', 'Ana Lima');
+    check(`${v} View All: choosing a recording opens it and closes the dialog`, page.url().includes(w.student.id) && !(await page.$('app-dialog-view-submissions')), page.url());
+    await page.goBack(); await waitText(page, '.submission-student-identity', OLD);
+    await page.waitForFunction(() => !document.querySelectorAll('.submission-navigation > button')[1].disabled, { timeout: 10000 });
+
+    // ---- 1c. The preview of a guest's recording: the note about the guest page ----
+    await page.click('[data-preview-open]');
+    await page.waitForSelector('app-student-speaking-submission-page app-speaking-result-view', { timeout: 30000 });
+    await sleep(500);
+    const note = await page.evaluate(() => { const el = document.querySelector('[data-preview-guest-note]'); const r = el?.getBoundingClientRect(); return { text: el?.textContent.trim(), shown: Boolean(r && r.width && r.right <= innerWidth) }; });
+    check(`${v} guest preview: the note is shown`, note.text === 'Guests see the same result on their guest page.' && note.shown, note);
+    await shot(page, `preview-guest-note-${v}`);
+    await page.click('[data-preview-close]');
+    await page.waitForFunction(() => !document.querySelector('dialog.preview').open);
+
     // ---- 2. Previous / Next over this assignment, disabled at the ends ----
     const nav = () => page.evaluate(() => [...document.querySelectorAll('.submission-navigation > button')].map(b => b.disabled));
     check(`${v} first: Previous disabled, Next enabled`, JSON.stringify(await nav()) === '[true,false]', await nav());
@@ -182,6 +230,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.focus('[data-preview-open]'); await page.keyboard.press('Enter');
     await page.waitForSelector('app-student-speaking-submission-page app-speaking-result-view', { timeout: 30000 });
     await sleep(600);
+    check(`${v} preview of a student: no guest note`, !(await page.$('[data-preview-guest-note]')));
     const previewButtons = await page.$$eval('app-student-speaking-submission-page button', list => list.map(b => b.textContent.trim()));
     check(`${v} preview: no student actions`, !previewButtons.some(b => /Upload|Replace|Retry|Back To Class|Start practice/i.test(b)), previewButtons);
     check(`${v} preview: no overflow`, (await page.$eval('.preview__body', el => el.scrollWidth - el.clientWidth)) <= 0);
@@ -209,20 +258,48 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await waitText(page, '[data-recording-status]', 'Marking the recording again');
     check(`${v} re-evaluate: focus on the status`, await page.evaluate(() => document.activeElement.hasAttribute('data-recording-status')));
     check(`${v} re-evaluate: nothing charged yet`, (await credits()) === creditsBefore);
-    const studentPage = await openPage(viewport, `/student/my-classes/speaking-submission/${w.assignment._id}`, f.student.token, 'body');
+    const studentPage = await openPage(viewport, `/student/my-classes/detail/my-speaking/${w.assignment._id}?classId=${f.klass._id}`, f.student.token, 'app-student-speaking-submission-page');
+    await waitText(studentPage.page, 'app-student-speaking-submission-page app-analysis-progress', REMARKING);
+    await sleep(400);
+    check(`${v} student page: the re-marking text, no result, no Replace`, !(await studentPage.page.$('app-speaking-result-view'))
+      && !(await studentPage.page.$$eval('app-student-speaking-submission-page button', list => list.some(b => /Replace|Retry/.test(b.textContent)))));
+    check(`${v} student page: no overflow`, (await overflow(studentPage.page)) <= 0);
+    await shot(studentPage.page, `student-remarking-${v}`);
     const studentSees = await studentPage.page.evaluate(async (api, id, jwt) => (await (await fetch(`${api}/api/speaking/submissions/${id}/result`, { headers: { Authorization: `Bearer ${jwt}` } })).json()).data, `http://localhost:${FRONT_PORT}`, w.student.id, f.student.token);
     check(`${v} re-evaluate: the student's answer is "being marked again", no result`, studentSees?.state === 'assessing' && /marked again/.test(studentSees.message || '') && studentSees.result === null, studentSees?.state);
-    await studentPage.close();
     const outcome = await mark(w.student.recording, h.output({ level: 'Excellent' }));
     check(`${v} re-evaluate: the new run completed`, outcome.status === 'completed', outcome);
     await waitText(page, '[data-recording-status]', 'This recording has been marked.');
+    await studentPage.page.bringToFront();
+    await studentPage.page.waitForSelector('app-speaking-result-view', { timeout: 30000 });
+    check(`${v} student page: the new result appears by itself`, !(await textOf(studentPage.page, 'app-student-speaking-submission-page')).includes(REMARKING));
+    await studentPage.close(); await page.bringToFront();
     await page.waitForSelector('[data-reevaluate]');
     check(`${v} re-evaluate: the new result replaced the old one`, (await textOf(page, 'app-speaking-result-view')) !== scoreBefore);
     check(`${v} re-evaluate: one credit`, (await credits()) === creditsBefore - 1, `${creditsBefore} -> ${await credits()}`);
     check(`${v} re-evaluate: one request`, t.posts.filter(p => p.endsWith('/reevaluate')).length === 1);
 
-    // ---- 5. The guest's email: old link refused, new link opens, nothing to the old address ----
+    // ---- 4b. The guest's own page while their recording is marked again ----
     await clickText(page, '.submission-navigation > button', 'Previous');
+    await waitText(page, '.submission-student-identity', OLD);
+    await page.waitForSelector('[data-reevaluate]');
+    await page.click('[data-reevaluate]');
+    await page.waitForSelector('[data-reevaluate-confirm] dialog[open] [data-confirm-ok]');
+    await page.click('[data-reevaluate-confirm] [data-confirm-ok]');
+    await waitText(page, '[data-recording-status]', 'Marking the recording again');
+    const guestWaiting = await openPage(viewport, `/guest/speaking/${w.guest.id}#${w.guest.token}`, null, 'app-analysis-progress');
+    await waitText(guestWaiting.page, 'app-analysis-progress', REMARKING);
+    await sleep(400);
+    check(`${v} guest page: the re-marking text, no result`, !(await guestWaiting.page.$('app-speaking-result-view')));
+    check(`${v} guest page: no overflow`, (await overflow(guestWaiting.page)) <= 0);
+    await shot(guestWaiting.page, `guest-remarking-${v}`);
+    check(`${v} guest: the new run completed`, (await mark(w.guest.recording, h.output({ level: 'Good' }))).status === 'completed');
+    await guestWaiting.page.waitForSelector('app-speaking-result-view', { timeout: 30000 });
+    check(`${v} guest page: the new result appears by itself`, !(await textOf(guestWaiting.page, 'main')).includes(REMARKING));
+    await guestWaiting.close(); await page.bringToFront();
+    await waitText(page, '[data-recording-status]', 'This recording has been marked.');
+
+    // ---- 5. The guest's email: old link refused, new link opens, nothing to the old address ----
     await waitText(page, '.submission-student-identity', OLD);
     const guestStatus = token => localFetch(`${apiBase}/api/guest/speaking/submissions/${w.guest.id}`, { headers: { 'X-Guest-Token': token } }).then(r => r.status);
     check(`${v} email: the old link works before`, (await guestStatus(w.guest.token)) === 200);
@@ -282,9 +359,63 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     check(`${v} essay email: no overflow`, (await overflow(essay.page)) <= 0);
     await shot(essay.page, `essay-email-done-${v}`);
     await essay.close(); await t.close();
+
+    // ---- 7. Work the teacher uploads for a student (the real upload routes), for each kind of address ----
+    for (const kind of ['essay', 'speaking']) {
+      const target = await Assignment.create({ title: `Uploads ${kind} ${v}`, writingType: kind, resourceType: kind, class: f.klass._id, teacher: f.teacher.user._id,
+        deadline: new Date(Date.now() + 7 * 86400000), qrToken: rid(), instructions: 'Your answer.', ...(kind === 'speaking' ? { speaking: { maxRecordingSeconds: 180, rubricRef: null } } : {}) });
+      for (const [label, address, expected] of [['no account', `sam.leee.${kind}.${v}@example.com`, 'guest'], ['class member', f.student.user.email, 'registered'],
+        ['account outside the class', f.otherStudent.user.email, 'guest']]) {
+        const form = new FormData();
+        for (const [k, value] of Object.entries({ name: 'Sam Lee', email: address, requestKey: rid(), batchId: 'batch-qa-0001' })) form.append(k, value);
+        if (kind === 'essay') form.append('files', new Blob([PNG], { type: 'image/png' }), 'page.png'); else form.append('audio', new Blob([samples.wav(8)], { type: 'audio/wav' }), 'answer.wav');
+        const saved = await localFetch(`${apiBase}/api/${kind === 'essay' ? '' : 'speaking/'}assignments/${target._id}/teacher-uploads`, { method: 'POST', headers: { Authorization: `Bearer ${f.teacher.token}` }, body: form });
+        const id = (await saved.json()).data?.item?.submissionId;
+        const name = `${v} ${kind} upload, ${label}`;
+        check(`${name}: saved`, saved.ok && Boolean(id), saved.status);
+        if (!id) continue;
+        check(`${name}: a ${expected} submission`, (await Submission.findById(id).lean()).submissionMode === expected);
+        if (kind === 'essay') {
+          // The stored image address is this test server's own: the page asks it without the sign-in (401 in the log). Signed in, it is served.
+          const image = new URL((await Submission.findById(id).lean()).fileUrls[0], apiBase);
+          const served = await localFetch(`${apiBase}${image.pathname}`, { headers: { Authorization: `Bearer ${f.teacher.token}` } });
+          check(`${name}: the teacher can open the uploaded image`, served.status === 200, served.status);
+        }
+        const where = kind === 'speaking' ? url(id) : `/teacher/my-classes/detail/student-submissions/${expected === 'guest' ? 'guest' : f.student.user._id}?classId=${f.klass._id}&assignmentId=${target._id}&submissionId=${id}`;
+        const up = await openPage(viewport, where, f.teacher.token, '.submission-navigation');
+        if (expected === 'registered') {
+          await up.page.waitForFunction(() => /ID:\s*[a-f\d]{24}/.test(document.querySelector('.submission-student-identity').innerText), { timeout: 30000 });
+          check(`${name}: no Edit email`, !(await up.page.$('app-guest-email-edit')));
+        } else {
+          await waitText(up.page, '.submission-student-identity', address);
+          await up.page.waitForSelector('[data-email-edit]', { timeout: 30000 });
+          mailbox.length = 0;
+          await up.page.focus('[data-email-edit]'); await up.page.keyboard.press('Enter');
+          await up.page.waitForSelector('[data-email-input]');
+          const right = `sam.lee.${kind}.${label.startsWith('no') ? 'a' : 'c'}.${v}@example.com`;
+          await up.page.type('[data-email-input]', right); await up.page.keyboard.press('Enter');
+          await up.page.waitForSelector('[data-email-confirm]'); await up.page.click('[data-email-confirm]');
+          await waitText(up.page, '[data-email-notice]', 'A new link was sent');
+          check(`${name}: Edit email corrects it, one email to the new address`, mailbox.length === 1 && mailbox[0].to === right && (await textOf(up.page, '.submission-student-identity')).includes(right));
+          if (label.startsWith('no')) {
+            // the student's real address is an account: refused today, with its own text
+            await up.page.focus('[data-email-edit]'); await up.page.keyboard.press('Enter');
+            await up.page.waitForSelector('[data-email-input]');
+            await up.page.type('[data-email-input]', f.student.user.email); await up.page.keyboard.press('Enter');
+            await up.page.waitForSelector('[data-email-confirm]'); await up.page.click('[data-email-confirm]');
+            await waitText(up.page, 'dialog.email-dialog [role=alert]', 'This address belongs to a Rubrilo account.');
+            check(`${name}: changing it to an account's address is refused and nothing is sent`, mailbox.length === 1);
+            await shot(up.page, `upload-${kind}-account-refused-${v}`);
+          }
+        }
+        await up.close();
+      }
+    }
     console.log(`${v}: done, ${report.failures.length} failure(s) so far`);
   }
 
+  check('teacher essay uploads asked for the (stubbed) analysis, once each', analysesAsked === VIEWPORTS.length * 3, analysesAsked);
+  check('no connection left this machine', blockedSockets === 0, blockedSockets);
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
   await browser.close(); apiServer.close(); site.close();

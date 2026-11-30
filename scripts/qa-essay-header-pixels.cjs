@@ -3,6 +3,8 @@
 // moved into the shared app-submission-review-header: the same page, the same data, two builds, identical pixels.
 //   node scripts/qa-essay-header-pixels.cjs capture <buildDir> <outDir>    screenshots of the header region (registered and guest submission,
 //                                                                          1280, 900, 768, 430, 390, 320 px) and the computed box of each part
+//                                                                          also the whole similarity panel (stub provider), which must show
+//                                                                          the "Show percentage to the student" switch in every view
 //   node scripts/qa-essay-header-pixels.cjs compare <dirA> <dirB>          every PNG byte-identical in decoded pixels, every box equal
 // Runs the real backend in-process with an in-memory database (synthetic annotation fixture; no network: any non-local fetch throws).
 const fs = require('fs');
@@ -37,7 +39,8 @@ async function compare(dirA, dirB) {
 
 async function capture(buildDir, outDir) {
   const FRONT_PORT = 4414;
-  Object.assign(process.env, { JWT_SECRET: 'essay-header-pixels', NODE_ENV: 'test', OPENROUTER_API_KEY: '', FRONTEND_URL: `http://localhost:${FRONT_PORT}`,
+  Object.assign(process.env, { JWT_SECRET: 'essay-header-pixels', NODE_ENV: 'test', OPENROUTER_API_KEY: '', SIMILARITY_ENABLED: 'true', SIMILARITY_PROVIDER: 'stub',
+    SIMILARITY_CHECKS_PER_SUBMISSION: '20', FRONTEND_URL: `http://localhost:${FRONT_PORT}`,
     GUEST_SUBMISSION_ENABLED: 'true', UPLOAD_BASE_PATH: `uploads/essay-header-pixels-${process.pid}`, SENSITIVE_RATE_LIMIT_MAX: '100000',
     AUTH_READ_RATE_LIMIT_MAX: '100000', AUTH_WRITE_RATE_LIMIT_MAX: '100000', BASELINE_RATE_LIMIT_MAX: '1000000', SSE_TOKEN_RATE_LIMIT_MAX: '100000',
     COARSE_IP_RATE_LIMIT_MAX: '1000000' });
@@ -62,6 +65,9 @@ async function capture(buildDir, outDir) {
   await connectInMemoryMongo(); await seedTestPlans();
   const fixture = await seedAnnotationFixture({ uploadRoot });
   const teacher = await User.findById(fixture.IDS.teacher).lean();
+  await need('src/models/Submission').updateMany({ _id: { $in: [fixture.IDS.registered, fixture.IDS.guest] } },
+    { $set: { similarityNotice: { version: need('src/services/similarity/policy').NOTICE_VERSION, acceptedAt: new Date('2026-10-01T09:00:00Z') } } });
+  need('src/services/similarity/worker').startSimilarityWorker({ intervalMs: 500 });
   const token = signTestJwt({ id: teacher._id, role: 'teacher', firebaseUid: teacher.firebaseUid });
   const frontend = express();
   frontend.use(express.static(buildDir));
@@ -109,6 +115,25 @@ async function capture(buildDir, outDir) {
       });
       boxes[`${who}-${viewport.name}`] = region.parts;
       await page.screenshot({ path: path.join(outDir, `${who}-${viewport.name}.png`), clip: region.clip });
+      // The similarity panel: opened, checked once per submission, then compared as a whole with the switch in it.
+      await page.waitForSelector('[data-similarity-toggle]', { timeout: 30000 });
+      await page.evaluate(() => { const b = document.querySelector('[data-similarity-toggle]'); if (b.getAttribute('aria-expanded') !== 'true') b.click(); });
+      await page.waitForFunction(() => { if (document.getElementById('sim-student-visible') && !document.getElementById('sim-student-visible').disabled) return true;
+        const check = [...document.querySelectorAll('app-similarity-report button')].find(b => b.textContent.trim().startsWith('Check similarity') && !b.disabled);
+        if (check && !window.qaChecked) { window.qaChecked = true; check.click(); } return false; }, { timeout: 60000, polling: 300 });
+      await new Promise(r => setTimeout(r, 1000));
+      // The time of the check differs between two runs: replaced by a fixed one. Nothing else is changed.
+      const panel = await page.evaluate(() => {
+        const root = document.querySelector('#similarity-view'), walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) n.data = n.data.replace(/\b[A-Z][a-z]{2} \d{1,2}, \d{4}(?:, \d{1,2}:\d{2}(?::\d{2})? [AP]M)?/g, 'Jan 1, 2026');
+        document.activeElement?.blur(); root.scrollIntoView({ block: 'start' });
+        const box = el => { const r = el.getBoundingClientRect(), o = root.getBoundingClientRect(); return { x: Math.round(r.left - o.left), y: Math.round(r.top - o.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+        const sw = document.getElementById('sim-student-visible');
+        return { panel: box(root), switch: box(sw), checked: sw.checked, label: document.querySelector('label[for="sim-student-visible"]').innerText.trim(), text: root.innerText.replace(/\s+/g, ' ').slice(0, 400) };
+      });
+      if (panel.label !== 'Show percentage to the student' || !panel.switch.w) throw new Error(`${who}-${viewport.name}: the similarity switch is not shown`);
+      boxes[`similarity-${who}-${viewport.name}`] = panel;
+      await (await page.$('#similarity-view')).screenshot({ path: path.join(outDir, `similarity-${who}-${viewport.name}.png`) });
       await context.close();
     }
   }
@@ -117,7 +142,7 @@ async function capture(buildDir, outDir) {
   apiServer.close(); site.close();
   await disconnectInMemoryMongo();
   fs.rmSync(uploadRoot, { recursive: true, force: true });
-  console.log(`captured ${Object.keys(boxes).length} views into ${outDir}`);
+  console.log(`captured ${Object.keys(boxes).length} views into ${outDir} (header and similarity panel)`);
 }
 
 (mode === 'compare' ? compare(first, second) : mode === 'capture' ? capture(path.resolve(first), path.resolve(second)) : Promise.reject(new Error('usage: capture|compare')))
