@@ -51,7 +51,7 @@ const samples = need('tests/helpers/audioSamples');
 const app = need('src/app');
 const { connectInMemoryMongo, disconnectInMemoryMongo } = need('tests/helpers/testServer');
 const { seedTestPlans } = need('tests/helpers/seedTestPlans');
-const { seedSpeaking, rid } = need('tests/helpers/speakingFixtures');
+const { seedSpeaking, person, rid } = need('tests/helpers/speakingFixtures');
 const h = need('tests/helpers/speakingAssessmentFixtures');
 const { seedAnnotationFixture } = need('tests/helpers/annotationFixture');
 const { signTestJwt } = need('tests/helpers/auth');
@@ -106,6 +106,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const student = await make(20, null);
     worlds[viewport.name] = { assignment, guest, student, last };
   }
+  // One student account outside the class per upload correction below.
+  const outsiders = {};
+  for (const kind of ['essay', 'speaking']) for (const viewport of VIEWPORTS) outsiders[`${kind}-${viewport.name}`] = (await person('student', `outside-${kind}-${viewport.name}`)).user.email;
   const fixture = await seedAnnotationFixture({ uploadRoot });
   const essayTeacher = await User.findById(fixture.IDS.teacher).lean();
   const essayToken = signTestJwt({ id: essayTeacher._id, role: 'teacher', firebaseUid: essayTeacher.firebaseUid });
@@ -398,14 +401,31 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           await waitText(up.page, '[data-email-notice]', 'A new link was sent');
           check(`${name}: Edit email corrects it, one email to the new address`, mailbox.length === 1 && mailbox[0].to === right && (await textOf(up.page, '.submission-student-identity')).includes(right));
           if (label.startsWith('no')) {
-            // the student's real address is an account: refused today, with its own text
-            await up.page.focus('[data-email-edit]'); await up.page.keyboard.press('Enter');
-            await up.page.waitForSelector('[data-email-input]');
-            await up.page.type('[data-email-input]', f.student.user.email); await up.page.keyboard.press('Enter');
-            await up.page.waitForSelector('[data-email-confirm]'); await up.page.click('[data-email-confirm]');
-            await waitText(up.page, 'dialog.email-dialog [role=alert]', 'This address belongs to a Rubrilo account.');
-            check(`${name}: changing it to an account's address is refused and nothing is sent`, mailbox.length === 1);
-            await shot(up.page, `upload-${kind}-account-refused-${v}`);
+            // the student's real address: a class member's is refused with the true text; an account's outside the class is accepted
+            const change = async to => {
+              await up.page.focus('[data-email-edit]'); await up.page.keyboard.press('Enter');
+              await up.page.waitForSelector('[data-email-input]');
+              await up.page.type('[data-email-input]', to); await up.page.keyboard.press('Enter');
+              await up.page.waitForSelector('[data-email-confirm]'); await up.page.click('[data-email-confirm]');
+            };
+            await change(f.student.user.email);
+            await waitText(up.page, 'dialog.email-dialog [role=alert]', 'This address belongs to a student in this class. This work is saved as a guest submission, so it cannot be changed to their address.');
+            check(`${name}: a class member's address is refused, nothing is sent`, mailbox.length === 1 && !(await textOf(up.page, 'dialog.email-dialog')).includes('sign in'));
+            check(`${name}: the refusal fits the screen`, await up.page.$eval('dialog.email-dialog', el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && el.scrollWidth <= el.clientWidth; }));
+            await shot(up.page, `upload-${kind}-member-refused-${v}`);
+            await up.page.click('[data-email-cancel]');
+            mailbox.length = 0;
+            const outsider = outsiders[`${kind}-${v}`];
+            await change(outsider);
+            await waitText(up.page, '[data-email-notice]', 'A new link was sent');
+            const stored = await Submission.findById(id).select('+guest.normalizedEmail').lean();
+            check(`${name}: an account outside the class is accepted; still a guest submission, one email`, mailbox.length === 1 && mailbox[0].to === outsider
+              && stored.submissionMode === 'guest' && !stored.student && stored.guest.normalizedEmail === outsider, stored.submissionMode);
+            const opened = await openPage(viewport, `${new URL(mailbox[0].link).pathname}${new URL(mailbox[0].link).hash}`, null, kind === 'speaking' ? 'app-analysis-progress' : 'app-root *');
+            check(`${name}: its new link opens the work`, (await localFetch(`${apiBase}/api/guest/${kind === 'speaking' ? `speaking/submissions/${id}` : `submissions/${id}/presentation`}`,
+              { headers: { 'X-Guest-Token': new URL(mailbox[0].link).hash.slice(1) } })).status === 200);
+            await opened.close();
+            await shot(up.page, `upload-${kind}-outside-accepted-${v}`);
           }
         }
         await up.close();
