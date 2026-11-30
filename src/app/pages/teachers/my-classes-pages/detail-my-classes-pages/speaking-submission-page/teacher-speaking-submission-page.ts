@@ -1,17 +1,18 @@
 import { CommonModule } from '@angular/common';
-import { Component, type OnDestroy, type OnInit, inject } from '@angular/core';
+import { Component, ElementRef, Injector, type OnDestroy, type OnInit, afterNextRender, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription } from 'rxjs';
 import { AssignmentApiService } from '../../../../../api/assignment-api.service';
 import { SubmissionApiService } from '../../../../../api/submission-api.service';
-import { SpeakingApiService, type SpeakingResult, type TeacherSpeakingSubmission } from '../../../../../api/speaking-api.service';
+import { SpeakingApiService, newRecordingRequestId, type SpeakingResult, type TeacherSpeakingSubmission } from '../../../../../api/speaking-api.service';
 import { AnalysisProgress, type ProcessingProgress } from '../../../../../components/analysis-progress/analysis-progress';
 import { SpeakingAudioPlayer } from '../../../../../components/speaking/speaking-audio-player/speaking-audio-player';
 import { SpeakingTranscript } from '../../../../../components/speaking/speaking-transcript/speaking-transcript';
 import { SpeakingResultView } from '../../../../../components/speaking/speaking-result-view/speaking-result-view';
 import { SpeakingPoller, type SpeakingStatusView, speakingProgress, teacherSpeakingStatus } from '../../../../../utils/speaking-status';
-import { speakingErrorMessage } from '../../../../../utils/speaking-messages';
+import { isAnswerLost, reevaluationErrorMessage, reevaluationOutcomeMessage, speakingErrorMessage } from '../../../../../utils/speaking-messages';
+import { ConfirmDialog } from '../../../../../components/teacher/annotation-controls/confirm-dialog';
 import { SpeakingCoachProgress } from '../../../../../components/teacher/speaking-coach-progress/speaking-coach-progress';
 import { SubmissionReviewHeader } from '../../../../../components/teacher/submission-review-header/submission-review-header';
 import { GuestRecoveryLinkAction } from '../../../../../components/teacher/guest-recovery-link/guest-recovery-link-action';
@@ -32,7 +33,7 @@ const SPEAKING_ROUTE = '/teacher/my-classes/detail/speaking-submission';
 @Component({
   selector: 'app-teacher-speaking-submission-page',
   imports: [CommonModule, AnalysisProgress, SpeakingAudioPlayer, SpeakingTranscript, SpeakingResultView, SpeakingCoachProgress, SubmissionReviewHeader, ModalDialog,
-    DialogViewSubmissions, GuestRecoveryLinkAction, SpeakingStudentPreview],
+    DialogViewSubmissions, ConfirmDialog, GuestRecoveryLinkAction, SpeakingStudentPreview],
   templateUrl: './teacher-speaking-submission-page.html',
   styleUrl: './teacher-speaking-submission-page.css'
 })
@@ -42,6 +43,8 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
   private readonly assignmentApi = inject(AssignmentApiService);
   private readonly submissionApi = inject(SubmissionApiService);
   private readonly speakingApi = inject(SpeakingApiService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   submissionId = '';
   classId: string | null = null;
@@ -51,8 +54,11 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
   view: TeacherSpeakingSubmission | null = null;
   result: SpeakingResult | null = null;
   statusView: SpeakingStatusView | null = null;
-  busy: 'transcription' | 'marking' | null = null;
+  busy: 'transcription' | 'marking' | 'reevaluation' | null = null;
   actionError: string | null = null;
+  /** Re-evaluate: the confirm dialog, and the key of a click whose answer was lost, by recording (repeated with the same key). */
+  confirmingReevaluation = false;
+  private readonly lostKeys = new Map<string, string>();
   /** View All Submission (the essay page's dialog, for a speaking assignment). */
   openSheetSubmission = false;
   /** The assignment's recordings in the essay page's order (newest first), for Previous / Next. */
@@ -67,6 +73,8 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
   get studentName(): string { return this.view?.studentName || 'Student'; }
   get recordingLabel(): string { return `Recording by ${this.studentName}`; }
   get progress(): ProcessingProgress { return speakingProgress(this.statusView ?? { tone: 'progress', message: 'Checking the recording…' }); }
+  /** Why the last re-evaluation kept the previous result (only next to that result). */
+  get reevaluationNote(): string | null { return this.result?.state === 'ready' ? reevaluationOutcomeMessage(this.result.reevaluationOutcome) : null; }
   get isGuest(): boolean { return this.view?.submissionMode === 'guest'; }
   /** The name line as the essay page computes it: the display name, else the email; nothing for a guest. */
   get headerName(): string { return this.isGuest ? '' : this.view?.studentDisplayName || this.view?.studentEmail || ''; }
@@ -94,6 +102,7 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
     this.poller.stop();
     this.submissionId = id;
     this.loading = true; this.loadError = null; this.view = null; this.result = null; this.statusView = null; this.busy = null; this.actionError = null;
+    this.confirmingReevaluation = false;
     let view: TeacherSpeakingSubmission;
     try {
       view = await this.speakingApi.getTeacherSubmission(id);
@@ -149,15 +158,17 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
     if (this.busy) return;
     this.busy = 'transcription';
     this.actionError = null;
+    const version = this.version;   // an answer for a recording left behind (Previous / Next) is ignored
     try {
       await this.speakingApi.retryTranscription(this.submissionId);
+      if (version !== this.version) return;
       if (this.view?.recording) this.view = { ...this.view, recording: { ...this.view.recording, status: 'queued', lastErrorCode: null } };
       this.statusView = null;
       this.poller.start();
     } catch (error) {
-      this.actionError = speakingErrorMessage(error);
+      if (version === this.version) this.actionError = speakingErrorMessage(error);
     } finally {
-      this.busy = null;
+      if (version === this.version) this.busy = null;
     }
   }
 
@@ -165,15 +176,51 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
     if (this.busy) return;
     this.busy = 'marking';
     this.actionError = null;
+    const version = this.version;
     try {
-      this.result = await this.speakingApi.retryAssessment(this.submissionId);
-      this.statusView = teacherSpeakingStatus(this.result, this.view?.recording ?? null);
-      this.poller.start();
+      const result = await this.speakingApi.retryAssessment(this.submissionId);
+      if (version === this.version) this.queued(result);
     } catch (error) {
-      this.actionError = speakingErrorMessage(error);
+      if (version === this.version) this.actionError = speakingErrorMessage(error);
     } finally {
-      this.busy = null;
+      if (version === this.version) this.busy = null;
     }
+  }
+
+  /** The confirmed Re-evaluate. A refusal ends its key; a lost answer keeps it, so the next click repeats the same request. */
+  async reevaluate(): Promise<void> {
+    this.confirmingReevaluation = false;
+    if (this.busy) return;
+    this.busy = 'reevaluation';
+    this.actionError = null;
+    const version = this.version, id = this.submissionId, key = this.lostKeys.get(id) ?? newRecordingRequestId();
+    this.lostKeys.set(id, key);
+    let focus = '[data-recording-status]';
+    try {
+      const result = await this.speakingApi.reevaluate(id, key);
+      this.lostKeys.delete(id);
+      if (version === this.version) this.queued(result);
+    } catch (error) {
+      if (!isAnswerLost(error)) this.lostKeys.delete(id);
+      focus = '[data-reevaluate]';
+      if (version === this.version) this.actionError = reevaluationErrorMessage(error);
+    } finally {
+      if (version === this.version) { this.busy = null; this.focusIfLost(focus); }
+    }
+  }
+
+  /** Queued for marking: the result as it now stands, checked until it is final. */
+  private queued(result: SpeakingResult): void {
+    this.result = result;
+    this.statusView = teacherSpeakingStatus(result, this.view?.recording ?? null);
+    this.poller.start();
+  }
+
+  /** The clicked button was disabled or went away: focus moves on only when nothing else has it. */
+  private focusIfLost(selector: string): void {
+    afterNextRender(() => {
+      if (!document.activeElement || document.activeElement === document.body) this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
+    }, { injector: this.injector });
   }
 
   /** Previous / Next: the neighbouring recording's page (the route's unsaved-work guard runs on the way). */

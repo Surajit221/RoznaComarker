@@ -79,6 +79,9 @@ export interface SpeakingResult {
   // The owning teacher only:
   errorCode?: string | null;
   canRetryAssessment?: boolean;
+  /** "Re-evaluate" is possible now; and the code of a last one that did not finish (the previous result was put back). */
+  canReevaluate?: boolean;
+  reevaluationOutcome?: string | null;
   offTopicCap?: { cap: number; uncappedScore: number } | null;
 }
 
@@ -186,6 +189,13 @@ export class SpeakingApiService {
   async retryAssessment(submissionId: string): Promise<SpeakingResult> {
     const response = await firstValueFrom(this.http.post<Envelope<SpeakingResult>>(
       `${this.base}/speaking/submissions/${encodeURIComponent(submissionId)}/retry-assessment`, {}));
+    return response.data;
+  }
+
+  /** Marks a marked recording again (the owning teacher, 1 credit). The same key again is the same re-evaluation, never a second one. */
+  async reevaluate(submissionId: string, key: string): Promise<SpeakingResult> {
+    const response = await firstValueFrom(this.http.post<Envelope<SpeakingResult>>(
+      `${this.base}/speaking/submissions/${encodeURIComponent(submissionId)}/reevaluate`, {}, { headers: { 'Idempotency-Key': key } }));
     return response.data;
   }
 

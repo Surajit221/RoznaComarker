@@ -1,5 +1,5 @@
 import { fakeAsync, tick } from '@angular/core/testing';
-import { SpeakingPoller, studentSpeakingStatus } from './speaking-status';
+import { SPEAKING_REMARKING_MESSAGE, SpeakingPoller, studentSpeakingStatus, teacherSpeakingStatus } from './speaking-status';
 
 describe('studentSpeakingStatus (fixed text for every state; the server\'s text is never used)', () => {
   it('in progress: transcribing and marking keep polling', () => {
@@ -7,6 +7,17 @@ describe('studentSpeakingStatus (fixed text for every state; the server\'s text 
       message: 'Turning your recording into text…' }));
     expect(studentSpeakingStatus({ state: 'assessing', reason: null })).toEqual(jasmine.objectContaining({ tone: 'progress', final: false,
       message: 'Marking your recording…' }));
+  });
+
+  it('a re-evaluation: "being marked again", only for the exact known text and only while marking', () => {
+    // The backend's REMARKING_MESSAGE (speakingReevaluation.service.js), word for word.
+    expect(SPEAKING_REMARKING_MESSAGE).toBe('Your teacher asked for this recording to be marked again. The new result will be back shortly.');
+    expect(studentSpeakingStatus({ state: 'assessing', reason: null, message: SPEAKING_REMARKING_MESSAGE }))
+      .toEqual(jasmine.objectContaining({ tone: 'progress', final: false, message: SPEAKING_REMARKING_MESSAGE }));
+    expect(studentSpeakingStatus({ state: 'assessing', reason: null, message: 'SERVER TEXT' }).message).toBe('Marking your recording…');
+    expect(studentSpeakingStatus({ state: 'ready', reason: null, message: SPEAKING_REMARKING_MESSAGE }).message).toBe('Your recording has been marked.');
+    expect(teacherSpeakingStatus({ state: 'assessing', reason: null, message: SPEAKING_REMARKING_MESSAGE }, null).message).toBe('Marking the recording again…');
+    expect(teacherSpeakingStatus({ state: 'assessing', reason: null, message: 'SERVER TEXT' }, null).message).toBe('Marking the recording…');
   });
 
   it('marked, or waiting for the teacher (never mentions credits or failures)', () => {

@@ -21,9 +21,10 @@
         <h2 class="text-2xl font-bold text-gray-800">{{ title }}</h2>
         <p class="text-gray-500 mt-1">{{ recordingLabel }}@if (view.submittedAt) { · {{ view.submittedAt | date:'MMM d, y, h:mm a' }}}@if (view.isLate) { · Late}</p>
       </header>
-      <section class="bg-[#F3F3F3] p-4 rounded-2xl flex flex-col gap-3" aria-label="Recording status">
+      <section class="bg-[#F3F3F3] p-4 rounded-2xl flex flex-col gap-3" aria-label="Recording status" tabindex="-1" data-recording-status>
         <app-analysis-progress [progress]="progress" [showCompleted]="true"></app-analysis-progress>
-        @if (statusView?.canRetryTranscription || statusView?.canRetryAssessment) {
+        @if (reevaluationNote) { <p class="text-sm text-gray-700" data-reevaluation-outcome>{{ reevaluationNote }}</p> }
+        @if (statusView?.canRetryTranscription || statusView?.canRetryAssessment || result?.canReevaluate) {
           <div class="speaking-status-actions">
             @if (statusView?.canRetryTranscription) {
               <button type="button" class="btn-primary-sm" (click)="retryTranscription()" [disabled]="!!busy" [attr.aria-busy]="busy === 'transcription'">Retry transcription</button>
@@ -31,9 +32,13 @@
             @if (statusView?.canRetryAssessment) {
               <button type="button" class="btn-primary-sm" (click)="retryMarking()" [disabled]="!!busy" [attr.aria-busy]="busy === 'marking'">Retry marking</button>
             }
+            @if (result?.canReevaluate) {
+              <button type="button" class="btn-info-sm" data-reevaluate aria-haspopup="dialog" (click)="confirmingReevaluation = true" [disabled]="!!busy"
+                [attr.aria-busy]="busy === 'reevaluation'">{{ busy === 'reevaluation' ? 'Starting…' : 'Re-evaluate (1 credit)' }}</button>
+            }
           </div>
         }
-        @if (actionError) { <p class="text-sm text-red-500 font-medium" role="alert">{{ actionError }}</p> }
+        @if (actionError) { <p class="text-sm text-red-500 font-medium" role="alert" data-action-error>{{ actionError }}</p> }
       </section>
 
       <!-- The essay result page's layout: white cards on the grey inner area (my-submission-page.html). -->
@@ -54,6 +59,10 @@
       <app-speaking-coach-progress [submissionId]="submissionId"></app-speaking-coach-progress>
     }
   </div>
+
+  <app-confirm-dialog data-reevaluate-confirm [open]="confirmingReevaluation" heading="Mark this recording again?" confirmLabel="Re-evaluate"
+    text="This uses 1 Assessment Credit from this class's credits, charged only when the new result is ready. The new result replaces the current one; until then the student sees that the recording is being marked again. If marking doesn't finish, the current result comes back. If the levels change, Speaking Coach practice starts again from the new result."
+    (confirmed)="reevaluate()" (cancelled)="confirmingReevaluation = false" />
 
   <!-- Created only while open: the list loads when it opens (not again for every recording stepped to). -->
   @if (view && openSheetSubmission) {
