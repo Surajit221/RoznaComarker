@@ -64,10 +64,24 @@ describe('TeacherSpeakingSubmissionPage: the shared header, Previous / Next, Vie
 
   it('the actions: View All Submission and Back to class (the essay page\'s styles)', fakeAsync(() => {
     load('s2');
-    const actions = [...root().querySelectorAll('.submission-page-actions > button')].map(b => [b.textContent!.trim(), b.className]);
-    expect(actions).toEqual([['View All Submission', 'btn-primary'], ['Back to class', 'btn-danger']]);
+    // Intentional change (F3): Student preview joins the row, in the essay page's order (before View All Submission).
+    const actions = [...root().querySelectorAll('.submission-page-actions > *')].map(el => el.tagName.toLowerCase() === 'button'
+      ? [el.textContent!.trim(), el.className] : [el.tagName.toLowerCase(), '']);
+    expect(actions).toEqual([['app-speaking-student-preview', ''], ['View All Submission', 'btn-primary'], ['Back to class', 'btn-danger']]);
+    expect(root().querySelector('app-speaking-student-preview [data-preview-open]')!.textContent!.trim()).toBe('Student preview');
+    expect(root().querySelector('app-guest-recovery-link-action')).toBeNull();   // registered student: no recovery link
     (root().querySelector('.submission-page-actions > .btn-danger') as HTMLButtonElement).click();
     expect(navigate).toHaveBeenCalledWith(['/teacher/my-classes/detail', 'c1']);
+  }));
+
+  it('a guest: Send recovery link first (for this submission), then Student preview, View All Submission, Back to class', fakeAsync(() => {
+    load('s2', job('s2', { submissionMode: 'guest', studentId: null, studentEmail: 'gia@example.com' }));
+    http.match(r => r.url.includes('/recovery')).forEach(r => r.flush({ data: { available: true, emailMasked: 'g***@example.com' } }));
+    flushMicrotasks(); fixture.detectChanges();
+    const tags = [...root().querySelectorAll('.submission-page-actions > *')].map(el => el.tagName.toLowerCase() === 'button' ? el.textContent!.trim() : el.tagName.toLowerCase());
+    expect(tags).toEqual(['app-guest-recovery-link-action', 'app-speaking-student-preview', 'View All Submission', 'Back to class']);
+    const recovery = fixture.debugElement.query(el => el.name === 'app-guest-recovery-link-action');
+    expect(recovery.componentInstance.submissionId()).toBe('s2');
   }));
 
   it('a registered student: the display name (else the email), no email line, the ID line', fakeAsync(() => {

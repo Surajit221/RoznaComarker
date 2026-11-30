@@ -3,6 +3,7 @@ import { HttpClient, type HttpEvent } from '@angular/common/http';
 import { firstValueFrom, type Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import type { BackendAssignment } from './assignment-api.service';
+import type { CoachView } from './speaking-coach-api.service';
 
 /** GET /api/audio/config (teacher). { enabled: false } while the backend feature is off (it answers 404) or the call fails. */
 export interface AudioConfig {
@@ -98,6 +99,16 @@ export interface TeacherSpeakingSubmission {
     durationSeconds: number | null; sizeBytes: number; contentType: string; audioAvailable: boolean } | null;
 }
 
+/** GET /api/speaking/submissions/:id/student-preview: the student's (or guest's) own responses, as the server builds them for that audience. */
+export interface SpeakingStudentPreviewPayload {
+  audience: 'student' | 'guest';
+  status: MySpeakingStatus;
+  result: SpeakingResult;
+  assignment: { id: string; title: string; instructions: string | null; deadline: string | null };
+  /** The Speaking Coach view the student would get; null while the coach is off for this submission. */
+  coach: CoachView | null;
+}
+
 /** A new upload reference (Idempotency-Key): 16 to 80 letters, digits, - or _. One per chosen recording; reused when that upload is retried. */
 export function newRecordingRequestId(): string {
   const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -175,6 +186,13 @@ export class SpeakingApiService {
   async retryAssessment(submissionId: string): Promise<SpeakingResult> {
     const response = await firstValueFrom(this.http.post<Envelope<SpeakingResult>>(
       `${this.base}/speaking/submissions/${encodeURIComponent(submissionId)}/retry-assessment`, {}));
+    return response.data;
+  }
+
+  /** Student preview (the owning teacher): what the student (or guest) sees on their speaking page, built by the server as for them. Read only. */
+  async studentPreview(submissionId: string): Promise<SpeakingStudentPreviewPayload> {
+    const response = await firstValueFrom(this.http.get<Envelope<SpeakingStudentPreviewPayload>>(
+      `${this.base}/speaking/submissions/${encodeURIComponent(submissionId)}/student-preview`));
     return response.data;
   }
 

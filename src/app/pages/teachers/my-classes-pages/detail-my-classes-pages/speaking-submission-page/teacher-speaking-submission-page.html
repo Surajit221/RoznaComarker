@@ -2,6 +2,8 @@
 <main class="submission-review-page speaking-review">
   <app-submission-review-header [studentName]="headerName" [showEmail]="isGuest" [email]="view?.studentEmail" [studentId]="headerId"
     [canGoPrev]="canGoPrev" [canGoNext]="canGoNext" (previous)="step(-1)" (next)="step(1)">
+    @if (view && isGuest) { <app-guest-recovery-link-action [submissionId]="view.id" /> }
+    @if (view) { <app-speaking-student-preview [submissionId]="view.id" /> }
     <button type="button" class="btn-primary" (click)="openSheetSubmission = true">
       View All Submission
     </button>

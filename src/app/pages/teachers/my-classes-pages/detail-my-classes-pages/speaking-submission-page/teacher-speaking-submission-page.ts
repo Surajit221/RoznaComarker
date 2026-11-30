@@ -14,6 +14,8 @@ import { SpeakingPoller, type SpeakingStatusView, speakingProgress, teacherSpeak
 import { speakingErrorMessage } from '../../../../../utils/speaking-messages';
 import { SpeakingCoachProgress } from '../../../../../components/teacher/speaking-coach-progress/speaking-coach-progress';
 import { SubmissionReviewHeader } from '../../../../../components/teacher/submission-review-header/submission-review-header';
+import { GuestRecoveryLinkAction } from '../../../../../components/teacher/guest-recovery-link/guest-recovery-link-action';
+import { SpeakingStudentPreview } from '../../../../../components/teacher/speaking-student-preview/speaking-student-preview';
 import { ModalDialog } from '../../../../../shared/modal-dialog/modal-dialog';
 import { DialogViewSubmissions } from '../dialog-view-submissions/dialog-view-submissions';
 
@@ -30,7 +32,7 @@ const SPEAKING_ROUTE = '/teacher/my-classes/detail/speaking-submission';
 @Component({
   selector: 'app-teacher-speaking-submission-page',
   imports: [CommonModule, AnalysisProgress, SpeakingAudioPlayer, SpeakingTranscript, SpeakingResultView, SpeakingCoachProgress, SubmissionReviewHeader, ModalDialog,
-    DialogViewSubmissions],
+    DialogViewSubmissions, GuestRecoveryLinkAction, SpeakingStudentPreview],
   templateUrl: './teacher-speaking-submission-page.html',
   styleUrl: './teacher-speaking-submission-page.css'
 })

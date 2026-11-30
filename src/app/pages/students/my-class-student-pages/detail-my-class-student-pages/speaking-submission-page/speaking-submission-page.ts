@@ -14,6 +14,7 @@ import { SpeakingPoller, type SpeakingStatusView, studentSpeakingStatus } from '
 import { speakingErrorMessage } from '../../../../../utils/speaking-messages';
 import { SpeakingCoach, coachShownFor } from '../../../../../components/speaking/speaking-coach/speaking-coach';
 import { SpeakingCoachApiService, type CoachClient } from '../../../../../api/speaking-coach-api.service';
+import { SPEAKING_STUDENT_PREVIEW } from '../../../../../services/speaking-student-preview';
 
 /**
  * A student's speaking assignment (stage 7d): their recording's status from upload to result, polled every 10 seconds while it is being turned
@@ -34,6 +35,8 @@ export class StudentSpeakingSubmissionPage implements OnInit, OnDestroy {
   private readonly speakingApi = inject(SpeakingApiService);
   private readonly coachApi = inject(SpeakingCoachApiService);
   private coachFor: { id: string; client: CoachClient } | null = null;
+  /** A teacher's preview (app-speaking-student-preview): no upload, replace, retry or Back, and the Speaking Coach read only. */
+  readonly preview = inject(SPEAKING_STUDENT_PREVIEW, { optional: true }) === true;
 
   /** Whether the coach card is shown for this result state. */
   readonly coachShown = coachShownFor;
