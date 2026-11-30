@@ -1,0 +1,55 @@
+<button type="button" class="edit" aria-haspopup="dialog" data-email-edit (click)="open()">Edit email</button>
+<p class="notice" role="status" aria-live="polite" data-email-notice>{{ notice() }}</p>
+
+<dialog #dialog class="email-dialog" aria-modal="true" [attr.aria-labelledby]="ids.title" (cancel)="onCancelEvent($event)" (close)="onClosed()">
+  @if (step() !== 'closed') {
+    <div class="card" [attr.aria-busy]="step() === 'loading' || step() === 'saving'">
+      <h2 [id]="ids.title">Change the guest's email address</h2>
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+      @switch (step()) {
+        @case ('loading') { <p role="status">Loading the address…</p> }
+        @case ('load_error') {
+          <div class="actions">
+            <button type="button" class="secondary" data-email-cancel (click)="cancel()">Close</button>
+            <button type="button" class="primary" data-email-retry (click)="load()">Retry</button>
+          </div>
+        }
+        @case ('unavailable') {
+          <p>{{ unavailableText() }}</p>
+          <div class="actions"><button type="button" class="secondary" data-email-cancel (click)="cancel()">Close</button></div>
+        }
+        @case ('form') {
+          <p>Current address: <strong>{{ status()?.emailMasked ?? 'none' }}</strong></p>
+          <form novalidate (submit)="review($event)">
+            <label [attr.for]="ids.input">New address</label>
+            <input [id]="ids.input" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="320" data-email-input
+              [value]="value()" (input)="onInput($event)" (keydown.enter)="onEnter($event)" (blur)="touched.set(true)" [attr.aria-invalid]="!!fieldError()"
+              [attr.aria-describedby]="ids.error + ' ' + ids.hint" />
+            <p class="field-error" [id]="ids.error" aria-live="polite">{{ fieldError() }}</p>
+            <label class="check"><input type="checkbox" data-email-send [checked]="sendLink()" (change)="onSendLink($event)" /> Email a new private link to the new address</label>
+            <p class="hint" [id]="ids.hint">Private links already sent for this submission, including the student's own link, stop working. Other submissions keep their address.</p>
+            <div class="actions">
+              <button type="button" class="secondary" data-email-cancel (click)="cancel()">Cancel</button>
+              <button type="submit" class="primary" data-email-next [disabled]="!valid()">Change email</button>
+            </div>
+          </form>
+        }
+        @default {
+          <div class="confirmation" tabindex="-1" data-email-confirmation>
+            <p>Change the address to <strong>{{ next() }}</strong>?</p>
+            <ul>
+              <li>All private links already sent for this submission stop working, including the student's own link.</li>
+              <li>{{ sendLink() ? 'A new private link is emailed to the new address.' : 'No link is emailed now. You can use Send recovery link later.' }}</li>
+              <li>This cannot be undone, but you can change the address again.</li>
+            </ul>
+          </div>
+          <div class="actions">
+            <button type="button" class="secondary" data-email-back [disabled]="step() === 'saving'" (click)="backToForm()">Back</button>
+            <button type="button" class="primary" data-email-confirm [disabled]="step() === 'saving'" (click)="save()">{{ step() === 'saving' ? 'Changing…' : 'Yes, change it' }}</button>
+          </div>
+        }
+      }
+    </div>
+  }
+</dialog>

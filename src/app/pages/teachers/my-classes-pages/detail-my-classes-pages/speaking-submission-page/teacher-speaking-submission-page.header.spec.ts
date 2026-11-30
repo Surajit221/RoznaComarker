@@ -6,6 +6,7 @@ import { BehaviorSubject } from 'rxjs';
 import { TeacherSpeakingSubmissionPage } from './teacher-speaking-submission-page';
 import { AuthService } from '../../../../../auth/auth.service';
 import { WritingCorrectionsApiService } from '../../../../../api/writing-corrections-api.service';
+import { GuestEmailEdit } from '../../../../../components/teacher/guest-email-edit/guest-email-edit';
 import { SubmissionReviewHeader } from '../../../../../components/teacher/submission-review-header/submission-review-header';
 
 // The speaking page uses the essay page's shared header: "Student Submissions", the action row (View All Submission, Back to class), the bar
@@ -96,8 +97,31 @@ describe('TeacherSpeakingSubmissionPage: the shared header, Previous / Next, Vie
   it('a guest: as the essay page shows a guest (no name line text, the email line, "ID:" with nothing after it)', fakeAsync(() => {
     load('s2', job('s2', { submissionMode: 'guest', studentId: null, studentName: 'Gia Guest', studentDisplayName: 'Gia Guest', studentEmail: 'gia@example.com' }));
     expect(header()).toEqual(jasmine.objectContaining({ studentName: '', showEmail: true, email: 'gia@example.com', studentId: '' }));
-    expect(root().querySelector('.submission-student-identity')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('gia@example.comID:');   // the essay page's markup: two lines, no space between them
+    // Intentional change (F5): Edit email sits between these lines; the lines themselves stay the essay page's.
+    expect([...root().querySelectorAll('.submission-student-identity > p')].map(p => p.textContent!.trim())).toEqual(['', 'gia@example.com', 'ID:']);
     expect(root().textContent).toContain('Recording by Gia Guest');
+  }));
+
+  it('a guest: Edit email under the address; a change shows at once and reloads the recovery link; a late one of another recording is ignored', fakeAsync(() => {
+    load('s2', job('s2', { submissionMode: 'guest', studentId: null, studentEmail: 'gia@example.com' }));
+    const recovery = () => http.match(r => r.url.includes('/recovery-link'));
+    expect(recovery().length).toBe(1);
+    const edit = fixture.debugElement.query(el => el.componentInstance instanceof GuestEmailEdit).componentInstance as GuestEmailEdit;
+    expect(root().querySelector('.submission-student-identity app-guest-email-edit')).not.toBeNull();
+    expect([edit.submissionId(), edit.email()]).toEqual(['s2', 'gia@example.com']);
+    edit.changed.emit({ submissionId: 's1', email: 'late@example.com' });
+    fixture.detectChanges();
+    expect(header()!.email).toBe('gia@example.com');
+    expect(recovery().length).toBe(0);
+    edit.changed.emit({ submissionId: 's2', email: 'fixed@example.com' });
+    fixture.detectChanges();
+    expect(header()!.email).toBe('fixed@example.com');
+    expect(edit.email()).toBe('fixed@example.com');
+    expect(recovery().length).toBe(1);
+  }));
+  it('a registered student: no Edit email', fakeAsync(() => {
+    load('s2');
+    expect(root().querySelector('app-guest-email-edit')).toBeNull();
   }));
 
   it('Previous / Next step through the recordings of this assignment in the essay page\'s order (newest first), never to an essay', fakeAsync(() => {

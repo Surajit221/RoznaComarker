@@ -56,6 +56,8 @@ export type RecoveryActionState = 'loading' | 'ready' | 'confirming' | 'sending'
 })
 export class GuestRecoveryLinkAction implements OnChanges, OnDestroy {
   readonly submissionId = input.required<string>();
+  /** Goes up when the stored address changed: checked again, so the old masked address is never shown. */
+  readonly refreshKey = input(0);
   private readonly api = inject(TeacherRecoveryLinkService);
   readonly cooldown = new RecoveryCooldown();
   readonly state = signal<RecoveryActionState>('loading');
@@ -65,21 +67,24 @@ export class GuestRecoveryLinkAction implements OnChanges, OnDestroy {
   readonly reason = signal<string | null>(null);
   private loadedFor = '';
 
+  private get key(): string { return `${this.submissionId()}:${this.refreshKey()}`; }
+
   ngOnChanges(): void {
-    if (this.submissionId() && this.submissionId() !== this.loadedFor) void this.load();
+    if (this.submissionId() && this.key !== this.loadedFor) void this.load();
   }
 
   ngOnDestroy(): void { this.cooldown.stop(); }
 
   async load(): Promise<void> {
-    const id = this.submissionId();
-    this.loadedFor = id; this.state.set('loading'); this.cooldown.stop(); this.message.set('');
+    const id = this.submissionId(), key = this.key;
+    this.loadedFor = key; this.state.set('loading'); this.cooldown.stop(); this.message.set('');
     try {
       const status = await this.api.status(id);
-      if (id !== this.submissionId()) return;
+      if (key !== this.key) return;
       this.emailMasked.set(status.emailMasked); this.lastSentAt.set(status.lastSentAt); this.reason.set(status.reason);
       this.state.set(status.available ? 'ready' : 'unavailable');
     } catch (error) {
+      if (key !== this.key) return;
       this.state.set([403, 404].includes((error as HttpErrorResponse)?.status) ? 'not_allowed' : 'failed');
       this.message.set('Could not check the recovery link. Please try again.');
     }

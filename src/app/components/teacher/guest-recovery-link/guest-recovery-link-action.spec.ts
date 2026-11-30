@@ -35,6 +35,22 @@ describe('GuestRecoveryLinkAction (teacher)', () => {
   }
   afterEach(() => { http.verify(); fixture.componentInstance.cooldown.stop(); });
 
+  it('reloads when the page says the address changed (refreshKey): an open confirmation never keeps the old masked address; a late older answer is ignored', async () => {
+    await open();
+    button('button[data-action=open]').click(); fixture.detectChanges();
+    fixture.componentRef.setInput('refreshKey', 1); fixture.detectChanges();
+    const older = http.expectOne(r => r.method === 'GET' && r.url === URL_);
+    expect(text()).not.toContain('j***@gmail.com');
+    fixture.componentRef.setInput('refreshKey', 2); fixture.detectChanges();
+    http.expectOne(r => r.method === 'GET' && r.url === URL_).flush({ data: { available: true, reason: null, emailMasked: 'n***@school.example', lastSentAt: null } });
+    await settle();
+    older.flush({ data: { available: true, reason: null, emailMasked: 'j***@gmail.com', lastSentAt: null } });
+    await settle();
+    button('button[data-action=open]').click(); fixture.detectChanges();
+    expect(text()).toContain('n***@school.example');
+    expect(text()).not.toContain('j***@gmail.com');
+  });
+
   it('asks for confirmation showing only the MASKED address; Cancel sends nothing', async () => {
     await open();
     button('button[data-action=open]').click(); fixture.detectChanges();

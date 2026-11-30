@@ -2,12 +2,15 @@
 <main class="submission-review-page speaking-review">
   <app-submission-review-header [studentName]="headerName" [showEmail]="isGuest" [email]="view?.studentEmail" [studentId]="headerId"
     [canGoPrev]="canGoPrev" [canGoNext]="canGoNext" (previous)="step(-1)" (next)="step(1)">
-    @if (view && isGuest) { <app-guest-recovery-link-action [submissionId]="view.id" /> }
+    @if (view && isGuest) { <app-guest-recovery-link-action [submissionId]="view.id" [refreshKey]="guestEmailChanges" /> }
     @if (view) { <app-speaking-student-preview [submissionId]="view.id" /> }
     <button type="button" class="btn-primary" (click)="openSheetSubmission = true">
       View All Submission
     </button>
     <button type="button" class="btn-danger" (click)="back()">Back to class</button>
+    <ng-container ngProjectAs="[identity-extra]">
+      @if (view && isGuest) { <app-guest-email-edit [submissionId]="view.id" [email]="view.studentEmail" (changed)="onGuestEmailChanged($event)" /> }
+    </ng-container>
   </app-submission-review-header>
 
   <div class="speaking-page w-full bg-white rounded-3xl flex flex-col gap-4 mb-10 p-6">

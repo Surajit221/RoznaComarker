@@ -27,13 +27,18 @@
       [email]="currentSubmission?.guest?.normalizedEmail" [studentId]="studentDisplayId" [canGoPrev]="canGoPrev" [canGoNext]="canGoNext"
       (previous)="onPrevSubmission()" (next)="onNextSubmission()">
         @if (currentSubmission?._id) {
-          @if (currentSubmission?.submissionMode === 'guest') { <app-guest-recovery-link-action [submissionId]="currentSubmission!._id" /> }
+          @if (currentSubmission?.submissionMode === 'guest') { <app-guest-recovery-link-action [submissionId]="currentSubmission!._id" [refreshKey]="guestEmailChanges" /> }
           <app-student-preview [submission]="previewSubmission" [refreshKey]="annotationSaves" />
         }
         <button type="button" class="btn-primary" (click)="openSheetSubmission = true">
           View All Submission
         </button>
         <button type="button" class="btn-danger" (click)="toBack()">{{ currentSubmission?.submissionMode === 'guest' ? 'Back to class' : 'Back To Student Profile' }}</button>
+        <ng-container ngProjectAs="[identity-extra]">
+          @if (currentSubmission?._id && currentSubmission?.submissionMode === 'guest') {
+            <app-guest-email-edit [submissionId]="currentSubmission!._id" [email]="currentSubmission?.guest?.normalizedEmail" (changed)="onGuestEmailChanged($event)" />
+          }
+        </ng-container>
     </app-submission-review-header>
 
     <ng-template #reviewCorrectionsTrigger>

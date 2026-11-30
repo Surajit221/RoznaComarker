@@ -15,6 +15,7 @@ import { isAnswerLost, reevaluationErrorMessage, reevaluationOutcomeMessage, spe
 import { ConfirmDialog } from '../../../../../components/teacher/annotation-controls/confirm-dialog';
 import { SpeakingCoachProgress } from '../../../../../components/teacher/speaking-coach-progress/speaking-coach-progress';
 import { SubmissionReviewHeader } from '../../../../../components/teacher/submission-review-header/submission-review-header';
+import { GuestEmailEdit } from '../../../../../components/teacher/guest-email-edit/guest-email-edit';
 import { GuestRecoveryLinkAction } from '../../../../../components/teacher/guest-recovery-link/guest-recovery-link-action';
 import { SpeakingStudentPreview } from '../../../../../components/teacher/speaking-student-preview/speaking-student-preview';
 import { ModalDialog } from '../../../../../shared/modal-dialog/modal-dialog';
@@ -33,7 +34,7 @@ const SPEAKING_ROUTE = '/teacher/my-classes/detail/speaking-submission';
 @Component({
   selector: 'app-teacher-speaking-submission-page',
   imports: [CommonModule, AnalysisProgress, SpeakingAudioPlayer, SpeakingTranscript, SpeakingResultView, SpeakingCoachProgress, SubmissionReviewHeader, ModalDialog,
-    DialogViewSubmissions, ConfirmDialog, GuestRecoveryLinkAction, SpeakingStudentPreview],
+    DialogViewSubmissions, ConfirmDialog, GuestEmailEdit, GuestRecoveryLinkAction, SpeakingStudentPreview],
   templateUrl: './teacher-speaking-submission-page.html',
   styleUrl: './teacher-speaking-submission-page.css'
 })
@@ -58,6 +59,8 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
   actionError: string | null = null;
   /** Re-evaluate: the confirm dialog, and the key of a click whose answer was lost, by recording (repeated with the same key). */
   confirmingReevaluation = false;
+  /** Goes up when the guest's address changed, so Send recovery link checks again. */
+  guestEmailChanges = 0;
   private readonly lostKeys = new Map<string, string>();
   /** View All Submission (the essay page's dialog, for a speaking assignment). */
   openSheetSubmission = false;
@@ -221,6 +224,13 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
     afterNextRender(() => {
       if (!document.activeElement || document.activeElement === document.body) this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus();
     }, { injector: this.injector });
+  }
+
+  /** The guest's address is now this one (an answer for another recording changes nothing here: that page loads its own). */
+  onGuestEmailChanged({ submissionId, email }: { submissionId: string; email: string }): void {
+    if (!this.view || this.view.id !== submissionId) return;
+    this.view = { ...this.view, studentEmail: email };
+    this.guestEmailChanges++;
   }
 
   /** Previous / Next: the neighbouring recording's page (the route's unsaved-work guard runs on the way). */

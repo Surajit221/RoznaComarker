@@ -32,6 +32,8 @@ function evaluationSnapshot(score = 18, comment = 'Original grammar.'): TeacherE
     overall: { ai: 82, final: score + 64, max: 100 }, grade: { ai: 'B', final: 'B' }, edited: score !== 18, history: [] };
 }
 
+import { GuestEmailEdit } from '../../../../../components/teacher/guest-email-edit/guest-email-edit';
+
 describe('StudentSubmissionPages', () => {
   it('renders the same raster review for teacher PDF review', () => {
     spyOn(component, 'isProbablyPdfUrl').and.returnValue(true);
@@ -109,6 +111,30 @@ describe('StudentSubmissionPages', () => {
     fixture.detectChanges();
     expect(dom.querySelector('.submission-page-header app-guest-recovery-link-action')).toBeNull();
     expect(dom.querySelector('.submission-page-header app-student-preview')).not.toBeNull();
+    TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/adaptive-practice/teacher/submissions/submission-1/progress')).forEach(req => req.flush({ data: null }));
+  });
+  it('a guest: Edit email under the address; a change updates this submission wherever the page holds it and reloads the recovery link; never for registered', async () => {
+    const status = spyOn(TestBed.inject(TeacherRecoveryLinkService), 'status').and.resolveTo({ available: true, reason: null, emailMasked: 'g***@example.com', lastSentAt: null });
+    const guest = (id: string, email: string) => ({ _id: id, submissionMode: 'guest', guest: { displayName: 'Gia', normalizedEmail: email } }) as NonNullable<typeof component.currentSubmission>;
+    component.currentSubmission = guest('submission-1', 'typo@example.com');
+    component.submissions = [guest('submission-1', 'typo@example.com'), guest('submission-2', 'two@example.com')];
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    const edit = fixture.debugElement.query(By.directive(GuestEmailEdit));
+    expect((fixture.nativeElement as HTMLElement).querySelector('.submission-student-identity')!.contains(edit.nativeElement)).toBeTrue();
+    expect((edit.componentInstance as GuestEmailEdit).submissionId()).toBe('submission-1');
+    expect((edit.componentInstance as GuestEmailEdit).email()).toBe('typo@example.com');
+    (edit.componentInstance as GuestEmailEdit).changed.emit({ submissionId: 'submission-1', email: 'fixed@example.com' });
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    expect(component.currentSubmission!.guest).toEqual({ displayName: 'Gia', normalizedEmail: 'fixed@example.com' });
+    expect(component.submissions.map(s => s.guest?.normalizedEmail)).toEqual(['fixed@example.com', 'two@example.com']);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.submission-student-identity')!.textContent).toContain('fixed@example.com');
+    expect(status).toHaveBeenCalledTimes(2);
+    component.onGuestEmailChanged({ submissionId: 'submission-2', email: 'late@example.com' });   // a late answer for another submission
+    expect(component.currentSubmission!.guest!.normalizedEmail).toBe('fixed@example.com');
+    expect(component.submissions[1].guest!.normalizedEmail).toBe('late@example.com');
+    component.currentSubmission = { _id: 'submission-1', submissionMode: 'registered' } as NonNullable<typeof component.currentSubmission>;
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(GuestEmailEdit))).toBeNull();
     TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/adaptive-practice/teacher/submissions/submission-1/progress')).forEach(req => req.flush({ data: null }));
   });
   it('keeps recovery hidden for registered or missing-mode submissions without requesting eligibility', () => {
