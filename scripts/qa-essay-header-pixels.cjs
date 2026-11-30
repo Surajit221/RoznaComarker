@@ -92,7 +92,9 @@ async function capture(buildDir, outDir) {
       await page.evaluate(() => document.fonts?.ready);
       await new Promise(r => setTimeout(r, 1500));
       // freeze anything animated and the caret, then measure and shoot the header region
+      // "Edit email" (guests only) is the one intended addition to this page: it is hidden, so that everything else must still be identical.
       await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
+      await page.addStyleTag({ content: 'app-guest-email-edit{display:none!important}' });
       const region = await page.evaluate(() => {
         const header = document.querySelector('.submission-page-header'), nav = document.querySelector('.submission-navigation');
         header.scrollIntoView({ block: 'start' });
@@ -100,7 +102,7 @@ async function capture(buildDir, outDir) {
         const parts = {};
         for (const [name, el] of [['header', header], ['actions', document.querySelector('.submission-page-actions')], ['nav', nav],
           ['identity', document.querySelector('.submission-student-identity')], ...[...document.querySelectorAll('.submission-page-actions > *, .submission-navigation > *')]
-            .map((el, i) => [`child${i}:${el.tagName.toLowerCase()}`, el])]) parts[name] = el ? { ...box(el), text: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80) } : null;
+            .map((el, i) => [`child${i}:${el.tagName.toLowerCase()}`, el])]) parts[name] = el ? { ...box(el), text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80) } : null;
         const top = Math.min(header.getBoundingClientRect().top, nav.getBoundingClientRect().top);
         const bottom = Math.max(header.getBoundingClientRect().bottom, nav.getBoundingClientRect().bottom);
         return { parts, clip: { x: 0, y: Math.max(0, Math.floor(top) - 4), width: document.documentElement.clientWidth, height: Math.ceil(bottom - top) + 8 } };
