@@ -63,8 +63,8 @@
               </div>
             </div>
           } @else {
-            <div class="w-full flex flex-row justify-between items-center gap-2 p-2 bg-[#F3F3F3] rounded-xl">
-              <div class="flex flex-1 flex-row gap-2 items-center min-w-0">
+            <div class="submission-row w-full flex flex-row justify-between items-center gap-2 p-2 bg-[#F3F3F3] rounded-xl">
+              <div class="submission-row__student flex flex-1 flex-row gap-2 items-center min-w-0">
                 <img [src]="student.image" [alt]="student.name" class="w-18 h-18 shrink-0 rounded-xl object-cover" />
                 <div class="flex flex-col min-w-0"><p class="text-lg font-semibold text-gray-900 mb-0 break-words">{{ student.name }}</p>@if (student.email) { <p class="text-gray-600 text-sm mb-0 break-words" data-upload-email>{{ student.email }}</p> }<p class="text-gray-500 text-sm break-words">Date: {{ student.lastActivity }}</p>
                   <ng-container *ngTemplateOutlet="uploadInfo; context: { $implicit: student }" /></div>

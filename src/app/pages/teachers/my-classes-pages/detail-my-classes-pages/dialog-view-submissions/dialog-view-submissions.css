@@ -26,6 +26,12 @@
 .remove-action:focus-visible { outline: 3px solid #b91c1c; outline-offset: 2px; }
 .remove-action .bx { font-size: 1.25rem; }
 @media (max-width: 440px) { .submission-actions { gap: 0; } .submission-actions .view-action { font-size: .75rem; } }
+/* Narrower than 390px the photo and the buttons leave the name almost no width (it broke letter by letter): the buttons go on their own line. */
+@media (max-width: 389.98px) {
+  .submission-row { flex-wrap: wrap; }
+  .submission-row__student { flex-basis: 100%; }
+  .submission-row .submission-actions { margin-left: auto; }
+}
 .upload-info { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; margin-top: .375rem; }
 .upload-info__chip { display: inline-flex; padding: .125rem .5rem; border-radius: 999px; background: #e6f4f4; color: #006d6e; font-size: .75rem; font-weight: 600; }
 .upload-info__chip--ok { background: #d1fae5; color: #065f46; }
