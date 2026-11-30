@@ -140,7 +140,9 @@ describe('GuestEmailEdit', () => {
     expect(text(el('[data-email-notice]'))).toContain('Another guest submission in this class also uses this address.');
   });
 
-  for (const [status, code, message] of [[409, 'ACCOUNT_EMAIL', 'This address belongs to a Rubrilo account. Ask the student to sign in to that account to see their work.'],
+  for (const [status, code, message] of [[409, 'ACCOUNT_EMAIL', 'This address belongs to a Rubrilo account, so this guest submission cannot be changed to it.'],
+    [409, 'CLASS_MEMBER_EMAIL', 'This address belongs to a student in this class. This work is saved as a guest submission, so it cannot be changed to their address.'],
+    [409, 'TEACHER_UPLOAD_BUSY', 'Your other upload or email change is still being saved. Please try again in a moment.'],
     [409, 'EMAIL_IN_USE', 'Another guest submission for this assignment already uses this address.'],
     [409, 'EMAIL_SENDING', 'An email to the current address is being sent right now. Please try again in a minute.'],
     [409, 'GUEST_ACCESS_REVOKED', 'Guest access to this submission was revoked, so its address cannot be changed.'],

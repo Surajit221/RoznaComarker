@@ -14,7 +14,9 @@ const NOT_FOUND = 'This submission was not found, or you do not have access to i
 const CONFLICT = 'This address was changed meanwhile. Check the current address, then try again.';
 /** Fixed texts: the server's own text is never shown. */
 const BY_CODE: Readonly<Record<string, string>> = Object.freeze({
-  ACCOUNT_EMAIL: 'This address belongs to a Rubrilo account. Ask the student to sign in to that account to see their work.',
+  ACCOUNT_EMAIL: 'This address belongs to a Rubrilo account, so this guest submission cannot be changed to it.',
+  CLASS_MEMBER_EMAIL: 'This address belongs to a student in this class. This work is saved as a guest submission, so it cannot be changed to their address.',
+  TEACHER_UPLOAD_BUSY: 'Your other upload or email change is still being saved. Please try again in a moment.',
   EMAIL_IN_USE: 'Another guest submission for this assignment already uses this address.',
   EMAIL_SENDING: 'An email to the current address is being sent right now. Please try again in a minute.',
   GUEST_ACCESS_REVOKED: REVOKED,
