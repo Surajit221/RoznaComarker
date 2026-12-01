@@ -172,6 +172,13 @@ type SectionLoadState = 'idle' | 'loading' | 'processing' | 'partial' | 'loaded'
 
 
 
+const TEACHER_COMMENT_KEY = 'teacher-comment';
+/** Whether two comments are the same for the student: spaces around them and line endings do not count (the server's rule). */
+const sameComment = (a: unknown, b: unknown): boolean => {
+  const plain = (text: unknown) => String(text ?? '').replace(/\r\n?/g, '\n').trim();
+  return plain(a) === plain(b);
+};
+
 @Component({
 
 
@@ -3651,6 +3658,34 @@ export class StudentSubmissionPages {
   feedbackForm: FormGroup;
   isTeacherCommentSaving = false;
   isTeacherCommentGenerating = false;
+  /** The open submission's comment as last received from the server: the box differing from it is unsaved text. */
+  private savedTeacherComment = '';
+  /** Goes up for each save and each opened submission: an older save's answer belongs to a student who was left. */
+  private teacherCommentSave = 0;
+
+  private get teacherCommentDirty(): boolean {
+    return !sameComment(this.feedbackForm.controls['message'].value, this.savedTeacherComment);
+  }
+  /** Unsaved text blocks an automatic reload, and Previous, Next, View All and leaving the page ask first. */
+  private syncTeacherCommentUnsaved(): void {
+    if (this.teacherCommentDirty && !this.teacherCommentDraftDestroyed) {
+      this.unsavedWork.register(TEACHER_COMMENT_KEY, 'Your comment has changes that were not submitted. Leave and discard them?');
+    } else this.unsavedWork.clear(TEACHER_COMMENT_KEY);
+  }
+  /** Another submission is opened (or none): an empty box, and nothing of the student who was left. */
+  private resetTeacherComment(): void {
+    this.teacherCommentSave++;
+    this.isTeacherCommentSaving = false;
+    this.savedTeacherComment = '';
+    this.feedbackForm.patchValue({ message: '' });
+  }
+  /** The comment saved on the server: shown in the box unless it holds unsaved text, which is never replaced. */
+  private showSavedTeacherComment(text: string | null | undefined): void {
+    const unsaved = this.teacherCommentDirty;
+    this.savedTeacherComment = text ?? '';
+    if (!unsaved) this.feedbackForm.patchValue({ message: this.savedTeacherComment });
+    this.syncTeacherCommentUnsaved();
+  }
   private teacherCommentDraftDestroyed = false;
 
   async generateTeacherCommentDraft(): Promise<void> {
@@ -4185,6 +4220,7 @@ export class StudentSubmissionPages {
 
 
     });
+    this.feedbackForm.valueChanges.subscribe(() => this.syncTeacherCommentUnsaved());
 
 
 
@@ -5342,7 +5378,7 @@ export class StudentSubmissionPages {
 
 
 
-      this.feedbackForm.patchValue({ message: updated?.teacherComments ?? this.feedbackForm.value.message ?? '' });
+      if (updated?.teacherComments !== undefined) this.showSavedTeacherComment(updated.teacherComments);
 
 
 
@@ -5526,7 +5562,7 @@ export class StudentSubmissionPages {
       : ['failed', 'blocked'].includes(state.detailedFeedbackStatus) ? 'error' : 'processing';
     if (state.evaluationStatus === 'completed') {
       this.currentFeedback = this.validateAndNormalizeFeedback(feedback);
-      this.feedbackForm.patchValue({ message: feedback?.teacherComments ?? '' });
+      this.showSavedTeacherComment(feedback?.teacherComments);
       this.hydrateRubricEditFormFromFeedback();
       this.hydrateRubricDesignerFromFeedback();
       this.recomputeRubricFeedbackItems();
@@ -5871,6 +5907,8 @@ export class StudentSubmissionPages {
   ngOnDestroy() {
     this.pageImages.destroy();
     this.teacherCommentDraftDestroyed = true;
+    this.teacherCommentSave++;
+    this.unsavedWork.clear(TEACHER_COMMENT_KEY);
 
 
 
@@ -6255,7 +6293,7 @@ export class StudentSubmissionPages {
     void this.loadSimilarity(this.submissionId);
     this.currentFeedback = null;
     this.canonicalResultState = null;
-    this.feedbackForm.patchValue({ message: '' });
+    this.resetTeacherComment();
     this.feedbackForm.disable({ emitEvent: false });
     this.recomputeRubricFeedbackItems();
     // Start the authoritative persisted result before unrelated page resources.
@@ -6743,7 +6781,7 @@ export class StudentSubmissionPages {
 
 
       this.canonicalResultState = normalizeCanonicalResult(fb, null);
-      this.feedbackForm.patchValue({ message: fb?.teacherComments ?? '' });
+      this.showSavedTeacherComment(fb?.teacherComments);
       const evaluationActive = shouldPollCanonicalResult(this.canonicalResultState);
       if (this.canonicalResultState.evaluationStatus !== 'completed') {
         this.currentFeedback = fb as SubmissionFeedback;
@@ -6760,7 +6798,7 @@ export class StudentSubmissionPages {
 
 
 
-      this.feedbackForm.patchValue({ message: fb?.teacherComments ?? '' });
+      this.showSavedTeacherComment(fb?.teacherComments);
 
 
 
@@ -6837,7 +6875,7 @@ export class StudentSubmissionPages {
 
 
 
-      this.feedbackForm.patchValue({ message: '' });
+      this.showSavedTeacherComment('');
 
 
 
@@ -7023,164 +7061,42 @@ export class StudentSubmissionPages {
 
 
   async submitFeedback() {
-
-
-
     const submission = this.currentSubmission;
-
-
-
     if (!submission) {
-
-
-
       this.alert.showWarning('No submission', 'Please select a submission first.');
-
-
-
       return;
-
-
-
     }
-
-
-
-
-
-
-
-    const textFeedback = this.feedbackForm.value.message;
-
-
-
-    const teacherComments = typeof textFeedback === 'string' ? textFeedback : (textFeedback == null ? '' : String(textFeedback));
-    if (teacherComments.length > 5000) {
+    const text = String(this.feedbackForm.value.message ?? '');
+    if (text.length > 5000) {
       this.alert.showError('Failed to save feedback', 'Teacher comments must be at most 5000 characters.');
       return;
     }
     if (this.isTeacherCommentSaving) return;
     this.isTeacherCommentSaving = true;
-
-
-
-
-
-
-
+    const save = ++this.teacherCommentSave;
     try {
-
-
-
-      const base = this.currentFeedback || this.buildEmptyFeedback(submission._id);
-
-
-
-      const payload: SubmissionFeedback = {
-
-
-
-        ...base,
-
-
-
-        submissionId: submission._id,
-
-
-
-        aiFeedback: {
-
-
-
-          perCategory: Array.isArray(base?.aiFeedback?.perCategory) ? base.aiFeedback.perCategory : [],
-
-
-
-          overallComments: teacherComments
-
-
-
-        },
-
-
-
-        overriddenByTeacher: true
-
-
-
-      };
-
-
-
-
-
-
-
-      const updated = await this.feedbackApi.updateTeacherComments(submission._id, teacherComments);
-
-
-
+      const updated = await this.feedbackApi.updateTeacherComments(submission._id, text);
+      if (save !== this.teacherCommentSave) return;   // the teacher has moved on: nothing of this student's goes onto another one
       this.currentFeedback = {
-        ...base,
+        ...(this.currentFeedback || this.buildEmptyFeedback(submission._id)),
         teacherComments: updated.teacherComments,
         teacherCommentsUpdatedAt: updated.teacherCommentsUpdatedAt,
         teacherCommentsUpdatedBy: updated.teacherCommentsUpdatedBy
       };
-      this.feedbackForm.patchValue({ message: updated.teacherComments });
-
-
-
-      // Reflect review instantly in dashboard pending list/count within the same session.
-
-      try {
-
-        // A standalone teacher comment does not mark the rubric evaluation overridden.
-
-      } catch {
-
-        // ignore
-
-      }
-
-
-
+      // What was submitted is saved now; anything typed since then stays, unsaved. A standalone comment never marks the evaluation overridden.
+      if (sameComment(this.feedbackForm.controls['message'].value, text)) this.savedTeacherComment = text;
+      this.showSavedTeacherComment(updated.teacherComments);
       this.hydrateRubricEditFormFromFeedback();
-
-
-
       this.recomputeRubricFeedbackItems();
-
-
-
-
-
-
-
       this.alert.showToast('Teacher comment saved', 'success');
-
-
-
-      // Ensure backend remains the source of truth if user later returns to dashboard.
-
-      // (Marking reviewed above avoids flicker; refresh keeps state consistent.)
-
-      this.isTeacherCommentSaving = false;
-
-
-
     } catch (err: any) {
-
-
-
-      this.alert.showError('Failed to save feedback', err?.error?.message || err?.message || 'Please try again');
-      this.isTeacherCommentSaving = false;
-
-
-
+      if (this.teacherCommentDraftDestroyed) return;
+      if (save !== this.teacherCommentSave) {
+        this.alert.showError('Comment not confirmed', 'We could not confirm the comment for the student you were on before. Go back to that student to check it.');
+      } else this.alert.showError('Failed to save feedback', err?.error?.message || err?.message || 'Please try again');
+    } finally {
+      if (save === this.teacherCommentSave) this.isTeacherCommentSaving = false;
     }
-
-
-
   }
 
 
