@@ -202,18 +202,14 @@ describe('DetailMyClassesPages', () => {
     component.students = [{ id: 'active-student', name: 'Active', image: '', status: 'ACTIVE',
       submitted: 0, total: 0, lastActivity: '', progress: null }];
     const assignmentApi = (component as any).assignmentApi;
-    const submissionApi = (component as any).submissionApi;
+    const classApi = (component as any).classApi;
     spyOn(assignmentApi, 'getClassAssignments').and.resolveTo([{
       _id: 'assignment-1', title: 'Essay', deadline: '', resourceType: 'essay', submitted: 1, total: 1
     }]);
-    spyOn(submissionApi, 'getSubmissionsByAssignment').and.resolveTo([
-      { _id: 'current', student: { _id: 'active-student' }, submittedAt: '2026-01-02' },
-      { _id: 'guest-1', submissionMode: 'guest', student: null },
-      { _id: 'guest-1', submissionMode: 'guest', student: null },
-      { _id: 'guest-2', submissionMode: 'guest', student: null },
-      { submissionMode: 'guest', student: null },
-      { _id: 'historical', student: { _id: 'removed-student' }, submittedAt: '2026-01-01' }
-    ]);
+    spyOn(classApi, 'getSubmissionActivity').and.resolveTo([{ assignmentId: 'assignment-1', guestSubmissions: 2, students: [
+      { studentId: 'active-student', lastActivityAt: '2026-01-02' },
+      { studentId: 'removed-student', lastActivityAt: '2026-01-01' }
+    ] }]);
 
     await component.loadAssignments();
 

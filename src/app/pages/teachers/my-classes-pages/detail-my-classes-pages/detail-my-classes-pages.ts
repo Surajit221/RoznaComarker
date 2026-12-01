@@ -15,12 +15,10 @@ import { BottomsheetDialog } from '../../../../shared/bottomsheet-dialog/bottoms
 import {
   AssignmentApiService,
   type BackendAssignment,
-  type BackendFlashcardAssignmentSubmission,
 } from '../../../../api/assignment-api.service';
 import { RubricApiService, type SavedRubric } from '../../../../api/rubric-api.service';
 import { AlertService, sweetAlertDialogOpen } from '../../../../services/alert.service';
-import { ClassApiService, type BackendClassStudent, type BackendClassSummary } from '../../../../api/class-api.service';
-import { SubmissionApiService } from '../../../../api/submission-api.service';
+import { ClassApiService, type BackendClassStudent, type BackendClassSummary, type ClassSubmissionActivity } from '../../../../api/class-api.service';
 import { QrGeneratorService } from '../../../../services/qr-generator.service';
 import { RubricDesignerModal } from '../../../../components/teacher/rubric-designer-modal/rubric-designer-modal';
 import type { RubricDesigner } from '../../../../models/submission-feedback.model';
@@ -100,7 +98,6 @@ export class DetailMyClassesPages {
   private rubricApi = inject(RubricApiService);
   private alert = inject(AlertService);
   private classApi = inject(ClassApiService);
-  private submissionApi = inject(SubmissionApiService);
   private qrGenerator = inject(QrGeneratorService);
   private realtime = inject(NotificationRealtimeService);
   private auth = inject(AuthService);
@@ -109,6 +106,10 @@ export class DetailMyClassesPages {
   private realtimeSub: Subscription | null = null;
   private pollId: number | null = null;
   private pollingRefreshInFlight = false;
+  /** Minutes between background refreshes: 1, or longer after a 429 (2, 4, 8, then 15) until a refresh has none. */
+  private pollMinutes = 1;
+  private pollMinutesToSkip = 0;
+  private refreshRateLimited = false;
   private destroyed = false;
   private pendingSubmissionCountRefresh = false;
   isButtonFabOpen = false;
@@ -332,6 +333,8 @@ export class DetailMyClassesPages {
     instructions?: string;
   }> = [];
 
+  /** The last submission activity read for this class. Kept when a refresh fails, so known numbers never drop to 0. */
+  private classActivity: ClassSubmissionActivity[] = [];
   private studentSubmissionStatsById: Record<string, { assignmentIds: Set<string>; lastActivityMs: number }> = {};
 
   async ngOnInit() {
@@ -430,6 +433,10 @@ export class DetailMyClassesPages {
   private startPolling(): void {
     if (this.pollId !== null) return;
     this.pollId = window.setInterval(() => {
+      if (this.pollMinutesToSkip > 0) {
+        this.pollMinutesToSkip -= 1;
+        return;
+      }
       try {
         if (document.visibilityState !== 'visible') return;
       } catch {
@@ -437,9 +444,21 @@ export class DetailMyClassesPages {
       }
       if (this.destroyed || this.pollingRefreshInFlight) return;
       this.pollingRefreshInFlight = true;
-      void Promise.all([this.loadClassSummary(true), this.loadStudents(true), this.loadAssignments()])
-        .finally(() => { this.pollingRefreshInFlight = false; });
+      this.refreshRateLimited = false;
+      void Promise.all([this.loadClassSummary(true), this.loadStudents(true, true), this.loadAssignments(true)])
+        .finally(() => {
+          this.pollingRefreshInFlight = false;
+          this.pollMinutes = this.refreshRateLimited ? Math.min(this.pollMinutes * 2, 15) : 1;
+          this.pollMinutesToSkip = this.pollMinutes - 1;
+        });
     }, 60000);
+  }
+
+  /** Remembers a 429, so the background refresh slows down (the browser cannot read the server's Retry-After). */
+  private noteRateLimit(err: unknown): boolean {
+    const limited = err instanceof HttpErrorResponse && err.status === 429;
+    if (limited) this.refreshRateLimited = true;
+    return limited;
   }
 
   private async refreshAssignmentSubmissionCount(assignmentId: string): Promise<void> {
@@ -463,6 +482,7 @@ export class DetailMyClassesPages {
     try {
       this.classSummary = await this.classApi.getClassSummary(classId, { forceRefresh });
     } catch (err: any) {
+      this.noteRateLimit(err);
       if (err instanceof HttpErrorResponse && err.status === 404) {
         const errorMessage = err?.error?.message || err?.message || '';
         if (errorMessage.toLowerCase().includes('class not found')) {
@@ -641,7 +661,8 @@ export class DetailMyClassesPages {
     this.selectedQrAssignmentId = null;
   }
 
-  async loadAssignments() {
+  /** background: the minute refresh. Its 429s keep the page as it is, without a popup. */
+  async loadAssignments(background = false) {
     const classId = this.classId;
     if (!classId) return;
 
@@ -657,48 +678,14 @@ export class DetailMyClassesPages {
 
       this.assignments = (assignments || []).map((a) => this.mapAssignment(a));
 
-      // fill in submission stats
-      const activeStudentIds = new Set((this.students || []).map(student => student.id));
-      const statsByStudent: Record<string, { assignmentIds: Set<string>; lastActivityMs: number }> = {};
-
-      await Promise.all(
-        this.assignments.map(async (item) => {
-          try {
-            const assignment = this.assignmentsById[item.id];
-
-            // Worksheet submission counts are already correct from the backend's
-            // getClassAssignments response (mapAssignment sets them). Skip re-fetching
-            // via the essay submissions API which would always return 0 for worksheets.
-            if (assignment?.resourceType === 'worksheet') {
-              return;
-            }
-
-            const submissions = await this.getAssignmentSubmissionRecords(item.id, assignment);
-            // The fraction remains current-roster progress; guests are separate
-            // submission records, matching the teacher's submission list.
-            item.guestSubmitted = new Set((submissions || [])
-              .filter(sub => sub.submissionMode === 'guest' && sub._id)
-              .map(sub => String(sub._id))).size;
-            for (const sub of submissions || []) {
-              const studentId = this.getStudentIdFromAnySubmission(sub);
-              if (!studentId || !activeStudentIds.has(studentId)) continue;
-              if (!statsByStudent[studentId]) {
-                statsByStudent[studentId] = { assignmentIds: new Set<string>(), lastActivityMs: 0 };
-              }
-              statsByStudent[studentId].assignmentIds.add(item.id);
-              const t = this.getSubmissionTimestampMs(sub);
-              if (t > statsByStudent[studentId].lastActivityMs) {
-                statsByStudent[studentId].lastActivityMs = t;
-              }
-            }
-          } catch {
-            // Preserve authoritative backend progress when history loading fails.
-          }
-        })
-      );
-
-      this.studentSubmissionStatsById = statsByStudent;
-      this.applyStudentStats();
+      // The last known numbers first, then the new ones: nothing drops to 0 while they load or when they fail.
+      this.applyClassActivity();
+      try {
+        this.classActivity = await this.classApi.getSubmissionActivity(classId);
+        this.applyClassActivity();
+      } catch (err) {
+        this.noteRateLimit(err);
+      }
     } catch (err: any) {
       if (err instanceof HttpErrorResponse && err.status === 404) {
         const errorMessage = err?.error?.message || err?.message || '';
@@ -708,6 +695,7 @@ export class DetailMyClassesPages {
           return;
         }
       }
+      if (this.noteRateLimit(err) && background) return;
       this.errorModal = { open: true, title: 'Failed to load assignments', message: err?.message || 'Please try again' };
     } finally {
       this.isLoading = false;
@@ -1079,6 +1067,24 @@ export class DetailMyClassesPages {
     };
   }
 
+  /** Guests per assignment, and each student's assignments and latest activity, for the assignments on the page. */
+  private applyClassActivity(): void {
+    const byAssignment = new Map(this.classActivity.map((entry) => [entry.assignmentId, entry]));
+    const stats: typeof this.studentSubmissionStatsById = {};
+    for (const item of this.assignments) {
+      const activity = byAssignment.get(item.id);
+      // Guests are separate submission records; the class fraction stays the server's current-roster progress.
+      item.guestSubmitted = activity?.guestSubmissions;
+      for (const { studentId, lastActivityAt } of activity?.students ?? []) {
+        const student = (stats[studentId] ??= { assignmentIds: new Set<string>(), lastActivityMs: 0 });
+        student.assignmentIds.add(item.id);
+        student.lastActivityMs = Math.max(student.lastActivityMs, lastActivityAt ? new Date(lastActivityAt).getTime() : 0);
+      }
+    }
+    this.studentSubmissionStatsById = stats;
+    this.applyStudentStats();
+  }
+
   private applyStudentStats() {
     const totalAssignments = (this.assignments || []).length;
     const stats = this.studentSubmissionStatsById || {};
@@ -1099,7 +1105,7 @@ export class DetailMyClassesPages {
     });
   }
 
-  private async loadStudents(forceRefresh = false) {
+  private async loadStudents(forceRefresh = false, background = false) {
     const classId = this.classId;
     if (!classId) return;
     try {
@@ -1115,6 +1121,7 @@ export class DetailMyClassesPages {
           return;
         }
       }
+      if (this.noteRateLimit(err) && background) return;
       this.alert.showError('Failed to load students', err?.error?.message || err?.message || 'Please try again');
     }
   }
@@ -1392,41 +1399,6 @@ export class DetailMyClassesPages {
     document.body.classList.add('overflow-hidden');
     this.selectedAssignmentId = resolvedAssignmentId;
     this.openSheetSubmission = true;
-  }
-
-  private async getAssignmentSubmissionRecords(assignmentId: string, assignment?: BackendAssignment): Promise<any[]> {
-    if (assignment?.resourceType === 'flashcard') {
-      return this.assignmentApi.getFlashcardAssignmentSubmissions(assignmentId, true);
-    }
-
-    // Worksheet submissions are stored in WorksheetSubmission (not the essay Submission model).
-    // Calling the essay API for worksheet assignments always returns [] and was setting
-    // submitted counts to 0. Worksheet counts are served by getClassAssignments instead.
-    if (assignment?.resourceType === 'worksheet') {
-      return [];
-    }
-
-    return this.submissionApi.getSubmissionsByAssignment(assignmentId, null, true);
-  }
-
-  private getStudentIdFromAnySubmission(submission: any): string {
-    // essay submissions use .student, flashcard submissions use .userId,
-    // worksheet submissions use .studentId
-    const studentCandidate = submission?.student ?? submission?.userId ?? submission?.studentId;
-    if (!studentCandidate) return '';
-    if (typeof studentCandidate === 'string') return studentCandidate;
-    if (typeof studentCandidate === 'object') {
-      const candidate = (studentCandidate._id || studentCandidate.id || studentCandidate.studentId) as any;
-      return typeof candidate === 'string' ? candidate : '';
-    }
-    return '';
-  }
-
-  private getSubmissionTimestampMs(submission: BackendFlashcardAssignmentSubmission | any): number {
-    const raw = submission?.submittedAt || submission?.updatedAt || submission?.createdAt;
-    if (!raw) return 0;
-    const t = new Date(raw).getTime();
-    return Number.isFinite(t) ? t : 0;
   }
 
   handleGoBack() {
