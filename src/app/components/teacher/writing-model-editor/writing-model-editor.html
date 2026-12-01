@@ -5,12 +5,13 @@
       <p class="wm__sub">An improved version of this student's own writing. Only this student will see it, once you submit it. A learning reference: it never replaces their writing or the assessment.</p>
     </div>
     <div class="wm__badges">
+      @if (statusKnown() && !(unconfirmed() && !s.published)) {
       <span class="wm__badge" [class.wm__badge--ok]="status().kind === 'released'" [class.wm__badge--wait]="status().kind === 'waiting'" data-wm-status [attr.data-wm-state]="status().kind">
         @if (status().kind === 'released') { <span aria-hidden="true">✓</span> }
         {{ status().label }}@if (status().kind !== 'draft' && s.published) { · <time [attr.datetime]="s.published.at">{{ s.published.at | date:'medium' }}</time> }
       </span>
+      }
       @if (s.source === 'ai' && (!s.published || !s.published.sameAsDraft)) { <span class="wm__badge wm__badge--ai" data-wm-ai-badge><span aria-hidden="true">✦</span> AI draft: this student does not see it until you submit it</span> }
-      <span class="wm__visibility" data-wm-visibility>{{ statusHelp() }}</span>
     </div>
 
     @if (s.writingChanged) { <p class="wm__warning" role="status" data-wm-writing-changed>This student's writing changed since this draft was made. Check the text before you submit it.</p> }
@@ -41,9 +42,12 @@
       <p class="wm__help" id="wm-rule-help" data-wm-rule-help>{{ ruleHelp() }}</p>
     </div>
 
+    <app-submit-status [kind]="line().kind" [before]="line().before" [at]="line().at" [after]="line().after" [pending]="pending()"
+      [warnings]="warnings()" [reason]="submitBlocked()" reasonId="wm-submit-reason" />
     <div class="wm__actions">
-      <button type="button" class="ui-btn ui-btn--secondary" data-wm-save-draft [attr.aria-disabled]="locked()" (click)="save('save')">{{ busy() === 'saving' ? 'Saving…' : 'Save draft' }}</button>
-      <button type="button" class="ui-btn ui-btn--primary" data-wm-submit [attr.aria-disabled]="locked()" (click)="save('submit')">{{ busy() === 'submitting' ? 'Submitting…' : 'Submit Improved Writing to Student' }}</button>
+      <button type="button" class="ui-btn ui-btn--secondary" data-wm-save-draft [attr.aria-disabled]="locked()" (click)="saveDraft()">{{ busy() === 'saving' ? 'Saving…' : 'Save draft' }}</button>
+      <button type="button" class="ui-btn ui-btn--primary" data-wm-submit [attr.aria-disabled]="locked() || !!submitBlocked()"
+        [attr.aria-describedby]="submitBlocked() ? 'wm-submit-reason' : null" (click)="submit()">{{ busy() === 'submitting' ? 'Submitting…' : 'Submit Improved Writing to Student' }}</button>
       <button type="button" class="ui-btn ui-btn--secondary" data-wm-generate [attr.aria-disabled]="locked() || !!aiBlockedReason()"
         [attr.aria-describedby]="aiBlockedReason() ? 'wm-ai-blocked' : null" (click)="askGenerate()">
         @if (busy() === 'generating') { <span class="wm__spinner" aria-hidden="true"></span> Generating… } @else { Generate draft with AI (1 credit) }
@@ -55,5 +59,11 @@
     <app-confirm-dialog [open]="confirmGenerate()" heading="Generate a draft with AI?"
       text="This uses 1 credit. The AI reads this student's writing (plus the assignment, its rubric and their feedback) and writes an improved version of it, keeping their ideas. It replaces the text in the box; this student does not see it until you submit it."
       confirmLabel="Generate (1 credit)" cancelLabel="Cancel" (confirmed)="generate()" (cancelled)="confirmGenerate.set(false)" />
+  </section>
+} @else if (missing()) {
+  <section class="wm" aria-labelledby="wm-title">
+    <h3 id="wm-title" class="wm__title">Improved Writing Model</h3>
+    @if (error()) { <p class="wm__error" role="alert" tabindex="-1" data-wm-error>{{ error() }}</p> }
+    <app-submit-status [kind]="line().kind" [before]="line().before" reasonId="wm-submit-reason" />
   </section>
 }
