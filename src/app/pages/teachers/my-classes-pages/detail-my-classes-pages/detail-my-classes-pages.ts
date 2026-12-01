@@ -572,6 +572,7 @@ export class DetailMyClassesPages {
         })),
         criteria: criteria.map((c: any) => ({
           title: String(c?.title || ''),
+          weight: c?.weight,
           cells: (Array.isArray(c?.descriptions) ? c.descriptions : []).map((x: any) => String(x ?? ''))
         }))
       };
@@ -907,6 +908,7 @@ export class DetailMyClassesPages {
         const cells = Array.isArray(rawCells) ? rawCells.map((x: any) => String(x ?? '')) : [];
         const padded = Array.from({ length: levels.length }).map((_, i) => String(cells[i] ?? ''));
         return {
+          ...(c?.id ? { id: String(c.id) } : {}),
           title: typeof c?.title === 'string' ? String(c.title) : String(c?.title || ''),
           weight: Number(c?.weight) || 0,
           cells: padded
@@ -970,6 +972,7 @@ export class DetailMyClassesPages {
         maxPoints: Number(l?.maxPoints) || 0
       })),
       criteria: criteria.map((c: any) => ({
+        ...(c?.id ? { id: String(c.id) } : {}),
         title: typeof c?.title === 'string' ? String(c.title) : '',
         weight: Number(c?.weight) || 0,
         cells: Array.isArray(c?.cells) ? c.cells.map((x: any) => String(x ?? '')) : []

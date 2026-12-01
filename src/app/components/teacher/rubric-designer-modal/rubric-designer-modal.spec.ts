@@ -101,4 +101,41 @@ describe('RubricDesignerModal', () => {
     expect(component.totalCriterionWeight).toBe(101);
     expect(saves).toEqual([]);
   });
+
+  describe('what the teacher typed', () => {
+    async function openEditor() {
+      await TestBed.configureTestingModule({ imports: [RubricDesignerModal] }).compileComponents();
+      const fixture = TestBed.createComponent(RubricDesignerModal);
+      fixture.componentRef.setInput('rubricDesigner', validRubric);
+      fixture.componentRef.setInput('open', true);
+      fixture.detectChanges();
+      fixture.componentInstance.rubricCriteriaRows[0].title = 'Typed';
+      fixture.componentInstance.rubricLevels[0].maxPoints = 90;
+      return fixture;
+    }
+
+    for (const [name, value] of [['isSaving', true], ['isGenerating', true], ['isAttaching', true], ['showTools', false], ['defaultTitle', 'Another title']] as const) {
+      it(`stays when only ${name} changes`, async () => {
+        const fixture = await openEditor();
+        fixture.componentRef.setInput(name, value); fixture.detectChanges();
+        expect(fixture.componentInstance.rubricCriteriaRows[0].title).toBe('Typed');
+        expect(fixture.componentInstance.rubricLevels[0].maxPoints).toBe(90);
+      });
+    }
+
+    it('is replaced by a new rubric (import, AI, library)', async () => {
+      const fixture = await openEditor();
+      fixture.componentRef.setInput('rubricDesigner', { ...validRubric, criteria: validRubric.criteria.map(row => ({ ...row, title: `New ${row.title}` })) });
+      fixture.detectChanges();
+      expect(fixture.componentInstance.rubricCriteriaRows[0].title).toBe('New Content');
+    });
+
+    it('is discarded by closing: reopening starts from the rubric it was given', async () => {
+      const fixture = await openEditor();
+      fixture.componentRef.setInput('open', false); fixture.detectChanges();
+      fixture.componentRef.setInput('open', true); fixture.detectChanges();
+      expect(fixture.componentInstance.rubricCriteriaRows[0].title).toBe('Content');
+      expect(fixture.componentInstance.rubricLevels[0].maxPoints).toBe(100);
+    });
+  });
 });

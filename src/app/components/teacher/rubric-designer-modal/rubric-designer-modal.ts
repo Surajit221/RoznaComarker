@@ -44,7 +44,8 @@ export class RubricDesignerModal implements OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['open']) this.syncBodyScrollLock();
-    this.hydrateFromInput();
+    // Only opening the editor or a new rubric fills it in. Saving, importing and generating flags must never reset what was typed.
+    if (changes['rubricDesigner'] || (changes['open'] && this.open)) this.hydrateFromInput();
     if (this.generationAwaitingApplication && changes['rubricDesigner'] && this.hasValidGeneratedRubric(this.rubricDesigner)) {
       this.rubricPromptControl.reset('');
       this.generationAwaitingApplication = false;
