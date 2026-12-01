@@ -19,6 +19,23 @@ describe('ClassApiService class-list invalidation', () => {
 
   afterEach(() => http.verify());
 
+  it('reads the submission activity of a whole class in one request, never from a cache', async () => {
+    const activity = [{ assignmentId: 'a1', guestSubmissions: 2, students: [{ studentId: 's1', lastActivityAt: null }] }];
+    for (const data of [activity, []]) {
+      const promise = service.getSubmissionActivity('class/1');
+      const request = http.expectOne(`${environment.apiUrl}/classes/class%2F1/submission-activity`);
+      expect(request.request.method).toBe('GET');
+      request.flush({ success: true, data });
+      await expectAsync(promise).toBeResolvedTo(data);
+    }
+  });
+
+  it('passes on an error of the submission activity, so the page can keep its last numbers', async () => {
+    const promise = service.getSubmissionActivity('class-1');
+    http.expectOne(`${environment.apiUrl}/classes/class-1/submission-activity`).flush({}, { status: 429, statusText: 'Too Many Requests' });
+    await expectAsync(promise).toBeRejectedWith(jasmine.objectContaining({ status: 429 }));
+  });
+
   it('invalidates active and archived status caches after create', async () => {
     cache.set('my-teacher-classes-active', [{ _id: 'old' }]);
     cache.set('my-teacher-classes-archived', [{ _id: 'archived' }]);

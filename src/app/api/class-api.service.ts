@@ -84,6 +84,8 @@ export type BackendClassSummary = {
   submissionsCount: number;
   lastEdited: string;
 };
+/** One assignment's submissions: the guests, and each current student who handed in work (lastActivityAt null when no time is stored). */
+export interface ClassSubmissionActivity { assignmentId: string; guestSubmissions: number; students: { studentId: string; lastActivityAt: string | null }[] }
 export type SemesterCopyPreview = { sourceClass: { id: string; name: string; status: 'active' | 'archived'; description: string; subjectLevel: string };
   assignments: Array<{ id: string; title: string; type: string; hasRubric: boolean; hasDeadline: boolean }> };
 
@@ -320,6 +322,14 @@ export class ClassApiService {
     // Cache for 3 minutes
     this.cache.set(cacheKey, data, 3 * 60 * 1000);
     return data;
+  }
+
+  /** Who handed in what, and when, for every assignment of the class (teacher only; worksheets are not included). One request, not cached. */
+  async getSubmissionActivity(classId: string): Promise<ClassSubmissionActivity[]> {
+    const resp = await firstValueFrom(this.http.get<BackendResponse<ClassSubmissionActivity[]>>(
+      `${this.getApiBaseUrl()}/classes/${encodeURIComponent(classId)}/submission-activity`
+    ));
+    return resp?.data || [];
   }
 
   async getStudentProgress(classId: string, studentId: string): Promise<StudentProgress> {
