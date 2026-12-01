@@ -179,7 +179,7 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
     const s = this.snapshot(), id = this.submissionId();
     if (!s || !id || this.locked()) return;
     const body: WritingModelSaveBody = { requestId: newRequestId(), revision: s.revision, action: 'save', text: this.text(), releaseRule: this.releaseRule() };
-    void this.run('saving', () => this.api.save(id, body), 'Saved as a draft. This student does not see it.', body.text);
+    void this.run('saving', () => this.api.save(id, body), 'Saved as a draft. This student does not see it.', body);
   }
   /** "Submit": publishes the text to this student under the chosen release option. The status line says (and announces) the result. */
   async submit(): Promise<void> {
@@ -230,18 +230,24 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
       'AI draft ready. 1 credit was used. This student does not see it until you submit it.');
   }
 
-  /** sent: the text a save sent. Text typed since then stays, unsaved. (While generating, the box is read-only.) */
-  private async run(kind: 'saving' | 'generating', call: () => Promise<{ snapshot: WritingModelSnapshot }>, done: string, sent?: string): Promise<void> {
-    const version = this.version;
+  /**
+   * sent: what a save sent. Text typed and an option chosen since then stay, unsaved. Generate sends neither: the box is read-only meanwhile,
+   * and an option that differs from the saved one stays, whenever it was chosen.
+   */
+  private async run(kind: 'saving' | 'generating', call: () => Promise<{ snapshot: WritingModelSnapshot }>, done: string, sent?: WritingModelSaveBody): Promise<void> {
+    const version = this.version, knownRule = sent ? sent.releaseRule : this.snapshot()?.releaseRule;
     this.busy.set(kind); this.error.set(''); this.notice.set(kind === 'generating' ? 'Generating an AI draft…' : 'Saving…');
     try {
       const result = await call();
       if (version !== this.version) return;
-      const typed = sent !== undefined && this.text() !== sent ? this.text() : null;
+      const typed = sent && this.text() !== sent.text ? this.text() : null;
+      const chosen = this.releaseRule() !== knownRule ? this.releaseRule() : null;
       this.snapshot.set(result.snapshot); this.applyForm(result.snapshot);
       if (typed !== null) this.text.set(typed);
+      if (chosen) this.releaseRule.set(chosen);
       this.unconfirmed.set(false);
-      this.notice.set(typed === null ? done : `${done} What you typed since then is not saved yet.`);
+      this.notice.set([done, typed !== null && 'What you typed since then is not saved yet.',
+        sent && chosen && 'The release option you chose since then is not saved yet.'].filter(Boolean).join(' '));
     } catch (failure) {
       await this.showFailure(failure, version);
     } finally {
