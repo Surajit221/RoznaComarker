@@ -759,6 +759,9 @@ describe('StudentSubmissionPages', () => {
       spyOn(TestBed.inject(FeedbackApiService), 'generateTeacherCommentDraft').and.resolveTo({ comment: 'New draft.' });
       const save = spyOn(TestBed.inject(FeedbackApiService), 'updateTeacherComments').and.resolveTo({ submissionId: 'submission-1', teacherComments: 'Edited draft.', teacherCommentsUpdatedAt: '', teacherCommentsUpdatedBy: 'teacher-1' });
       spyOn(TestBed.inject(AlertService), 'showToast');
+      // Changed on purpose: Submit needs the status from the server, and sends its revision and a request id.
+      component.teacherCommentStatus = { state: 'none', text: '', at: null, draftNumber: null, currentDraftNumber: 1, revision: 2, onStudentPage: false };
+      component.feedbackForm.patchValue({ message: '' });
       await component.generateTeacherCommentDraft();
       expect(save).not.toHaveBeenCalled();
       component.feedbackForm.patchValue({ message: 'Edited draft.' });
@@ -767,7 +770,7 @@ describe('StudentSubmissionPages', () => {
       expect(action.textContent?.trim()).toBe('Submit Comment to Student'); action.click();
       await submit.calls.mostRecent().returnValue;
       TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/progress')).forEach(req => req.flush({ success: true, data: {} }));
-      expect(save).toHaveBeenCalledOnceWith('submission-1', 'Edited draft.');
+      expect(save).toHaveBeenCalledOnceWith('submission-1', 'Edited draft.', { revision: 2, requestId: jasmine.any(String) as never });
     });
   });
 

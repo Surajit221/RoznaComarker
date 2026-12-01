@@ -25,11 +25,12 @@ describe('FeedbackApiService teacher comments', () => {
     expect(await pending).toEqual({ comment: 'Editable draft.' });
   });
 
-  it('PATCHes only teacherComments to the environment-based endpoint', async () => {
-    const pending = service.updateTeacherComments('submission 1', 'Line one\nLine two');
+  // Changed on purpose: the revision the text is based on and a request id go with it, so a newer comment is never overwritten.
+  it('PATCHes only the comment, its revision and the request id to the environment-based endpoint', async () => {
+    const pending = service.updateTeacherComments('submission 1', 'Line one\nLine two', { revision: 3, requestId: 'r-1' });
     const request = http.expectOne(`${environment.apiUrl}/feedback/submission%201/teacher-comments`);
     expect(request.request.method).toBe('PATCH');
-    expect(request.request.body).toEqual({ teacherComments: 'Line one\nLine two' });
+    expect(request.request.body).toEqual({ teacherComments: 'Line one\nLine two', revision: 3, requestId: 'r-1' });
     request.flush({ success: true, data: {
       submissionId: 'submission 1', teacherComments: 'Line one\nLine two',
       teacherCommentsUpdatedAt: '2026-07-26T00:00:00.000Z', teacherCommentsUpdatedBy: 'teacher-1'

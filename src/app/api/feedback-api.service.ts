@@ -4,7 +4,7 @@ import { catchError, firstValueFrom, map, type Observable, throwError } from 'rx
 
 import { environment } from '../../environments/environment';
 import type { FeedbackAnnotation } from '../models/feedback-annotation.model';
-import type { SubmissionFeedback } from '../models/submission-feedback.model';
+import type { SubmissionFeedback, TeacherCommentStatus } from '../models/submission-feedback.model';
 
 export type AiRubricField = {
   score: number;
@@ -29,6 +29,7 @@ export interface TeacherCommentResponse {
   teacherComments: string;
   teacherCommentsUpdatedAt: string;
   teacherCommentsUpdatedBy: string;
+  teacherCommentStatus?: TeacherCommentStatus;
 }
 
 export type BackendFeedback = {
@@ -130,12 +131,14 @@ export class FeedbackApiService {
     return resp.data;
   }
 
-  async updateTeacherComments(submissionId: string, teacherComments: string): Promise<TeacherCommentResponse> {
+  /** revision: what the text is based on (409 when the server has a newer one); the same requestId again is the same save. */
+  async updateTeacherComments(submissionId: string, teacherComments: string,
+    version: { revision: number; requestId: string }): Promise<TeacherCommentResponse> {
     const apiBaseUrl = this.getApiBaseUrl();
     const resp = await firstValueFrom(
       this.http.patch<BackendResponse<TeacherCommentResponse>>(
         `${apiBaseUrl}/feedback/${encodeURIComponent(submissionId)}/teacher-comments`,
-        { teacherComments }
+        { teacherComments, ...version }
       )
     );
     return resp.data;
