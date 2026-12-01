@@ -236,6 +236,10 @@
 .teacher-comments-editor__textarea { display: block; min-width: 0; max-width: 100%; min-height: 10rem; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; }
 .teacher-comments-editor__actions { min-width: 0; flex-wrap: wrap; }
 .teacher-comments-editor__actions button { max-width: 100%; white-space: normal; }
+.teacher-comments-editor__actions button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.teacher-comments-editor__actions button:focus-visible { outline: 3px solid #f5b800; outline-offset: 2px; }
+.teacher-comment-remove { min-height: 44px; padding: 8px 16px; border: 2px solid #b91c1c; border-radius: 12px; background: #fff; color: #991b1b; font-size: .875rem; font-weight: 600; cursor: pointer; }
+.teacher-comment-remove:hover { background: #fef2f2; }
 
 @keyframes skeleton-pulse { to { opacity: 0.52; } }
 

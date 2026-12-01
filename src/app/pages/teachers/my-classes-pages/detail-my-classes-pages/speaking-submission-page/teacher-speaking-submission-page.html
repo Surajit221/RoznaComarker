@@ -1,6 +1,7 @@
 <!-- The essay "Student Submissions" page's header (shared component) at every width, under the same root class. -->
 <main class="submission-review-page speaking-review">
-  <app-submission-review-header [studentName]="headerName" [showEmail]="isGuest" [email]="view?.studentEmail" [studentId]="headerId"
+  <app-submission-review-header [studentName]="identity?.name ?? ''" [nameMissing]="identity?.named === false"
+    [showEmail]="isGuest || !!identity?.email" [email]="identity?.email" [studentId]="headerId"
     [canGoPrev]="canGoPrev" [canGoNext]="canGoNext" (previous)="step(-1)" (next)="step(1)">
     @if (view && isGuest) { <app-guest-recovery-link-action [submissionId]="view.id" [refreshKey]="guestEmailChanges" /> }
     @if (view) { <app-speaking-student-preview [submissionId]="view.id" /> }

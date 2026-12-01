@@ -10,7 +10,10 @@ import { environment } from '../../environments/environment';
 export interface WritingModelSnapshot {
   enabled: boolean; text: string; source: 'teacher' | 'ai'; releaseRule: 'manual' | 'afterRevision';
   visibility: 'draft' | 'released' | 'waiting';
-  published: { at: string; rule: 'manual' | 'afterRevision'; sameAsDraft: boolean } | null;
+  /** What was submitted. writingChanged: the student's writing changed since the text of this version was made. */
+  published: { at: string; rule: 'manual' | 'afterRevision'; text: string; sameAsDraft: boolean; writingChanged: boolean } | null;
+  /** Why a second draft is not possible now (null: it is, or it was already submitted). An older server does not send it. */
+  secondDraftBlocked?: null | 'resubmission_off' | 'guest_submissions_off' | 'deadline_passed';
   /** This student's writing changed (re-marking, re-reading or a new draft) since the text in the box was written or generated. */
   writingChanged: boolean; hasTranscript: boolean; draftNumber: number;
   revision: number; updatedAt: string | null; readOnly: boolean; aiAvailable: boolean;

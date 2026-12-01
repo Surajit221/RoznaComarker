@@ -114,6 +114,21 @@ export interface PreviousEvaluation {
   assessmentVersion: string | null;
 }
 
+/** The owning teacher's answers only (GET /api/feedback/:submissionId, and saving the comment): what the student has. */
+export interface TeacherCommentStatus {
+  /** undated: the student can get the text, but no submit date is recorded; cleared: last saved empty. */
+  state: 'submitted' | 'undated' | 'cleared' | 'none';
+  text: string;
+  at: string | null;
+  /** The draft it was submitted for; null when not recorded. */
+  draftNumber: number | null;
+  currentDraftNumber: number;
+  /** Sent back when saving: a save based on an older one is refused. */
+  revision: number;
+  /** false: the student's page is not showing it now (marking is running or failed). */
+  onStudentPage: boolean;
+}
+
 export interface SubmissionFeedback {
   submissionId: string;
   marksVisible?: boolean;
@@ -125,6 +140,7 @@ export interface SubmissionFeedback {
   teacherComments?: string;
   teacherCommentsUpdatedAt?: string;
   teacherCommentsUpdatedBy?: string;
+  teacherCommentStatus?: TeacherCommentStatus;
   teacherReviewedAt?: string;
   teacherReviewedBy?: string;
 

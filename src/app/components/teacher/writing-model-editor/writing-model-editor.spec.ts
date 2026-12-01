@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { WritingModelApiService, WritingModelSaveBody, WritingModelSnapshot } from '../../../api/writing-model-api.service';
@@ -5,7 +6,7 @@ import { UnsavedWorkRegistry } from '../../../core/app-update/unsaved-work';
 import { WritingModelEditor } from './writing-model-editor';
 
 const snap = (patch: Partial<WritingModelSnapshot> = {}): WritingModelSnapshot => ({ enabled: true, text: '', source: 'teacher', releaseRule: 'manual',
-  visibility: 'draft', published: null, writingChanged: false, hasTranscript: true, draftNumber: 1, revision: 2, updatedAt: null, readOnly: false,
+  visibility: 'draft', published: null, secondDraftBlocked: null, writingChanged: false, hasTranscript: true, draftNumber: 1, revision: 2, updatedAt: null, readOnly: false,
   aiAvailable: true, generationsToday: 0, generationsPerDay: 3, textMax: 4000, legacyAssignmentModel: null, ...patch });
 const AT = '2026-11-13T09:30:00.000Z';
 
@@ -13,7 +14,7 @@ class FakeApi {
   current: WritingModelSnapshot | null = snap(); snapshotCalls = 0; ids: string[] = []; saves: WritingModelSaveBody[] = []; generations: { requestId: string; revision: number }[] = [];
   saveResult: (b: WritingModelSaveBody) => Promise<{ snapshot: WritingModelSnapshot }> = async b => {
     const rule = b.releaseRule ?? 'manual';
-    const published = b.action === 'submit' ? { at: AT, rule, sameAsDraft: true } : null;
+    const published = b.action === 'submit' ? { at: AT, rule, text: b.text ?? '', sameAsDraft: true, writingChanged: false } : null;
     return { snapshot: snap({ text: b.text ?? '', releaseRule: rule, revision: b.revision + 1, published,
       visibility: !published ? 'draft' : rule === 'manual' ? 'released' : 'waiting' }) };
   };
@@ -91,7 +92,9 @@ describe('WritingModelEditor (one per submission)', () => {
     expect(chip().getAttribute('data-wm-state')).toBe('released');
     expect(chip().textContent).toContain('Released to this student');
     expect(chip().querySelector('time')!.getAttribute('datetime')).toBe(AT);
-    expect(dom().querySelector('[data-wm-notice]')!.textContent).toContain('Released to this student.');
+    // Changed on purpose: the status line beside the button says it (and announces it), not a second notice.
+    expect(dom().querySelector('[data-submit-state]')!.textContent).toContain('The student can see it now.');
+    expect(dom().querySelector('[data-wm-notice]')).toBeNull();
   });
 
   it('"After the student\'s second draft": Submit shows "Waiting for second draft"', async () => {
@@ -105,16 +108,19 @@ describe('WritingModelEditor (one per submission)', () => {
   });
 
   it('a released model with newer unsent changes says so; the "writing changed" warning shows when the student\'s writing changed', async () => {
-    await create(snap({ text: 'Newer text.', visibility: 'released', published: { at: AT, rule: 'manual', sameAsDraft: false }, writingChanged: true }));
-    expect(dom().querySelector('[data-wm-visibility]')!.textContent).toContain('has changes this student does not see yet');
+    await create(snap({ text: 'Newer text.', visibility: 'released', published: { at: AT, rule: 'manual', text: 'Older text.', sameAsDraft: false, writingChanged: false }, writingChanged: true }));
+    // Changed on purpose: said beside the Submit button now.
+    expect(dom().querySelector('[data-submit-pending]')!.textContent).toContain('Changes not submitted yet. The student still sees the version submitted on');
     expect(dom().querySelector('[data-wm-writing-changed]')!.textContent).toContain('This student\'s writing changed since this draft was made');
   });
 
+  // Changed on purpose: the reason is shown all the time (and read with the button), so a click does nothing instead of showing an error.
   it('Submit with no text is refused locally', async () => {
     await create();
     await click('[data-wm-submit]');
     expect(api.saves).toEqual([]);
-    expect(dom().querySelector('[data-wm-error]')!.textContent).toContain('before submitting it to the student');
+    expect(dom().querySelector('[data-wm-error]')).toBeNull();
+    expect(dom().querySelector('[data-submit-reason]')!.textContent).toContain('to submit it');
   });
 
   it('the old assignment-wide model is shown read-only as a starting point, not saved until the teacher saves', async () => {
@@ -184,5 +190,336 @@ describe('WritingModelEditor (one per submission)', () => {
         expect(submit.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
       } finally { frame.remove(); }
     }
+  });
+
+  // "Submit Improved Writing to Student": what the student has, what is not submitted yet, and when the button can be used.
+  describe('status and Submit', () => {
+    const one = (selector: string) => dom().querySelector<HTMLElement>(selector);
+    const words = (selector: string) => (one(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const warnings = () => [...dom().querySelectorAll('[data-submit-warning]')].map(w => w.textContent!.trim());
+    const submit = () => one('[data-wm-submit]')!;
+    const disabled = () => submit().getAttribute('aria-disabled') === 'true';
+    const reason = () => words(`#${submit().getAttribute('aria-describedby')}`);
+    const date = () => new DatePipe('en-US').transform(AT, 'medium')!.replace(/\s+/g, ' ');
+    const textBox = () => one('#wm-text') as HTMLTextAreaElement;
+    const write = async (value: string) => { type(value); await settle(); };
+    const choose = async (value: string) => { const rule = one('#wm-rule') as HTMLSelectElement; rule.value = value; rule.dispatchEvent(new Event('change')); await settle(); };
+    const published = (text: string, patch: Partial<NonNullable<WritingModelSnapshot['published']>> = {}) =>
+      ({ at: AT, rule: 'manual' as const, text, sameAsDraft: true, writingChanged: false, ...patch });
+    const submitted = (patch: Partial<WritingModelSnapshot> = {}) => snap({ text: 'Done.', visibility: 'released', published: published('Done.'), ...patch });
+    const fails = (status: number, error?: unknown) => { api.saveResult = async () => { throw new HttpErrorResponse({ status, error }); }; };
+
+    it('nothing written: "Not submitted", and Submit says why it cannot be used, also to a screen reader', async () => {
+      await create();
+      expect(words('[data-submit-state]')).toBe('Not submitted');
+      expect(disabled()).toBeTrue();
+      expect(submit().hasAttribute('disabled')).toBeFalse();
+      expect(reason()).toBe('Write or generate the improved writing to submit it.');
+      await click('[data-wm-submit]');
+      expect(api.saves).toEqual([]);
+      expect(one('[data-submit-status]')!.getAttribute('role')).toBe('status');
+      await write('  \n');
+      expect(disabled()).toBeTrue();
+      await write('Text.');
+      expect(disabled()).toBeFalse();
+      expect(submit().hasAttribute('aria-describedby')).toBeFalse();
+    });
+    it('an AI draft can be submitted; a saved draft is "Not submitted"', async () => {
+      await create();
+      await click('[data-wm-generate]'); await click('[data-confirm-ok]');
+      expect(disabled()).toBeFalse();
+      expect(words('[data-submit-state]')).toBe('Not submitted');
+      TestBed.resetTestingModule();
+      await create(snap({ text: 'A draft.' }));
+      expect(words('[data-submit-state]')).toBe('Not submitted');
+      expect(one('[data-submit-pending]')).toBeNull();
+      expect(disabled()).toBeFalse();
+    });
+    it('says when this student can see it', async () => {
+      await create(submitted());
+      expect(words('[data-submit-state]')).toBe(`✓ Submitted to student on ${date()}. The student can see it now.`);
+      expect(one('[data-submit-state] time')!.getAttribute('datetime')).toBe(AT);
+      TestBed.resetTestingModule();
+      await create(submitted({ releaseRule: 'afterRevision', visibility: 'waiting', published: published('Done.', { rule: 'afterRevision' }) }));
+      expect(words('[data-submit-state]')).toBe(`Approved on ${date()}. Hidden until the student's second draft.`);
+      TestBed.resetTestingModule();
+      await create(submitted({ releaseRule: 'afterRevision', draftNumber: 2, published: published('Done.', { rule: 'afterRevision' }) }));
+      expect(words('[data-submit-state]')).toBe(`✓ Approved on ${date()}. The student can see it now.`);
+    });
+    it('submitted: disabled until something changes; changed back (spaces and line endings do not count) it is disabled again', async () => {
+      await create(submitted({ text: 'One\nTwo', published: published('One\nTwo') }));
+      expect(disabled()).toBeTrue();
+      expect(reason()).toBe('This version is already submitted. Change the text or the release option to submit again.');
+      expect(one('[data-submit-pending]')).toBeNull();
+      await write('One\nTwo, changed');
+      expect(disabled()).toBeFalse();
+      expect(words('[data-submit-pending]')).toContain(`Changes not submitted yet. The student still sees the version submitted on ${date()}.`);
+      expect(words('[data-submit-state]')).toContain('Submitted to student on');
+      await write('  One\r\nTwo ');
+      expect(disabled()).toBeTrue();
+      expect(one('[data-submit-pending]')).toBeNull();
+    });
+    it('a saved draft that differs is also "not submitted yet", after a reload too', async () => {
+      await create(submitted({ text: 'Newer draft.', published: published('Done.', { sameAsDraft: false }) }));
+      expect(disabled()).toBeFalse();
+      expect(words('[data-submit-pending]')).toContain('Changes not submitted yet.');
+      await write('Done.');                                                   // the box has the submitted version, the saved draft has not
+      expect(disabled()).toBeTrue();
+      expect(words('[data-submit-pending]')).not.toContain('Changes not submitted yet');
+      expect(words('[data-submit-pending]')).toContain('The student still sees the version submitted on');
+    });
+    it('writing that is hidden is never said to be seen', async () => {
+      await create(submitted({ releaseRule: 'afterRevision', visibility: 'waiting', published: published('Done.', { rule: 'afterRevision' }) }));
+      await write('Changed.');
+      expect(words('[data-submit-pending]')).toContain('Changes not submitted yet');
+      expect(words('[data-submit-pending]')).not.toContain('sees');
+    });
+    it('only the release option changed: "Release option not submitted yet"', async () => {
+      await create(submitted({ draftNumber: 2 }));
+      await choose('afterRevision');
+      expect(disabled()).toBeFalse();
+      expect(words('[data-submit-pending]')).toContain('Release option not submitted yet');
+      expect(words('[data-submit-pending]')).not.toContain('still sees');
+      await choose('manual');
+      expect(disabled()).toBeTrue();
+    });
+    it('an emptied box does not take submitted writing back, and the reason says so', async () => {
+      await create(submitted());
+      await write('');
+      expect(disabled()).toBeTrue();
+      expect(reason()).toBe('The box is empty. Emptying it does not take back the version that was submitted. Write or generate text to submit a new one.');
+    });
+    it('a closed class: Submit is off and says why', async () => {
+      await create(snap({ text: 'Draft.', readOnly: true }));
+      expect(disabled()).toBeTrue();
+      expect(reason()).toBe('This class is closed.');
+    });
+
+    describe('warnings', () => {
+      const HIDES = 'Submitting with this option hides the writing this student can see now, until their second draft.';
+      it('when submitting would hide writing this student can see', async () => {
+        await create(submitted());
+        expect(warnings()).toEqual([]);
+        await choose('afterRevision');
+        expect(warnings()).toEqual([HIDES]);
+        TestBed.resetTestingModule();
+        await create(submitted({ draftNumber: 2 }));                          // on the second draft it stays visible
+        await choose('afterRevision');
+        expect(warnings()).toEqual([]);
+        TestBed.resetTestingModule();
+        await create(snap({ text: 'Never submitted.' }));
+        await choose('afterRevision');
+        expect(warnings()).toEqual([]);
+      });
+      for (const [blocked, why] of [['resubmission_off', 'this assignment does not allow another draft'],
+        ['guest_submissions_off', 'this assignment does not accept guest submissions'], ['deadline_passed', 'the deadline has passed']] as const) {
+        it(`when no second draft is possible (${blocked}), for the chosen option and for what is submitted`, async () => {
+          const text = `A second draft is not possible now (${why}), so this student may never see writing that waits for it.`;
+          await create(snap({ text: 'Text.', secondDraftBlocked: blocked }));
+          expect(warnings()).toEqual([]);
+          await choose('afterRevision');
+          expect(warnings()).toEqual([text]);
+          TestBed.resetTestingModule();
+          await create(submitted({ releaseRule: 'afterRevision', visibility: 'waiting', published: published('Done.', { rule: 'afterRevision' }), secondDraftBlocked: blocked }));
+          await choose('manual');
+          expect(warnings()).toEqual([text]);
+        });
+      }
+      it('when the submitted version was based on earlier writing', async () => {
+        await create(submitted({ published: published('Done.', { writingChanged: true }) }));
+        expect(warnings()).toEqual(['The submitted version was based on earlier writing by this student. Their writing has changed since.']);
+      });
+    });
+
+    it('an older server without the new fields: "Status unavailable", and Submit is off', async () => {
+      const old = submitted({ text: 'Newer.' }); delete (old as Partial<WritingModelSnapshot>).secondDraftBlocked; delete (old.published as Partial<typeof old.published>)!.text;
+      await create(old);
+      expect(words('[data-submit-state]')).toBe('Status unavailable');
+      expect(disabled()).toBeTrue();
+      expect(reason()).toBe('The status could not be loaded, so nothing can be submitted. Reload the page to try again.');
+      expect(one('[data-wm-status]')).toBeNull();
+      expect(one('[data-submit-pending]')).toBeNull();
+      await click('[data-wm-submit]');
+      expect(api.saves).toEqual([]);
+    });
+    it('a failed load: "Status unavailable" with the error, never "Not submitted"', async () => {
+      api = new FakeApi(); api.snapshot = async () => { throw new HttpErrorResponse({ status: 500 }); };
+      await TestBed.configureTestingModule({ imports: [WritingModelEditor], providers: [{ provide: WritingModelApiService, useValue: api }] }).compileComponents();
+      fixture = TestBed.createComponent(WritingModelEditor); fixture.componentRef.setInput('submissionId', 'sub-A'); registry = TestBed.inject(UnsavedWorkRegistry);
+      fixture.detectChanges(); await settle();
+      expect(words('[data-submit-state]')).toBe('Status unavailable');
+      expect(words('[data-wm-error]')).toContain('could not be loaded');
+      expect(submit()).toBeNull();
+    });
+    it('Next: "Checking status…" until the next student\'s own status is there', async () => {
+      await create(submitted());
+      let answer!: (value: WritingModelSnapshot) => void;
+      api.snapshot = () => new Promise(resolve => { answer = resolve; });
+      fixture.componentRef.setInput('submissionId', 'sub-B'); fixture.detectChanges(); await settle();
+      expect(words('[data-submit-state]')).toBe('Checking status…');
+      expect(submit()).toBeNull();
+      expect(dom().textContent).not.toContain('Submitted to student');
+      answer(snap()); await settle();
+      expect(words('[data-submit-state]')).toBe('Not submitted');
+    });
+
+    it('a double click submits once; text typed meanwhile is kept and is not submitted yet', async () => {
+      await create();
+      await write('First.');
+      let answer!: (value: { snapshot: WritingModelSnapshot }) => void;
+      api.saveResult = () => new Promise(resolve => { answer = resolve; });
+      submit().click(); submit().click(); await settle();
+      expect(api.saves.length).toBe(1);
+      expect(submit().textContent!.trim()).toBe('Submitting…');
+      await write('First, and more.');
+      answer({ snapshot: submitted({ text: 'First.', published: published('First.'), revision: 3 }) }); await settle();
+      expect(textBox().value).toBe('First, and more.');
+      expect(words('[data-submit-state]')).toContain('Submitted to student on');
+      expect(words('[data-submit-pending]')).toContain('Changes not submitted yet');
+      expect(registry.has('writing-model-editor')).toBeTrue();
+    });
+    it('a refused submit shows the error and no new status', async () => {
+      await create(snap({ text: 'Text.' }));
+      fails(429, { code: 'WRITING_MODEL_RATE_LIMITED' });
+      await click('[data-wm-submit]');
+      expect(words('[data-wm-error]')).toContain('faster than we can keep up');
+      expect(words('[data-submit-state]')).toBe('Not submitted');
+      expect(api.snapshotCalls).toBe(1);
+    });
+    it('a conflict keeps the text and shows the latest status; when that cannot be read, the status is not confirmed', async () => {
+      await create();
+      await write('Mine.');
+      fails(409, { code: 'WRITING_MODEL_REVISION_CONFLICT' });
+      api.current = submitted({ text: 'Theirs.', published: published('Theirs.'), revision: 9 });
+      await click('[data-wm-submit]');
+      expect(textBox().value).toBe('Mine.');
+      expect(words('[data-submit-state]')).toContain('Submitted to student on');
+      expect(words('[data-wm-error]')).toContain('was not saved');
+      await click('[data-wm-submit]');
+      expect(api.saves[1].revision).toBe(9);
+      expect(api.saves[1].requestId).not.toBe(api.saves[0].requestId);
+      TestBed.resetTestingModule();
+      await create();
+      await write('Mine.');
+      fails(409, { code: 'WRITING_MODEL_REVISION_CONFLICT' });
+      api.snapshot = async () => { throw new HttpErrorResponse({ status: 0 }); };
+      await click('[data-wm-submit]');
+      expect(words('[data-submit-state]')).toBe('Status not confirmed');
+      expect(textBox().value).toBe('Mine.');
+    });
+
+    describe('a lost answer', () => {
+      it('that was saved: the check finds it and shows it as submitted', async () => {
+        await create();
+        await write('Text.');
+        fails(0);
+        api.current = submitted({ text: 'Text.', published: published('Text.'), revision: 3 });
+        await click('[data-wm-submit]');
+        expect(words('[data-submit-state]')).toContain('Submitted to student on');
+        expect(one('[data-wm-error]')).toBeNull();
+        expect(one('[data-submit-pending]')).toBeNull();
+        expect(registry.has('writing-model-editor')).toBeFalse();
+      });
+      for (const code of [0, 408, 502]) {
+        it(`that was not saved (${code}): says so, keeps the text, and the next try is the same request`, async () => {
+          await create();
+          await write('Text.');
+          const working = api.saveResult;
+          fails(code);
+          await click('[data-wm-submit]');
+          expect(words('[data-wm-error]')).toContain('We couldn\'t confirm this');
+          expect(words('[data-submit-state]')).toBe('Not submitted');
+          expect(textBox().value).toBe('Text.');
+          api.saveResult = working;
+          await click('[data-wm-submit]');
+          expect(api.saves[1]).toEqual(api.saves[0]);
+          expect(words('[data-submit-state]')).toContain('Submitted to student on');
+        });
+      }
+      it('when the server cannot be checked: never "Not submitted"; the same text is the same request, another text is not', async () => {
+        await create();
+        await write('Text.');
+        fails(0);
+        api.snapshot = async () => { throw new HttpErrorResponse({ status: 0 }); };
+        await click('[data-wm-submit]');
+        expect(words('[data-submit-state]')).toBe('Status not confirmed');
+        expect(one('[data-wm-status]')).toBeNull();
+        expect(words('[data-submit-pending]')).toContain('We couldn\'t confirm your last change. Try again.');
+        await click('[data-wm-submit]');
+        expect(api.saves[1]).toEqual(api.saves[0]);
+        fails(429, { code: 'WRITING_MODEL_RATE_LIMITED' });
+        await click('[data-wm-submit]');
+        expect(words('[data-submit-state]')).toBe('Status not confirmed');
+        await write('Other text.');
+        await click('[data-wm-submit]');
+        expect(api.saves[3].requestId).not.toBe(api.saves[0].requestId);
+      });
+      it('with an earlier version: its status stays, and Submit can be used even with that version\'s text', async () => {
+        await create(submitted());
+        await write('New.');
+        fails(0);
+        api.snapshot = async () => null;                                       // 403 or 404: the check says nothing
+        await click('[data-wm-submit]');
+        expect(words('[data-submit-state]')).toContain('Submitted to student on');
+        expect(words('[data-submit-pending]')).toContain('We couldn\'t confirm');
+        await write('Done.');
+        expect(disabled()).toBeFalse();
+      });
+      it('that met another change, or a retry answered after one: the text stays and nothing says it was submitted', async () => {
+        await create();
+        await write('Mine.');
+        fails(0);
+        api.current = submitted({ text: 'Theirs.', published: published('Theirs.'), revision: 8 });
+        await click('[data-wm-submit]');
+        expect(words('[data-wm-error]')).toContain('was not saved');
+        expect(textBox().value).toBe('Mine.');
+        api.saveResult = async () => ({ snapshot: api.current! });
+        await click('[data-wm-submit]');
+        expect(api.saves[1].revision).toBe(8);
+        expect(textBox().value).toBe('Mine.');
+        expect(words('[data-wm-error]')).toContain('was not saved');
+      });
+      it('the same text with another release option is another request, and is not taken for the one that was lost', async () => {
+        await create();
+        await write('Text.');
+        fails(0);
+        api.snapshot = async () => { throw new HttpErrorResponse({ status: 0 }); };
+        await click('[data-wm-submit]');
+        await choose('afterRevision');
+        api.snapshot = async () => submitted({ text: 'Text.', published: published('Text.'), revision: 3 });        // the first one was saved
+        await click('[data-wm-submit]');
+        expect(api.saves[1].requestId).not.toBe(api.saves[0].requestId);
+        expect(words('[data-wm-error]')).toContain('was not saved');
+        expect(words('[data-submit-pending]')).toContain('Release option not submitted yet');
+        expect((one('#wm-rule') as HTMLSelectElement).value).toBe('afterRevision');
+      });
+      it('that could not be checked says nothing about the next student', async () => {
+        await create();
+        await write('For A.');
+        fails(0);
+        api.snapshot = async () => null;
+        await click('[data-wm-submit]');
+        expect(words('[data-submit-state]')).toBe('Status not confirmed');
+        // B's status is still being checked: nothing of A's is left meanwhile.
+        fixture.componentRef.setInput('submissionId', 'sub-B');
+        expect(fixture.componentInstance.unconfirmed()).toBeTrue();
+        api.snapshot = () => new Promise(() => undefined);
+        fixture.detectChanges(); await settle();
+        expect(fixture.componentInstance.unconfirmed()).toBeFalse();
+      });
+      it('the check\'s answer is ignored after Next', async () => {
+        await create();
+        await write('For A.');
+        fails(0);
+        let check!: (value: WritingModelSnapshot) => void;
+        api.snapshot = id => id === 'sub-A' ? new Promise(resolve => { check = resolve; }) : Promise.resolve(snap());
+        await click('[data-wm-submit]');
+        fixture.componentRef.setInput('submissionId', 'sub-B'); fixture.detectChanges(); await settle();
+        check(submitted({ text: 'For A.', published: published('For A.') })); await settle();
+        expect(words('[data-submit-state]')).toBe('Not submitted');
+        expect(textBox().value).toBe('');
+        expect(one('[data-wm-error]')).toBeNull();
+      });
+    });
   });
 });

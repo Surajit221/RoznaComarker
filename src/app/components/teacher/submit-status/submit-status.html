@@ -1,0 +1,8 @@
+<div role="status" aria-live="polite" data-submit-status>
+  <p class="submit-status__line" [class.submit-status__line--visible]="kind() === 'visible'" data-submit-state [attr.data-kind]="kind()">
+    @if (kind() === 'visible') { <span aria-hidden="true">✓ </span> }{{ before() }}@if (at(); as date) {{{ ' ' }}<time [attr.datetime]="date">{{ date | date:'medium' }}</time>}{{ after() }}
+  </p>
+  @if (pending()) { <p class="submit-status__pending" data-submit-pending><span aria-hidden="true">● </span>{{ pending() }}</p> }
+  @for (warning of warnings(); track warning) { <p class="submit-status__warning" data-submit-warning>{{ warning }}</p> }
+</div>
+@if (reason()) { <p class="submit-status__reason" [id]="reasonId()" data-submit-reason>{{ reason() }}</p> }

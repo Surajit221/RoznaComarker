@@ -37,6 +37,8 @@ export type BackendSubmission = {
   sourceKind?: string;
   submissionMode?: 'registered' | 'guest';
   guest?: { displayName: string; normalizedEmail?: string };
+  /** The owning teacher's list only: the student's name, null when none is stored (undefined: an older server). */
+  teacherStudentName?: string | null;
   _id: string;
   student: BackendUserLite | string;
   assignment: any;

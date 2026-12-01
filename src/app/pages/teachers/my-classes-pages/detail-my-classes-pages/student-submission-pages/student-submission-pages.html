@@ -23,8 +23,9 @@
     }
 
     <!-- The header and the Previous / student / Next bar, shared with the speaking page (same markup and rules, moved unchanged). -->
-    <app-submission-review-header [studentName]="studentName" [showEmail]="currentSubmission?.submissionMode === 'guest'"
-      [email]="currentSubmission?.guest?.normalizedEmail" [studentId]="studentDisplayId" [canGoPrev]="canGoPrev" [canGoNext]="canGoNext"
+    <app-submission-review-header [studentName]="identity?.name ?? ''" [nameMissing]="identity?.named === false"
+      [showEmail]="currentSubmission?.submissionMode === 'guest' || !!identity?.email"
+      [email]="identity?.email" [studentId]="studentDisplayId" [canGoPrev]="canGoPrev" [canGoNext]="canGoNext"
       (previous)="onPrevSubmission()" (next)="onNextSubmission()">
         @if (currentSubmission?._id) {
           @if (currentSubmission?.submissionMode === 'guest') { <app-guest-recovery-link-action [submissionId]="currentSubmission!._id" [refreshKey]="guestEmailChanges" /> }
@@ -412,6 +413,7 @@
             <app-writing-model-editor [submissionId]="currentSubmission!._id" />
             }
             <div class="teacher-comments-editor w-full items-center py-4 px-6 bg-[#F3F3F3] rounded-xl" [formGroup]="feedbackForm">
+              @let commentBlocked = teacherCommentBlocked;
               <p class="text-xl font-bold mb-1">Teacher Comments</p>
               <div class="flex flex-col gap-1">
                 <div class="w-full">
@@ -423,8 +425,14 @@
                   }
                 </div>
               </div>
+              @if (currentSubmission) {
+              @let commentLine = teacherCommentLine;
+              <app-submit-status [kind]="commentLine.kind" [before]="commentLine.before" [at]="commentLine.at" [after]="commentLine.after"
+                [pending]="teacherCommentPendingText" [reason]="commentBlocked" reasonId="teacher-comment-reason" />
+              }
               <div class="teacher-comments-editor__actions w-full flex justify-end gap-3 mt-4">
-                <button type="button" class="btn-primary" [disabled]="isTeacherCommentSaving"
+                <button type="button" class="btn-primary" [attr.aria-disabled]="isTeacherCommentSaving || !!commentBlocked"
+                  [attr.aria-describedby]="commentBlocked ? 'teacher-comment-reason' : null"
                   (click)="submitFeedback()">{{ isTeacherCommentSaving ? 'Saving…' : 'Submit Comment to Student' }}</button>
                 @if (currentSubmission) {
                 <button type="button" class="btn-info-sm teacher-comment-ai-draft disabled:opacity-50 disabled:cursor-not-allowed"
@@ -434,7 +442,15 @@
                   {{ isTeacherCommentGenerating ? 'Generating...' : 'Generate AI Comments' }}
                 </button>
                 }
+                @if (teacherCommentStatus?.text) {
+                <button type="button" class="teacher-comment-remove" data-comment-remove [attr.aria-disabled]="isTeacherCommentSaving"
+                  (click)="askRemoveComment()">Remove Comment from Student</button>
+                }
               </div>
+              <app-confirm-dialog [open]="removeCommentRevision !== null" heading="Remove the comment from this student?"
+                text="This student will no longer see the comment. Changes in the box that were not submitted are kept."
+                confirmLabel="Remove comment" cancelLabel="Cancel" tone="danger"
+                (confirmed)="removeComment()" (cancelled)="removeCommentRevision = null" />
             </div>
 
           </div>

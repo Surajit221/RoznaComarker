@@ -90,15 +90,29 @@ describe('TeacherSpeakingSubmissionPage: the shared header, Previous / Next, Vie
     expect(header()).toEqual(jasmine.objectContaining({ studentName: 'Ana Lima', showEmail: false, studentId: 'u-s2' }));
     fixture.destroy();
   }));
-  it('a registered student without a display name: the email as the name, as the essay page does', fakeAsync(() => {
-    load('s2', job('s2', { studentDisplayName: null, studentName: 'Student' }));
-    expect(header()!.studentName).toBe('ana@example.com');
+  // Changed on purpose (approved): an email address is never shown as the name; it moves to its own line.
+  it('a registered student without a name: "Name not provided", the email on its own line, "Recording by Student"', fakeAsync(() => {
+    load('s2', job('s2', { studentDisplayName: null, studentName: 'Student', teacherStudentName: null }));
+    expect(header()).toEqual(jasmine.objectContaining({ studentName: 'Name not provided', nameMissing: true, showEmail: true, email: 'ana@example.com' }));
+    expect(root().textContent).toContain('Recording by Student');
   }));
-  it('a guest: as the essay page shows a guest (no name line text, the email line, "ID:" with nothing after it)', fakeAsync(() => {
+  it('the server\'s name is shown, in the bar and in "Recording by" (a teacher upload for a student without an account name)', fakeAsync(() => {
+    load('s2', job('s2', { studentDisplayName: null, studentName: 'Student', teacherStudentName: 'Sam Lee' }));
+    expect(header()).toEqual(jasmine.objectContaining({ studentName: 'Sam Lee', nameMissing: false, showEmail: false }));
+    expect(root().textContent).toContain('Recording by Sam Lee');
+  }));
+  it('a server without the name yet: the display name it already sent, never an email address', fakeAsync(() => {
+    load('s2', job('s2', { studentDisplayName: 'ana@example.com', studentName: 'ana@example.com' }));
+    expect(header()!.studentName).toBe('Name not provided');
+    expect(root().textContent).not.toContain('Recording by ana@example.com');
+    fixture.destroy();
+  }));
+  // Changed on purpose (approved): a guest's name is shown; the email and ID lines stay as they were.
+  it('a guest: the name, the email line, "ID:" with nothing after it', fakeAsync(() => {
     load('s2', job('s2', { submissionMode: 'guest', studentId: null, studentName: 'Gia Guest', studentDisplayName: 'Gia Guest', studentEmail: 'gia@example.com' }));
-    expect(header()).toEqual(jasmine.objectContaining({ studentName: '', showEmail: true, email: 'gia@example.com', studentId: '' }));
+    expect(header()).toEqual(jasmine.objectContaining({ studentName: 'Gia Guest', nameMissing: false, showEmail: true, email: 'gia@example.com', studentId: '' }));
     // Intentional change (F5): Edit email sits between these lines; the lines themselves stay the essay page's.
-    expect([...root().querySelectorAll('.submission-student-identity > p')].map(p => p.textContent!.trim())).toEqual(['', 'gia@example.com', 'ID:']);
+    expect([...root().querySelectorAll('.submission-student-identity > p')].map(p => p.textContent!.trim())).toEqual(['Gia Guest', 'gia@example.com', 'ID:']);
     expect(root().textContent).toContain('Recording by Gia Guest');
   }));
 

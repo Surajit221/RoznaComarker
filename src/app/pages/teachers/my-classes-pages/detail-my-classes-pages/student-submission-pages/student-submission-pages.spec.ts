@@ -137,6 +137,29 @@ describe('StudentSubmissionPages', () => {
     expect(fixture.debugElement.query(By.directive(GuestEmailEdit))).toBeNull();
     TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/adaptive-practice/teacher/submissions/submission-1/progress')).forEach(req => req.flush({ data: null }));
   });
+  it('the student\'s name between Previous and Next: registered, guest, missing (with the email on its own line), and nothing before a submission is open', () => {
+    const dom = fixture.nativeElement as HTMLElement;
+    const lines = () => [...dom.querySelectorAll('.submission-student-identity > p')].map(p => p.textContent!.trim());
+    const show = (submission: unknown) => { component.currentSubmission = submission as NonNullable<typeof component.currentSubmission>; fixture.detectChanges(); };
+    spyOn(TestBed.inject(TeacherRecoveryLinkService), 'status').and.resolveTo({ available: true, reason: null, emailMasked: 'g***@example.com', lastSentAt: null });
+    show(null);
+    expect(lines()).toEqual(['', 'ID:']);
+    const student = { _id: 'stu1', displayName: 'Ana Lima', email: 'ana@example.com' };
+    show({ _id: 'submission-1', submissionMode: 'registered', student, teacherStudentName: 'Ana Lima' });
+    expect(lines()).toEqual(['Ana Lima', 'ID:stu1']);
+    show({ _id: 'submission-1', submissionMode: 'registered', student: { ...student, displayName: undefined }, teacherStudentName: 'Sam Lee' });
+    expect(lines()).toEqual(['Sam Lee', 'ID:stu1']);
+    show({ _id: 'submission-1', submissionMode: 'registered', student: { ...student, displayName: undefined }, teacherStudentName: null });
+    expect(lines()).toEqual(['Name not provided', 'ana@example.com', 'ID:stu1']);
+    show({ _id: 'submission-1', submissionMode: 'registered', student: { ...student, displayName: 'ana@example.com' } });   // a server without the name yet
+    expect(lines()).toEqual(['Name not provided', 'ana@example.com', 'ID:stu1']);
+    show({ _id: 'submission-1', submissionMode: 'guest', guest: { displayName: 'Old Name', normalizedEmail: 'gia@example.com' }, teacherStudentName: 'Gia Guest' });
+    expect(lines()).toEqual(['Gia Guest', 'gia@example.com', 'ID:']);
+    show({ _id: 'submission-1', submissionMode: 'guest', guest: { normalizedEmail: 'gia@example.com' }, teacherStudentName: null });
+    expect(lines()).toEqual(['Name not provided', 'gia@example.com', 'ID:']);
+    show(null);
+    TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/progress')).forEach(req => req.flush({ data: null }));
+  });
   it('keeps recovery hidden for registered or missing-mode submissions without requesting eligibility', () => {
     const status = spyOn(TestBed.inject(TeacherRecoveryLinkService), 'status');
     const dom = fixture.nativeElement as HTMLElement;
@@ -736,6 +759,9 @@ describe('StudentSubmissionPages', () => {
       spyOn(TestBed.inject(FeedbackApiService), 'generateTeacherCommentDraft').and.resolveTo({ comment: 'New draft.' });
       const save = spyOn(TestBed.inject(FeedbackApiService), 'updateTeacherComments').and.resolveTo({ submissionId: 'submission-1', teacherComments: 'Edited draft.', teacherCommentsUpdatedAt: '', teacherCommentsUpdatedBy: 'teacher-1' });
       spyOn(TestBed.inject(AlertService), 'showToast');
+      // Changed on purpose: Submit needs the status from the server, and sends its revision and a request id.
+      component.teacherCommentStatus = { state: 'none', text: '', at: null, draftNumber: null, currentDraftNumber: 1, revision: 2, onStudentPage: false };
+      component.feedbackForm.patchValue({ message: '' });
       await component.generateTeacherCommentDraft();
       expect(save).not.toHaveBeenCalled();
       component.feedbackForm.patchValue({ message: 'Edited draft.' });
@@ -744,7 +770,7 @@ describe('StudentSubmissionPages', () => {
       expect(action.textContent?.trim()).toBe('Submit Comment to Student'); action.click();
       await submit.calls.mostRecent().returnValue;
       TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/progress')).forEach(req => req.flush({ success: true, data: {} }));
-      expect(save).toHaveBeenCalledOnceWith('submission-1', 'Edited draft.');
+      expect(save).toHaveBeenCalledOnceWith('submission-1', 'Edited draft.', { revision: 2, requestId: jasmine.any(String) as never });
     });
   });
 

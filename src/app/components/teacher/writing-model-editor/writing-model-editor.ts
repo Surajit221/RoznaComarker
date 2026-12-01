@@ -1,10 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnChanges, OnDestroy, SimpleChanges, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { DatePipe, formatDate } from '@angular/common';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, LOCALE_ID, OnChanges, OnDestroy, SimpleChanges, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { WritingModelApiService, WritingModelSaveBody, WritingModelSnapshot } from '../../../api/writing-model-api.service';
 import { UnsavedWorkRegistry } from '../../../core/app-update/unsaved-work';
 import { newRequestId } from '../annotation-controls/annotation-editor.logic';
 import { ConfirmDialog } from '../annotation-controls/confirm-dialog';
+import { SubmitStatus, type SubmitStatusLine } from '../submit-status/submit-status';
+import { sameComment as sameText } from '../../../utils/teacher-comment-status';
 
 const UNSAVED_KEY = 'writing-model-editor';
 const MESSAGES: Record<string, string> = {
@@ -20,6 +22,11 @@ const MESSAGES: Record<string, string> = {
   WRITING_MODEL_EMPTY: 'Write or generate the improved writing before submitting it to the student.',
   WRITING_MODEL_RATE_LIMITED: 'You are saving faster than we can keep up. Wait a few minutes, then try again.',
 };
+const SECOND_DRAFT_BLOCKED: Record<string, string> = {
+  resubmission_off: 'this assignment does not allow another draft',
+  guest_submissions_off: 'this assignment does not accept guest submissions',
+  deadline_passed: 'the deadline has passed',
+};
 const RELOAD = new Set(['WRITING_MODEL_REVISION_CONFLICT', 'WRITING_MODEL_IDEMPOTENCY_CONFLICT', 'WRITING_MODEL_CLASS_CLOSED']);
 
 /**
@@ -30,7 +37,7 @@ const RELOAD = new Set(['WRITING_MODEL_REVISION_CONFLICT', 'WRITING_MODEL_IDEMPO
  */
 @Component({
   selector: 'app-writing-model-editor',
-  imports: [ConfirmDialog, DatePipe],
+  imports: [ConfirmDialog, DatePipe, SubmitStatus],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './writing-model-editor.html',
   styleUrl: './writing-model-editor.css',
@@ -41,7 +48,10 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
   private readonly unsaved = inject(UnsavedWorkRegistry);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly locale = inject(LOCALE_ID);
   private version = 0;
+  /** The last Submit without a certain answer. Trying the same one again uses its request id, so it is submitted only once. */
+  private lastSubmit: WritingModelSaveBody | null = null;
 
   readonly snapshot = signal<WritingModelSnapshot | null>(null);
   readonly text = signal('');
@@ -50,6 +60,11 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
   readonly notice = signal('');
   readonly error = signal('');
   readonly confirmGenerate = signal(false);
+  /** Shown while the snapshot is missing: loading (only once this page knows the feature is on) or the load failed. */
+  readonly missing = signal<'' | 'loading' | 'failed'>('');
+  private featureOn = false;
+  /** A lost answer to Submit (or a conflict), and the server could not be checked either: "Not submitted" may be wrong. */
+  readonly unconfirmed = signal(false);
 
   readonly dirty = computed(() => {
     const s = this.snapshot();
@@ -72,13 +87,51 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
     if (s.visibility === 'waiting') return { kind: 'waiting' as const, label: 'Waiting for second draft' };
     return { kind: 'released' as const, label: 'Released to this student' };
   });
-  /** One line under the chip, in words. */
-  readonly statusHelp = computed(() => {
+  /** An older server does not send what was submitted: then nothing is said about it, and nothing can be submitted. */
+  readonly statusKnown = computed(() => this.snapshot()?.secondDraftBlocked !== undefined);
+  private readonly textChanged = computed(() => { const p = this.snapshot()?.published; return Boolean(p) && !sameText(this.text(), p!.text); });
+  private readonly ruleChanged = computed(() => { const p = this.snapshot()?.published; return Boolean(p) && this.releaseRule() !== p!.rule; });
+  /** What this student has, and whether they can see it. */
+  readonly line = computed((): SubmitStatusLine => {
+    const s = this.snapshot(), p = s?.published;
+    if (!s || !this.statusKnown()) return { kind: 'unknown', before: this.missing() === 'loading' ? 'Checking status…' : 'Status unavailable' };
+    if (!p) return this.unconfirmed() ? { kind: 'unknown', before: 'Status not confirmed' } : { kind: 'none', before: 'Not submitted' };
+    if (s.visibility === 'waiting') return { kind: 'hidden', before: 'Approved on', at: p.at, after: '. Hidden until the student\'s second draft.' };
+    return { kind: 'visible', before: p.rule === 'manual' ? 'Submitted to student on' : 'Approved on', at: p.at, after: '. The student can see it now.' };
+  });
+  readonly pending = computed(() => {
     const s = this.snapshot();
-    if (!s || !s.published) return 'This student does not see anything yet. Submit it when it is ready.';
-    const pending = !s.published.sameAsDraft || this.dirty() ? ' The text in the box has changes this student does not see yet: submit again to update it.' : '';
-    if (s.visibility === 'waiting') return `Submitted. This student sees it after submitting a second draft.${pending}`;
-    return `This student sees the submitted version.${pending}`;
+    if (!s || !this.statusKnown()) return '';
+    if (this.unconfirmed()) return 'We couldn\'t confirm your last change. Try again.';
+    if (!s.published) return '';
+    const sees = s.visibility === 'released' && (this.textChanged() || !sameText(s.text, s.published.text));
+    return [this.textChanged() ? 'Changes not submitted yet.' : this.ruleChanged() ? 'Release option not submitted yet.' : '',
+      sees ? `The student still sees the version submitted on ${formatDate(s.published.at, 'medium', this.locale)}.` : ''].filter(Boolean).join(' ');
+  });
+  readonly warnings = computed((): string[] => {
+    const s = this.snapshot();
+    if (!s || !this.statusKnown()) return [];
+    const waits = this.releaseRule() === 'afterRevision', list: string[] = [];
+    if (waits && s.visibility === 'released' && s.draftNumber < 2) {
+      list.push('Submitting with this option hides the writing this student can see now, until their second draft.');
+    }
+    if (s.secondDraftBlocked && (waits || s.visibility === 'waiting')) {
+      list.push(`A second draft is not possible now (${SECOND_DRAFT_BLOCKED[s.secondDraftBlocked]}), so this student may never see writing that waits for it.`);
+    }
+    if (s.published?.writingChanged) list.push('The submitted version was based on earlier writing by this student. Their writing has changed since.');
+    return list;
+  });
+  /** Why Submit cannot be used; '' when it can. */
+  readonly submitBlocked = computed(() => {
+    const s = this.snapshot();
+    if (!s || !this.statusKnown()) return 'The status could not be loaded, so nothing can be submitted. Reload the page to try again.';
+    if (s.readOnly) return 'This class is closed.';
+    if (sameText(this.text(), '')) {
+      return s.published ? 'The box is empty. Emptying it does not take back the version that was submitted. Write or generate text to submit a new one.'
+        : 'Write or generate the improved writing to submit it.';
+    }
+    return s.published && !this.textChanged() && !this.ruleChanged() && !this.unconfirmed()
+      ? 'This version is already submitted. Change the text or the release option to submit again.' : '';
   });
   readonly ruleHelp = computed(() => this.releaseRule() === 'manual'
     ? 'Submit shows it to this student straight away.'
@@ -91,6 +144,7 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['submissionId']) return;
     this.version++;
+    this.lastSubmit = null; this.unconfirmed.set(false); this.missing.set(this.featureOn && this.submissionId() ? 'loading' : '');
     this.snapshot.set(null); this.busy.set(''); this.notice.set(''); this.error.set(''); this.confirmGenerate.set(false);
     void this.load();
   }
@@ -102,10 +156,14 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
     try {
       const snapshot = await this.api.snapshot(id);
       if (version !== this.version) return;
+      this.featureOn = Boolean(snapshot);
+      this.missing.set(''); this.unconfirmed.set(false);
       this.snapshot.set(snapshot);
       if (snapshot && !keepForm) this.applyForm(snapshot);
     } catch {
-      if (version === this.version) this.error.set('The Improved Writing Model could not be loaded. Reload the page to try again.');
+      if (version !== this.version) return;
+      this.missing.set('failed'); this.unconfirmed.set(keepForm);
+      this.error.set('The Improved Writing Model could not be loaded. Reload the page to try again.');
     }
   }
   private applyForm(s: WritingModelSnapshot): void { this.text.set(s.text); this.releaseRule.set(s.releaseRule); }
@@ -116,14 +174,51 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
   /** The old assignment-wide model as a starting point (put in the box; nothing is saved until the teacher saves or submits). */
   useLegacy(): void { const legacy = this.snapshot()?.legacyAssignmentModel; if (legacy && !this.locked()) this.text.set(legacy.text); }
 
-  /** "Save draft" keeps the working text hidden; "Submit" publishes it to this student under the chosen release option. */
-  save(action: 'save' | 'submit'): void {
+  /** "Save draft": keeps the working text hidden. */
+  saveDraft(): void {
     const s = this.snapshot(), id = this.submissionId();
     if (!s || !id || this.locked()) return;
-    if (action === 'submit' && !this.text().trim()) { this.error.set(MESSAGES['WRITING_MODEL_EMPTY']); return; }
-    const body: WritingModelSaveBody = { requestId: newRequestId(), revision: s.revision, action, text: this.text(), releaseRule: this.releaseRule() };
-    void this.run(action === 'submit' ? 'submitting' : 'saving', () => this.api.save(id, body),
-      action === 'submit' ? '' : 'Saved as a draft. This student does not see it.');
+    const body: WritingModelSaveBody = { requestId: newRequestId(), revision: s.revision, action: 'save', text: this.text(), releaseRule: this.releaseRule() };
+    void this.run('saving', () => this.api.save(id, body), 'Saved as a draft. This student does not see it.');
+  }
+  /** "Submit": publishes the text to this student under the chosen release option. The status line says (and announces) the result. */
+  async submit(): Promise<void> {
+    const s = this.snapshot(), id = this.submissionId(), version = this.version, last = this.lastSubmit;
+    if (!s || !id || this.locked() || this.submitBlocked()) return;
+    const text = this.text(), releaseRule = this.releaseRule();
+    const body: WritingModelSaveBody = last && last.text === text && last.releaseRule === releaseRule && last.revision === s.revision ? last
+      : { requestId: newRequestId(), revision: s.revision, action: 'submit', text, releaseRule };
+    this.lastSubmit = body;
+    this.busy.set('submitting'); this.error.set(''); this.notice.set('Submitting…');
+    try {
+      const result = await this.api.save(id, body);
+      if (version === this.version) this.finishSubmit(body, result.snapshot);
+    } catch (failure) {
+      const status = failure instanceof HttpErrorResponse ? failure.status : 0;
+      if (status >= 400 && status < 500 && status !== 408) { await this.showFailure(failure, version); return; }
+      // No certain answer: look at what the server has.
+      const latest = await this.api.snapshot(id).catch(() => null);
+      if (version !== this.version) return;
+      if (latest && (latest.revision !== body.revision || this.isSubmitted(body, latest))) { this.finishSubmit(body, latest); return; }
+      this.unconfirmed.set(!latest);
+      if (latest) this.snapshot.set(latest);
+      this.showError(latest ? 'We couldn\'t confirm this: the connection was interrupted, and the server does not have your change. Nothing you typed was lost. Try again.'
+        : 'We couldn\'t confirm this: the connection was interrupted, and we could not check the server. Nothing you typed was lost. Try again: it is submitted only once.');
+    } finally {
+      if (version === this.version) { this.busy.set(''); this.notice.set(''); }
+    }
+  }
+  private isSubmitted(body: WritingModelSaveBody, s: WritingModelSnapshot): boolean {
+    return Boolean(s.published) && sameText(s.published!.text, body.text) && s.published!.rule === body.releaseRule;
+  }
+  /** What the server has after a Submit. It is this one's only when the text and option are; otherwise a newer change is there. */
+  private finishSubmit(body: WritingModelSaveBody, latest: WritingModelSnapshot): void {
+    const submitted = this.isSubmitted(body, latest);
+    this.lastSubmit = null; this.unconfirmed.set(false);
+    this.snapshot.set(latest);
+    // Anything typed or chosen since then stays, and is not submitted yet.
+    if (submitted && this.text() === body.text && this.releaseRule() === body.releaseRule) this.applyForm(latest);
+    if (!submitted) this.showError(MESSAGES['WRITING_MODEL_REVISION_CONFLICT']);
   }
 
   askGenerate(): void { if (!this.locked() && !this.aiBlockedReason()) this.confirmGenerate.set(true); }
@@ -135,24 +230,32 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
       'AI draft ready. 1 credit was used. This student does not see it until you submit it.');
   }
 
-  private async run(kind: 'saving' | 'submitting' | 'generating', call: () => Promise<{ snapshot: WritingModelSnapshot }>, done: string): Promise<void> {
+  private async run(kind: 'saving' | 'generating', call: () => Promise<{ snapshot: WritingModelSnapshot }>, done: string): Promise<void> {
     const version = this.version;
-    this.busy.set(kind); this.error.set(''); this.notice.set(kind === 'generating' ? 'Generating an AI draft…' : kind === 'submitting' ? 'Submitting…' : 'Saving…');
+    this.busy.set(kind); this.error.set(''); this.notice.set(kind === 'generating' ? 'Generating an AI draft…' : 'Saving…');
     try {
       const result = await call();
       if (version !== this.version) return;
       this.snapshot.set(result.snapshot); this.applyForm(result.snapshot);
-      this.notice.set(done || (result.snapshot.visibility === 'waiting' ? 'Submitted. This student sees it after their second draft.' : 'Released to this student.'));
+      this.unconfirmed.set(false);
+      this.notice.set(done);
     } catch (failure) {
-      if (version !== this.version) return;
-      const code = failure instanceof HttpErrorResponse ? failure.error?.code as string | undefined : undefined;
-      this.notice.set('');
-      this.error.set((code && MESSAGES[code]) || (failure instanceof HttpErrorResponse && failure.status === 0
-        ? 'We could not reach the server. Nothing you typed was lost. Try again.' : 'The change could not be saved. Try again.'));
-      if (code && RELOAD.has(code)) await this.load(true);
-      afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('[data-wm-error]')?.focus(), { injector: this.injector });
+      await this.showFailure(failure, version);
     } finally {
       if (version === this.version) this.busy.set('');
     }
+  }
+  private async showFailure(failure: unknown, version: number): Promise<void> {
+    if (version !== this.version) return;
+    const code = failure instanceof HttpErrorResponse ? failure.error?.code as string | undefined : undefined;
+    this.notice.set('');
+    this.error.set((code && MESSAGES[code]) || (failure instanceof HttpErrorResponse && failure.status === 0
+      ? 'We could not reach the server. Nothing you typed was lost. Try again.' : 'The change could not be saved. Try again.'));
+    if (code && RELOAD.has(code)) { this.lastSubmit = null; await this.load(true); }
+    if (version === this.version) this.focusError();
+  }
+  private showError(message: string): void { this.error.set(message); this.focusError(); }
+  private focusError(): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('[data-wm-error]')?.focus(), { injector: this.injector });
   }
 }

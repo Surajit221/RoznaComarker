@@ -14,9 +14,10 @@ import { Component, EventEmitter, Input, Output, ViewEncapsulation } from '@angu
   encapsulation: ViewEncapsulation.None
 })
 export class SubmissionReviewHeader {
-  /** The name line exactly as the page computes it (the essay page: display name or email; empty for a guest). */
+  /** The name line (utils/student-identity): the student's name, or "Name not provided" with nameMissing. */
   @Input() studentName = '';
-  /** Whether the email line is shown (the essay page shows it for a guest), and its text. */
+  @Input() nameMissing = false;
+  /** Whether the email line is shown (a guest; a registered student without a name), and its text. */
   @Input() showEmail = false;
   @Input() email: string | null | undefined = '';
   /** The text after "ID:" (the student's id; empty for a guest, as the essay page shows it). */

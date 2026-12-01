@@ -8,7 +8,6 @@
 .wm__badge--ok { background: #dcfce7; color: #14532d; border: 1px solid #16a34a; }
 .wm__badge:not(.wm__badge--ok):not(.wm__badge--wait):not(.wm__badge--ai) { background: #f1f5f9; color: #334155; border: 1px solid #94a3b8; }
 .wm__badge--wait { background: #e0f2fe; color: #0c4a6e; border: 1px solid #0284c7; }
-.wm__visibility { font-size: .85rem; color: #334155; }
 .wm__notice { margin: 10px 0 0; color: #14532d; font-size: .9rem; }
 .wm__error { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: #fef2f2; color: #991b1b; font-size: .9rem; }
 .wm__readonly { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: #f1f5f9; color: #334155; font-size: .9rem; }
