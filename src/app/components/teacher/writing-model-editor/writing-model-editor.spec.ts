@@ -238,6 +238,116 @@ describe('WritingModelEditor (one per submission)', () => {
     });
   });
 
+  // A release option the teacher chose and did not save is never replaced by the answer to Save draft or Generate.
+  describe('an unsaved release option', () => {
+    const rule = () => dom().querySelector<HTMLSelectElement>('#wm-rule')!;
+    const choose = async (value: 'manual' | 'afterRevision') => { rule().value = value; rule().dispatchEvent(new Event('change')); await settle(); };
+    const unsaved = () => registry.has('writing-model-editor');
+    const notice = () => dom().querySelector('[data-wm-notice]')!.textContent!;
+    interface Answer { snapshot: WritingModelSnapshot; charged?: boolean }
+    const held = () => { let answer!: (value: Answer) => void, fail!: (error: unknown) => void;
+      const promise = new Promise<Answer>((yes, no) => { answer = yes; fail = no; }); return { promise, answer, fail }; };
+    const startSave = async () => { const pending = held(); api.saveResult = () => pending.promise; await click('[data-wm-save-draft]'); return pending; };
+    const startGenerate = async () => { const pending = held(); api.generateResult = () => pending.promise;
+      await click('[data-wm-generate]'); await click('[data-confirm-ok]'); expect(api.generations.length).toBe(1); return pending; };
+    const draft = (patch: Partial<WritingModelSnapshot> = {}): Answer => ({ charged: true, snapshot: snap({ text: 'AI draft.', source: 'ai', revision: 3, ...patch }) });
+
+    it('chosen while Save draft runs: it stays, is still unsaved, and the next save sends it', async () => {
+      await create(snap({ text: 'Text.' }));
+      const pending = await startSave();
+      await choose('afterRevision');
+      pending.answer({ snapshot: snap({ text: 'Text.', revision: 3 }) }); await settle();
+      expect(api.saves[0].releaseRule).toBe('manual');
+      expect(rule().value).toBe('afterRevision');
+      expect(unsaved()).toBeTrue();
+      expect(notice()).toContain('The release option you chose since then is not saved yet.');
+      expect(notice()).not.toContain('What you typed');
+      api.saveResult = async b => ({ snapshot: snap({ text: b.text!, releaseRule: b.releaseRule!, revision: 4 }) });
+      await click('[data-wm-save-draft]');
+      expect(api.saves[1]).toEqual(jasmine.objectContaining({ releaseRule: 'afterRevision', revision: 3 }));
+      expect(rule().value).toBe('afterRevision');
+      expect(unsaved()).toBeFalse();
+    });
+    it('chosen while Generate runs: it stays and is still unsaved, with the AI draft in the box', async () => {
+      await create(snap({ text: 'Text.' }));
+      const pending = await startGenerate();
+      await choose('afterRevision');
+      pending.answer(draft()); await settle();
+      expect(dom().querySelector<HTMLTextAreaElement>('#wm-text')!.value).toBe('AI draft.');
+      expect(rule().value).toBe('afterRevision');
+      expect(unsaved()).toBeTrue();
+    });
+    it('chosen before Generate and not saved: it stays and is still unsaved, with the AI draft in the box', async () => {
+      await create(snap({ text: 'Text.' }));
+      await choose('afterRevision');
+      const pending = await startGenerate();
+      pending.answer(draft()); await settle();
+      expect(notice()).toBe('✓ AI draft ready. 1 credit was used. This student does not see it until you submit it.');
+      expect(dom().querySelector<HTMLTextAreaElement>('#wm-text')!.value).toBe('AI draft.');
+      expect(rule().value).toBe('afterRevision');
+      expect(unsaved()).toBeTrue();
+    });
+
+    it('text typed and an option chosen while Save draft runs: both stay, and the notice names both', async () => {
+      await create(snap({ text: 'Text.' }));
+      const pending = await startSave();
+      type('Text, and more.'); await settle();
+      await choose('afterRevision');
+      pending.answer({ snapshot: snap({ text: 'Text.', revision: 3 }) }); await settle();
+      expect(dom().querySelector<HTMLTextAreaElement>('#wm-text')!.value).toBe('Text, and more.');
+      expect(rule().value).toBe('afterRevision');
+      expect(notice()).toContain('What you typed since then is not saved yet. The release option you chose since then is not saved yet.');
+      expect(unsaved()).toBeTrue();
+    });
+    it('a box emptied while Save draft runs stays empty, unsaved', async () => {
+      await create(snap({ text: 'Text.' }));
+      const pending = await startSave();
+      type(''); await settle();
+      pending.answer({ snapshot: snap({ text: 'Text.', revision: 3 }) }); await settle();
+      expect(dom().querySelector<HTMLTextAreaElement>('#wm-text')!.value).toBe('');
+      expect(unsaved()).toBeTrue();
+    });
+    it('changed back to the earlier option while Save draft sends the new one: the last choice stays, unsaved', async () => {
+      await create(snap({ text: 'Text.' }));
+      await choose('afterRevision');
+      const pending = await startSave();
+      await choose('manual');
+      pending.answer({ snapshot: snap({ text: 'Text.', releaseRule: 'afterRevision', revision: 3 }) }); await settle();
+      expect(api.saves[0].releaseRule).toBe('afterRevision');
+      expect(rule().value).toBe('manual');
+      expect(unsaved()).toBeTrue();
+    });
+
+    it('without an unsaved choice, the option from the server is shown, as before', async () => {
+      await create(snap({ text: 'Text.' }));
+      (await startSave()).answer({ snapshot: snap({ text: 'Text.', releaseRule: 'afterRevision', revision: 3 }) }); await settle();
+      expect(rule().value).toBe('afterRevision');
+      expect(unsaved()).toBeFalse();
+      (await startGenerate()).answer(draft({ revision: 4 })); await settle();
+      expect(rule().value).toBe('manual');
+      expect(notice()).not.toContain('not saved yet');
+      expect(unsaved()).toBeFalse();
+    });
+    it('an option that was sent with the save is saved, as before', async () => {
+      await create(snap({ text: 'Text.' }));
+      await choose('afterRevision');
+      (await startSave()).answer({ snapshot: snap({ text: 'Text.', releaseRule: 'afterRevision', revision: 3 }) }); await settle();
+      expect(rule().value).toBe('afterRevision');
+      expect(unsaved()).toBeFalse();
+      expect(notice()).not.toContain('not saved yet');
+    });
+    it('stays after a failed save or Generate, as before', async () => {
+      await create(snap({ text: 'Text.' }));
+      const save = await startSave();
+      await choose('afterRevision');
+      save.fail(new HttpErrorResponse({ status: 0 })); await settle();
+      expect(rule().value).toBe('afterRevision');
+      (await startGenerate()).fail(new HttpErrorResponse({ status: 502, error: { code: 'WRITING_MODEL_AI_FAILED' } })); await settle();
+      expect(rule().value).toBe('afterRevision');
+      expect(unsaved()).toBeTrue();
+    });
+  });
+
   it('buttons fit and keep 44px targets from 320 to 1440px', async () => {
     await create(snap({ text: 'Text.' }));
     for (const width of [320, 390, 768, 1024, 1440]) {
