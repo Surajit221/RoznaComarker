@@ -137,6 +137,29 @@ describe('StudentSubmissionPages', () => {
     expect(fixture.debugElement.query(By.directive(GuestEmailEdit))).toBeNull();
     TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/adaptive-practice/teacher/submissions/submission-1/progress')).forEach(req => req.flush({ data: null }));
   });
+  it('the student\'s name between Previous and Next: registered, guest, missing (with the email on its own line), and nothing before a submission is open', () => {
+    const dom = fixture.nativeElement as HTMLElement;
+    const lines = () => [...dom.querySelectorAll('.submission-student-identity > p')].map(p => p.textContent!.trim());
+    const show = (submission: unknown) => { component.currentSubmission = submission as NonNullable<typeof component.currentSubmission>; fixture.detectChanges(); };
+    spyOn(TestBed.inject(TeacherRecoveryLinkService), 'status').and.resolveTo({ available: true, reason: null, emailMasked: 'g***@example.com', lastSentAt: null });
+    show(null);
+    expect(lines()).toEqual(['', 'ID:']);
+    const student = { _id: 'stu1', displayName: 'Ana Lima', email: 'ana@example.com' };
+    show({ _id: 'submission-1', submissionMode: 'registered', student, teacherStudentName: 'Ana Lima' });
+    expect(lines()).toEqual(['Ana Lima', 'ID:stu1']);
+    show({ _id: 'submission-1', submissionMode: 'registered', student: { ...student, displayName: undefined }, teacherStudentName: 'Sam Lee' });
+    expect(lines()).toEqual(['Sam Lee', 'ID:stu1']);
+    show({ _id: 'submission-1', submissionMode: 'registered', student: { ...student, displayName: undefined }, teacherStudentName: null });
+    expect(lines()).toEqual(['Name not provided', 'ana@example.com', 'ID:stu1']);
+    show({ _id: 'submission-1', submissionMode: 'registered', student: { ...student, displayName: 'ana@example.com' } });   // a server without the name yet
+    expect(lines()).toEqual(['Name not provided', 'ana@example.com', 'ID:stu1']);
+    show({ _id: 'submission-1', submissionMode: 'guest', guest: { displayName: 'Old Name', normalizedEmail: 'gia@example.com' }, teacherStudentName: 'Gia Guest' });
+    expect(lines()).toEqual(['Gia Guest', 'gia@example.com', 'ID:']);
+    show({ _id: 'submission-1', submissionMode: 'guest', guest: { normalizedEmail: 'gia@example.com' }, teacherStudentName: null });
+    expect(lines()).toEqual(['Name not provided', 'gia@example.com', 'ID:']);
+    show(null);
+    TestBed.inject(HttpTestingController).match(req => req.url.endsWith('/progress')).forEach(req => req.flush({ data: null }));
+  });
   it('keeps recovery hidden for registered or missing-mode submissions without requesting eligibility', () => {
     const status = spyOn(TestBed.inject(TeacherRecoveryLinkService), 'status');
     const dom = fixture.nativeElement as HTMLElement;

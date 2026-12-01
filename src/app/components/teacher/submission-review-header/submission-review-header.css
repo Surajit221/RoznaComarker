@@ -9,6 +9,13 @@ app-submission-review-header { display: contents; }
 .submission-page-actions.submission-page-actions.submission-page-actions > button { min-height: 44px; white-space: normal; }
 @media (max-width: 767px) { .submission-page-actions.submission-page-actions { justify-content: flex-start; } }
 
+/* The student's name: a long one wraps (the rules below split only a word longer than the line), centred, with room beside Previous and Next. */
+.submission-student-name--missing.submission-student-name--missing { color: #4b5563; font-weight: 500; }
+@media (min-width: 768px) {
+  .submission-navigation.submission-navigation { gap: 16px; }
+  .submission-student-name.submission-student-name { text-align: center; }
+}
+
 @media (max-width: 767px) {
   .submission-page-header.submission-page-header { gap: 12px; margin-bottom: 16px; }
   .submission-page-header.submission-page-header.submission-page-header h1 { flex: none; margin: 0; font-size: 1.65rem; }
@@ -33,6 +40,10 @@ app-submission-review-header { display: contents; }
   .submission-review-page.submission-review-page > app-submission-review-header > .mb-6.mb-6 .submission-page-actions > button { flex: 1 1 9rem; min-height: 2.75rem; }
   .submission-review-page.submission-review-page app-submission-review-header .text-2xl.text-2xl { font-size: 1.25rem; line-height: 1.55rem; }
   .submission-review-page.submission-review-page app-submission-review-header .flex-row.flex-row { min-width: 0; flex-wrap: wrap; }
+}
+/* At exactly 768px the rule above would put Previous, a long name and Next on three rows: one row from 768px up. */
+@media (min-width: 768px) {
+  .submission-review-page.submission-review-page.submission-review-page app-submission-review-header .submission-navigation.flex-row { flex-wrap: nowrap; }
 }
 @media (max-width: 430px) {
   .submission-review-page.submission-review-page.submission-review-page app-submission-review-header .submission-navigation > button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

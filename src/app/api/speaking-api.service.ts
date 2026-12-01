@@ -93,6 +93,8 @@ export interface TeacherSpeakingSubmission {
   studentName: string | null;
   /** The account's display name (null when it has none), the account email or the guest's address, and the kind (owning teacher only). */
   studentDisplayName?: string | null;
+  /** The name to show, the same rule as the essay page; null when none is stored (undefined: an older server). */
+  teacherStudentName?: string | null;
   studentEmail?: string | null;
   submissionMode?: 'registered' | 'guest';
   status: string;

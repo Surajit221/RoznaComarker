@@ -14,6 +14,7 @@ import { SpeakingPoller, type SpeakingStatusView, speakingProgress, teacherSpeak
 import { isAnswerLost, reevaluationErrorMessage, reevaluationOutcomeMessage, speakingErrorMessage } from '../../../../../utils/speaking-messages';
 import { ConfirmDialog } from '../../../../../components/teacher/annotation-controls/confirm-dialog';
 import { SpeakingCoachProgress } from '../../../../../components/teacher/speaking-coach-progress/speaking-coach-progress';
+import { type StudentIdentity, studentIdentity } from '../../../../../utils/student-identity';
 import { SubmissionReviewHeader } from '../../../../../components/teacher/submission-review-header/submission-review-header';
 import { GuestEmailEdit } from '../../../../../components/teacher/guest-email-edit/guest-email-edit';
 import { GuestRecoveryLinkAction } from '../../../../../components/teacher/guest-recovery-link/guest-recovery-link-action';
@@ -73,14 +74,18 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
   private readonly poller = new SpeakingPoller(() => this.refresh());
 
   get title(): string { return this.assignmentTitle || 'Speaking assignment'; }
-  get studentName(): string { return this.view?.studentName || 'Student'; }
+  /** "Recording by …": the same name as in the bar; without one, what it already said (never an email address). */
+  get studentName(): string { return this.identity?.named ? this.identity.name : this.isGuest ? 'Guest' : 'Student'; }
   get recordingLabel(): string { return `Recording by ${this.studentName}`; }
   get progress(): ProcessingProgress { return speakingProgress(this.statusView ?? { tone: 'progress', message: 'Checking the recording…' }); }
   /** Why the last re-evaluation kept the previous result (only next to that result). */
   get reevaluationNote(): string | null { return this.result?.state === 'ready' ? reevaluationOutcomeMessage(this.result.reevaluationOutcome) : null; }
   get isGuest(): boolean { return this.view?.submissionMode === 'guest'; }
-  /** The name line as the essay page computes it: the display name, else the email; nothing for a guest. */
-  get headerName(): string { return this.isGuest ? '' : this.view?.studentDisplayName || this.view?.studentEmail || ''; }
+  /** The name and email lines, the same as on the essay page; null until the recording is loaded. */
+  get identity(): StudentIdentity | null {
+    return this.view ? studentIdentity({ guest: this.isGuest, serverName: this.view.teacherStudentName, storedName: this.view.studentDisplayName === undefined ? this.view.studentName : this.view.studentDisplayName,
+      email: this.view.studentEmail }) : null;
+  }
   get headerId(): string { return this.view?.studentId || ''; }
   private get index(): number { return this.recordings.indexOf(this.submissionId); }
   get canGoPrev(): boolean { return this.index > 0; }

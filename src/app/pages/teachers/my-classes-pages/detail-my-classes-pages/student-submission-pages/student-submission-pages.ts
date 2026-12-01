@@ -11,6 +11,7 @@ import { TeacherEvaluationEditor } from '../../../../../components/teacher/evalu
 import { ASSESSMENT_CATEGORY_LABELS } from '../../../../../constants/assessment-categories';
 import { WritingModelEditor } from '../../../../../components/teacher/writing-model-editor/writing-model-editor';
 import { StudentPreview } from '../../../../../components/teacher/student-preview/student-preview';
+import { type StudentIdentity, studentIdentity } from '../../../../../utils/student-identity';
 import { SubmissionReviewHeader } from '../../../../../components/teacher/submission-review-header/submission-review-header';
 import { UnsavedWorkRegistry } from '../../../../../core/app-update/unsaved-work';
 import { SubmissionPageReview } from '../../../../../components/submission-page-review/submission-page-review';
@@ -3158,26 +3159,14 @@ export class StudentSubmissionPages {
     return request;
   }
 
-  get studentName(): string {
-
-
-
-    const s: any = this.currentSubmission && (this.currentSubmission as any).student;
-
-
-
-    if (!s) return '';
-
-
-
-    if (typeof s === 'string') return '';
-
-
-
-    return s.displayName || s.email || '';
-
-
-
+  /** The name and email lines between Previous and Next (the same rule as the speaking page); null while no submission is open. */
+  get identity(): StudentIdentity | null {
+    const submission = this.currentSubmission;
+    if (!submission) return null;
+    const guest = submission.submissionMode === 'guest';
+    const student = submission.student && typeof submission.student === 'object' ? submission.student : null;
+    return studentIdentity({ guest, serverName: submission.teacherStudentName, storedName: guest ? submission.guest?.displayName : student?.displayName,
+      email: guest ? submission.guest?.normalizedEmail : student?.email });
   }
 
 

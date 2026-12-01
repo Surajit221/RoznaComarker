@@ -23,8 +23,9 @@
     }
 
     <!-- The header and the Previous / student / Next bar, shared with the speaking page (same markup and rules, moved unchanged). -->
-    <app-submission-review-header [studentName]="studentName" [showEmail]="currentSubmission?.submissionMode === 'guest'"
-      [email]="currentSubmission?.guest?.normalizedEmail" [studentId]="studentDisplayId" [canGoPrev]="canGoPrev" [canGoNext]="canGoNext"
+    <app-submission-review-header [studentName]="identity?.name ?? ''" [nameMissing]="identity?.named === false"
+      [showEmail]="currentSubmission?.submissionMode === 'guest' || !!identity?.email"
+      [email]="identity?.email" [studentId]="studentDisplayId" [canGoPrev]="canGoPrev" [canGoNext]="canGoNext"
       (previous)="onPrevSubmission()" (next)="onNextSubmission()">
         @if (currentSubmission?._id) {
           @if (currentSubmission?.submissionMode === 'guest') { <app-guest-recovery-link-action [submissionId]="currentSubmission!._id" [refreshKey]="guestEmailChanges" /> }

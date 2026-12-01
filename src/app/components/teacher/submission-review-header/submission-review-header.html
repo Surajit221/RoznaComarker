@@ -8,7 +8,7 @@
 <div class="submission-navigation w-full bg-white mb-4 rounded-2xl p-4 flex flex-row justify-between items-center">
   <button class="btn-warning" [disabled]="!canGoPrev" (click)="previous.emit()">Previous</button>
   <div class="submission-student-identity flex flex-col justify-center items-center">
-    <p class="font-bold text-2xl">{{ studentName }}</p>
+    <p class="submission-student-name font-bold text-2xl" [class.submission-student-name--missing]="nameMissing" data-student-name>{{ studentName }}</p>
     @if (showEmail) {
       <p class="text-sm text-gray-500">{{ email }}</p>
     }
