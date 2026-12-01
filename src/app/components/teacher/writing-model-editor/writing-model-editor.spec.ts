@@ -174,6 +174,70 @@ describe('WritingModelEditor (one per submission)', () => {
     expect((dom().querySelector('#wm-text') as HTMLTextAreaElement).value).toBe('My unsaved text.');
   });
 
+  // Text typed while a request runs is never lost. Typed as a person does it: a read-only box does not take it.
+  describe('typing while a request runs', () => {
+    const box = () => dom().querySelector<HTMLTextAreaElement>('#wm-text')!;
+    /** Adds text at the end of the box; returns whether the box took it. */
+    const keys = async (added: string) => {
+      const before = box().value;
+      box().focus(); box().setSelectionRange(before.length, before.length);
+      document.execCommand('insertText', false, added);
+      await settle();
+      return box().value === before + added;
+    };
+    const held = <T>() => { let answer!: (value: T) => void, fail!: (error: unknown) => void;
+      const promise = new Promise<T>((yes, no) => { answer = yes; fail = no; }); return { promise, answer, fail }; };
+    const savedAs = (text: string, revision = 3) => ({ snapshot: snap({ text, revision }) });
+
+    it('Save draft: text typed meanwhile stays, is still unsaved, and the next save sends it', async () => {
+      await create();
+      expect(await keys('First')).toBeTrue();
+      const pending = held<{ snapshot: WritingModelSnapshot }>();
+      api.saveResult = () => pending.promise;
+      await click('[data-wm-save-draft]');
+      expect(await keys(', and more')).toBeTrue();
+      pending.answer(savedAs('First')); await settle();
+      expect(api.saves[0].text).toBe('First');
+      expect(box().value).toBe('First, and more');
+      expect(registry.has('writing-model-editor')).toBeTrue();
+      const notice = () => dom().querySelector('[data-wm-notice]')!.textContent!;
+      expect(notice()).toContain('What you typed since then is not saved yet.');
+      api.saveResult = async b => savedAs(b.text!, 4);
+      await click('[data-wm-save-draft]');
+      expect(api.saves[1]).toEqual(jasmine.objectContaining({ text: 'First, and more', revision: 3 }));
+      expect(notice()).not.toContain('not saved yet');
+      expect(registry.has('writing-model-editor')).toBeFalse();
+    });
+    it('Save draft without typing meanwhile shows the saved text, as before', async () => {
+      await create();
+      await keys('  Text. ');
+      api.saveResult = async () => savedAs('Text.');
+      await click('[data-wm-save-draft]');
+      expect(box().value).toBe('Text.');
+      expect(registry.has('writing-model-editor')).toBeFalse();
+    });
+    it('Generate: nothing the box takes meanwhile is lost, and the AI draft that was paid for is shown', async () => {
+      await create(snap({ text: 'Before' }));
+      const pending = held<{ snapshot: WritingModelSnapshot; charged?: boolean }>();
+      api.generateResult = () => pending.promise;
+      await click('[data-wm-generate]'); await click('[data-confirm-ok]');
+      expect(api.generations.length).toBe(1);
+      expect(await keys(' typed meanwhile')).toBeFalse();           // the box is read-only until the draft is there
+      pending.answer({ charged: true, snapshot: snap({ text: 'AI draft.', source: 'ai', revision: 3 }) }); await settle();
+      expect(box().value).toBe('AI draft.');
+      expect(await keys(' Edited.')).toBeTrue();                    // it can be edited again
+    });
+    it('Generate: after a failure the text is as it was, and it can be edited again', async () => {
+      await create(snap({ text: 'Before' }));
+      const pending = held<{ snapshot: WritingModelSnapshot; charged?: boolean }>();
+      api.generateResult = () => pending.promise;
+      await click('[data-wm-generate]'); await click('[data-confirm-ok]');
+      pending.fail(new HttpErrorResponse({ status: 502, error: { code: 'WRITING_MODEL_AI_FAILED' } })); await settle();
+      expect(box().value).toBe('Before');
+      expect(await keys(' again')).toBeTrue();
+    });
+  });
+
   it('buttons fit and keep 44px targets from 320 to 1440px', async () => {
     await create(snap({ text: 'Text.' }));
     for (const width of [320, 390, 768, 1024, 1440]) {
@@ -293,6 +357,7 @@ describe('WritingModelEditor (one per submission)', () => {
       await create(snap({ text: 'Draft.', readOnly: true }));
       expect(disabled()).toBeTrue();
       expect(reason()).toBe('This class is closed.');
+      expect(textBox().readOnly).toBeTrue();
     });
 
     describe('warnings', () => {

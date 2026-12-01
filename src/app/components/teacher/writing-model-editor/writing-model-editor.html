@@ -29,7 +29,7 @@
     }
 
     <label class="wm__label" for="wm-text">Improved writing for this student</label>
-    <textarea id="wm-text" class="wm__textarea" rows="10" [maxLength]="s.textMax" [value]="text()" (input)="setText($event)" [readOnly]="s.readOnly"
+    <textarea id="wm-text" class="wm__textarea" rows="10" [maxLength]="s.textMax" [value]="text()" (input)="setText($event)" [readOnly]="s.readOnly || busy() === 'generating'"
       [attr.aria-busy]="busy() === 'generating'" aria-describedby="wm-count"></textarea>
     <p class="wm__help" id="wm-count">{{ text().length }} / {{ s.textMax }}</p>
 
