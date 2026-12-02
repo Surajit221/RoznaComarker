@@ -53,7 +53,7 @@ export class RubricLibraryPage {
   }
   async use(item: SavedRubric): Promise<void> {
     this.state.useForNextAssignment(item);
-    this.alert.showToast('Rubric selected. Choose a class and create an assignment.', 'success');
+    this.alert.showToast('Rubric selected. Choose a class and create a writing assignment. You can review the rubric before it is saved.', 'success');
     await this.router.navigate(['/teacher/my-classes']);
   }
   async archive(item: SavedRubric): Promise<void> {

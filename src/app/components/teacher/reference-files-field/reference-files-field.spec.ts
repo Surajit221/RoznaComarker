@@ -558,4 +558,244 @@ describe('ReferenceFilesField', () => {
       fixture.destroy();
     }));
   });
+
+  describe('"Your file was uploaded, but no rubric was added"', () => {
+    const DRAFT = (): ReferenceRubricDraft => ({ rubricDesigner: DESIGNER, notes: [], hasExistingRubric: false });
+    const body = () => document.body;
+    const notice = () => body().querySelector<HTMLElement>('[data-missing-rubric]');
+    const reviewButton = (id = 'f1') => notice()!.querySelector<HTMLButtonElement>(`[data-missing-file="${id}"] [data-missing-review]`);
+    const later = () => notice()!.querySelector<HTMLButtonElement>('[data-missing-later]')!;
+    const modal = () => fixture.debugElement.queryAll(sel => sel.componentInstance instanceof RubricDesignerModal)[0].componentInstance as RubricDesignerModal;
+    const draw = async () => { await settle(); fixture.detectChanges(); await settle(); TestBed.tick(); };
+    let outcome: string | undefined;
+
+    /** These files were just uploaded; the form asks about them after its rubric step. */
+    async function ask(files: ReferenceFileView[] = [view()], uploaded = files.map(item => item.id)) {
+      outcome = undefined;
+      api.list.and.resolveTo({ files, classFiles: [], limits: { maxFiles: 5, maxFileBytes: 1 } });
+      await create('assignment', 'a1');
+      component.askAboutRubric = true;
+      void component.offerMissingRubric(uploaded).then(result => { outcome = result; });
+      await draw();
+    }
+
+    it('names the file and offers Review file and Not now, as a labelled dialog at the end of <body> with focus on its title', async () => {
+      await ask();
+      const title = notice()!.querySelector<HTMLElement>('[data-missing-title]')!;
+      expect(title.textContent!.trim()).toBe('Your file was uploaded, but no rubric was added');
+      const dialog = notice()!.closest<HTMLElement>('[role="dialog"]')!;
+      expect(dialog.getAttribute('aria-modal')).toBe('true');
+      expect(dialog.getAttribute('aria-labelledby')).toBe(title.id);
+      expect(el().contains(dialog)).toBeFalse();
+      expect(notice()!.textContent).toContain('Unit plan.docx');
+      expect(reviewButton()!.textContent!.trim()).toBe('Review file');
+      expect(reviewButton()!.getAttribute('aria-label')).toBe('Review file: Unit plan.docx');
+      expect(later().textContent!.trim()).toBe('Not now');
+      expect(document.activeElement).toBe(title);
+      expect(outcome).toBeUndefined();
+      expect(api.draftRubric).not.toHaveBeenCalled();
+    });
+
+    it('Not now closes it and leaves the file alone', async () => {
+      await ask();
+      later().click(); await draw();
+      expect(outcome).toBe('later');
+      expect(notice()).toBeNull();
+      expect(api.draftRubric).not.toHaveBeenCalled();
+    });
+
+    it('Review file opens the review editor instead; applying the rubric ends the question', async () => {
+      await ask();
+      api.draftRubric.and.resolveTo(DRAFT()); api.applyRubric.and.resolveTo({ applied: true, replaced: false });
+      const order: string[] = [];
+      component.rubricApplied.subscribe(rubric => order.push(`applied:${rubric.title}:${outcome}`));
+      reviewButton()!.click(); await draw();
+      expect(api.draftRubric).toHaveBeenCalledOnceWith('f1', jasmine.any(AbortSignal));
+      expect(modal().open).toBeTrue();
+      expect(notice()).toBeNull();
+      await component.applyReviewed(DESIGNER); await draw();
+      expect(order).toEqual(['applied:Essay rubric:undefined']);      // the form knows about the rubric before the question ends
+      expect(outcome).toBe('applied');
+      expect(notice()).toBeNull();
+    });
+
+    it('closing the review without applying brings the question back, with focus', async () => {
+      await ask();
+      api.draftRubric.and.resolveTo(DRAFT());
+      reviewButton()!.click(); await draw();
+      component.closeReview(); await draw();
+      expect(outcome).toBeUndefined();
+      expect(reviewButton()!.textContent!.trim()).toBe('Review file');
+      expect(document.activeElement).toBe(notice()!.querySelector('[data-missing-title]'));
+    });
+
+    it('a rubric the server refuses to apply keeps the review editor open with what the teacher typed', async () => {
+      await ask();
+      api.draftRubric.and.resolveTo(DRAFT()); api.applyRubric.and.rejectWith(httpError(429, { message: 'Too many requests.' }));
+      reviewButton()!.click(); await draw();
+      modal().rubricCriteriaRows[0].title = 'Typed';
+      const applying = component.applyReviewed(DESIGNER); fixture.detectChanges(); await applying; await draw();
+      expect(alert.showError).toHaveBeenCalledOnceWith('Rubric not applied', 'Too many requests.');
+      expect(modal().open).toBeTrue();
+      expect(modal().rubricCriteriaRows[0].title).toBe('Typed');
+      expect(outcome).toBeUndefined();
+    });
+
+    it('a failed draft (429) is explained there without a popup, and Try again works', async () => {
+      await ask();
+      api.draftRubric.and.rejectWith(httpError(429, { message: 'Too many requests.' }));
+      reviewButton()!.click(); await draw();
+      expect(alert.showError).not.toHaveBeenCalled();
+      expect(notice()!.querySelector('[data-missing-problem][role="alert"]')!.textContent).toContain('Too many requests.');
+      expect(reviewButton()!.textContent!.trim()).toBe('Try again');
+      expect(reviewButton()!.getAttribute('aria-label')).toBe('Try again: Unit plan.docx');
+      let answer!: (draft: ReferenceRubricDraft) => void;
+      api.draftRubric.and.returnValue(new Promise(resolve => { answer = resolve; }));
+      reviewButton()!.click(); await draw();
+      expect(notice()!.querySelector('[data-missing-problem]')).toBeNull();
+      expect(reviewButton()!.textContent!.trim()).toBe('Preparing…');
+      expect(reviewButton()!.disabled).toBeFalse();                   // focus stays on it
+      expect(reviewButton()!.getAttribute('aria-disabled')).toBe('true');
+      expect(notice()!.querySelector('[role="status"]')!.textContent).toContain('Turning your file into a rubric draft');
+      reviewButton()!.click(); await draw();
+      expect(api.draftRubric).toHaveBeenCalledTimes(2);               // a second click starts nothing
+      answer(DRAFT()); await draw();
+      expect(modal().open).toBeTrue();
+    });
+
+    it('Not now during a draft cancels the request and a late answer opens nothing', async () => {
+      await ask();
+      let answer!: (draft: ReferenceRubricDraft) => void;
+      api.draftRubric.and.returnValue(new Promise(resolve => { answer = resolve; }));
+      reviewButton()!.click(); await draw();
+      later().click(); await draw();
+      expect(outcome).toBe('later');
+      expect((api.draftRubric.calls.mostRecent().args[1] as AbortSignal).aborted).toBeTrue();
+      answer(DRAFT()); await draw();
+      expect(component.review()).toBeNull();
+    });
+
+    it('a draft that failed or ran out of time during the save is explained there too, not in a popup', async () => {
+      api.draftRubric.and.rejectWith(httpError(422, { message: 'No rubric found in this file.' }));
+      api.list.and.resolveTo({ files: [view({ status: 'processing', markedAsRubric: true })], classFiles: [], limits: { maxFiles: 5, maxFileBytes: 1 } });
+      await create('assignment', 'a1');
+      component.askAboutRubric = true;
+      api.list.and.resolveTo({ files: [view({ markedAsRubric: true })], classFiles: [], limits: { maxFiles: 5, maxFileBytes: 1 } });
+      await component.reload(); await component.runRubricStep(); await draw();
+      expect(alert.showError).not.toHaveBeenCalled();
+      void component.offerMissingRubric(['f1']); await draw();
+      expect(notice()!.querySelector('[data-missing-problem]')!.textContent).toContain('No rubric found in this file.');
+      expect(reviewButton()!.textContent!.trim()).toBe('Try again');
+    });
+
+    it('a draft that runs out of time in the question is explained there, without a popup', fakeAsync(() => {
+      api.config.and.resolveTo(ON);
+      api.list.and.resolveTo({ files: [view()], classFiles: [], limits: { maxFiles: 5, maxFileBytes: 1 } });
+      fixture = TestBed.createComponent(ReferenceFilesField); component = fixture.componentInstance;
+      fixture.componentRef.setInput('scope', 'assignment'); fixture.componentRef.setInput('targetId', 'a1');
+      fixture.detectChanges(); flushMicrotasks();
+      component.askAboutRubric = true;
+      void component.offerMissingRubric(['f1']); fixture.detectChanges(); flushMicrotasks();
+      api.draftRubric.and.returnValue(new Promise(() => { /* never answers */ }));
+      reviewButton()!.click(); flushMicrotasks();
+      tick(150_000); fixture.detectChanges();
+      expect(alert.showWarning).not.toHaveBeenCalled();
+      expect(notice()!.querySelector('[data-missing-problem]')!.textContent!.trim()).toBe("We couldn't prepare the rubric draft in time.");
+      expect(reviewButton()!.textContent!.trim()).toBe('Try again');
+      fixture.destroy();
+    }));
+
+    it('outside the question, a failed draft is still reported in a popup', async () => {
+      await create('assignment', 'a1');
+      api.draftRubric.and.rejectWith(httpError(422, { message: 'No rubric found.' }));
+      await component.startReview(view());
+      expect(alert.showError).toHaveBeenCalledOnceWith('This file could not be used as a rubric', 'No rubric found.');
+    });
+
+    it('a file that cannot be read shows why, without a button; one still being read gets its button when it is ready', async () => {
+      await ask([view({ id: 'scan', name: 'Scan.pdf', status: 'failed', failureMessage: 'No readable text found (scanned PDF).' }), view({ id: 'slow', name: 'Slow.docx', status: 'processing' })]);
+      expect(notice()!.querySelector('[data-missing-title]')!.textContent!.trim()).toBe('Your files were uploaded, but no rubric was added');
+      expect(notice()!.textContent).toContain('No readable text found (scanned PDF).');
+      expect(reviewButton('scan')).toBeNull();
+      expect(reviewButton('slow')).toBeNull();
+      expect(notice()!.querySelector('[data-missing-file="slow"]')!.textContent).toContain('Reading…');
+      // Ready now, and marked as a rubric: the question is already open, so nothing opens by itself, now or after Not now.
+      api.list.and.resolveTo({ files: [view({ id: 'slow', name: 'Slow.docx', markedAsRubric: true })], classFiles: [], limits: { maxFiles: 5, maxFileBytes: 1 } });
+      await component.reload(); await draw();
+      expect(reviewButton('slow')!.textContent!.trim()).toBe('Review file');
+      expect(api.draftRubric).not.toHaveBeenCalled();
+      later().click(); await draw();
+      await component.reload(); await draw();
+      expect(api.draftRubric).not.toHaveBeenCalled();
+    });
+
+    it('another file of this form that becomes ready meanwhile does not open a review behind it', async () => {
+      await ask([view(), view({ id: 'other', name: 'Other.docx', status: 'processing', markedAsRubric: true })], ['f1']);
+      api.list.and.resolveTo({ files: [view(), view({ id: 'other', name: 'Other.docx', markedAsRubric: true })], classFiles: [], limits: { maxFiles: 5, maxFileBytes: 1 } });
+      await component.reload(); await draw();
+      expect(api.draftRubric).not.toHaveBeenCalled();
+      expect(notice()).not.toBeNull();
+    });
+
+    it('when the list cannot be refreshed (429), it says so and Try again reloads it', async () => {
+      await ask([view({ status: 'processing' })]);
+      api.list.and.rejectWith(httpError(429, { message: 'Too many requests.' }));
+      await component.reload(); await draw();
+      const failed = notice()!.querySelector<HTMLElement>('[data-missing-load-error]')!;
+      expect(failed.getAttribute('role')).toBe('alert');
+      expect(failed.textContent).toContain('Too many requests.');
+      api.list.and.resolveTo({ files: [view()], classFiles: [], limits: { maxFiles: 5, maxFileBytes: 1 } });
+      failed.querySelector('button')!.click(); await draw();
+      expect(notice()!.querySelector('[data-missing-load-error]')).toBeNull();
+      expect(reviewButton()).not.toBeNull();
+    });
+
+    it('lists only the files uploaded with this save, and not one the teacher said is not a rubric', async () => {
+      localStorage.setItem('rubrilo.referenceRubricDismissed', JSON.stringify(['no']));
+      await ask([view(), view({ id: 'no', name: 'Notes.docx' }), view({ id: 'other', name: 'Earlier.docx' })], ['f1', 'no']);
+      expect(notice()!.querySelectorAll('[data-missing-file]').length).toBe(1);
+      expect(reviewButton('f1')).not.toBeNull();
+    });
+
+    it('does not ask when every file was answered "No", or none of them is listed', async () => {
+      localStorage.setItem('rubrilo.referenceRubricDismissed', JSON.stringify(['f1']));
+      await ask();
+      expect(outcome).toBe('none');
+      expect(notice()).toBeNull();
+      expect(await component.offerMissingRubric(['unknown'])).toBe('none');
+    });
+
+    it('Escape is Not now, Tab stays inside, and neither reaches the dialog behind it', async () => {
+      await ask();
+      const seen: string[] = [];
+      const listen = (event: KeyboardEvent) => seen.push(event.key);
+      document.addEventListener('keydown', listen);
+      const press = (target: HTMLElement, key: string, shiftKey = false) => {
+        const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
+        target.dispatchEvent(event); return event.defaultPrevented;
+      };
+      try {
+        later().focus();
+        expect(press(later(), 'Tab')).toBeTrue();
+        expect(document.activeElement).toBe(reviewButton());
+        expect(press(reviewButton()!, 'Tab', true)).toBeTrue();
+        expect(document.activeElement).toBe(later());
+        expect(press(later(), 'Tab', true)).toBeFalse();              // between its own buttons the browser moves focus
+        const title = notice()!.querySelector<HTMLElement>('[data-missing-title]')!;
+        title.focus();
+        expect(press(title, 'Tab', true)).toBeTrue();
+        expect(document.activeElement).toBe(later());
+        press(later(), 'Escape'); await draw();
+        expect(outcome).toBe('later');
+        expect(seen).toEqual([]);
+      } finally { document.removeEventListener('keydown', listen); }
+    });
+
+    it('closing the form ends the question, and removes it', async () => {
+      await ask();
+      fixture.destroy(); await settle();
+      expect(outcome).toBe('later');
+      expect(notice()).toBeNull();
+    });
+  });
 });

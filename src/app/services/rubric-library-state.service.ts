@@ -1,5 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { RubricApiService, type SavedRubric } from '../api/rubric-api.service';
+import { decodeBackendJwt, readUsableBackendJwt } from '../auth/backend-token.util';
+
+/** The signed-in user's id, or null. */
+const signedInUser = (): string | null => decodeBackendJwt(readUsableBackendJwt())?.sub ?? null;
 
 @Injectable({ providedIn: 'root' })
 export class RubricLibraryStateService {
@@ -8,6 +12,8 @@ export class RubricLibraryStateService {
   readonly loading = signal(false);
   readonly error = signal('');
   readonly pendingForAssignment = signal<SavedRubric | null>(null);
+  /** Who chose it: signing out does not reload the app, so another teacher may sign in with this state still here. */
+  private chosenBy: string | null = null;
 
   async load(search = ''): Promise<void> {
     this.loading.set(true); this.error.set('');
@@ -21,9 +27,13 @@ export class RubricLibraryStateService {
   }
 
   remove(id: string): void { this.rubrics.update((items) => items.filter((item) => item._id !== id)); }
-  useForNextAssignment(rubric: SavedRubric): void { this.pendingForAssignment.set(rubric); }
+  useForNextAssignment(rubric: SavedRubric): void { this.chosenBy = signedInUser(); this.pendingForAssignment.set(rubric); }
+  /** The rubric waiting for the next assignment, only for the teacher who chose it. */
+  chosenForAssignment(): SavedRubric | null {
+    return this.chosenBy && this.chosenBy === signedInUser() ? this.pendingForAssignment() : null;
+  }
   consumeForAssignment(): SavedRubric | null {
-    const rubric = this.pendingForAssignment();
+    const rubric = this.chosenForAssignment();
     this.pendingForAssignment.set(null);
     return rubric;
   }

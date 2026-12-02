@@ -21,7 +21,7 @@ import { RubricLibraryStateService } from '../../../../../services/rubric-librar
 import { designerToRubricData, rubricDataToDesigner } from '../../../../../utils/rubric-library.util';
 import { getAssignmentCapabilities } from '../../../../../utils/assignment-capabilities';
 import { DraftLimitFeature } from '../../../../../services/draft-limit-feature.service';
-import { RUBRIC_DRAFT_TIMEOUT_MESSAGE, ReferenceFilesField } from '../../../../../components/teacher/reference-files-field/reference-files-field';
+import { RUBRIC_DRAFT_TIMEOUT_MESSAGE, ReferenceFilesField, type ReferenceUploadSummary } from '../../../../../components/teacher/reference-files-field/reference-files-field';
 import { UnsavedWorkRegistry } from '../../../../../core/app-update/unsaved-work';
 import { Subscription } from 'rxjs';
 
@@ -43,6 +43,12 @@ export class AssignmentForm implements OnDestroy {
   @ViewChild(ReferenceFilesField) referenceFiles?: ReferenceFilesField;
   /** A rubric from a reference file was applied on the server while this form was open. */
   private rubricAppliedFromFile = false;
+  /** That rubric, until the next save starts: used when the assignment can't be read back. */
+  private appliedRubric: RubricDesigner | null = null;
+  /** The form shows a rubric from a file that could not be read back: "Update" leaves the server's one alone unless the teacher changes it. */
+  private rubricNotReadBack = false;
+  /** An uploaded file gave no rubric and the teacher chose "Not now" (read by the page when the assignment is created). */
+  rubricPostponed = false;
   /** Saving or files uploading: the dialog around this form ignores backdrop clicks (bound by the hosting page). */
   busy(): boolean { return this.isSubmitting || Boolean(this.referenceFiles?.busy()); }
   /** "Saving…" while the save waits on a slow rubric draft from a reference file (the field shows why, with Skip). */
@@ -306,7 +312,8 @@ export class AssignmentForm implements OnDestroy {
       
       // Existing assignments retain their rubric edit support. Creation never
       // sends a draft rubric: the parent opens the persisted-assignment editor.
-      if (this.assignment?._id && this.rubricDesignerForModal) {
+      const keepServerRubric = this.rubricNotReadBack && this.rubricSnapshot() === this.rubricBaseline;
+      if (this.assignment?._id && this.rubricDesignerForModal && !keepServerRubric) {
         payload.rubrics = {
           totalPoints: 100,
           criteria: this.rubricDesignerForModal.criteria.map(c => ({
@@ -322,10 +329,12 @@ export class AssignmentForm implements OnDestroy {
         };
       }
 
+      // From here on, only a rubric applied from a file after this save is newer than its answer.
+      this.appliedRubric = null;
       if (this.assignment?._id) {
         let updated = await this.assignmentApi.updateAssignment(this.assignment._id, payload);
         const files = await this.finishReferenceFiles(this.assignment._id);
-        if (files.applied) updated = await this.assignmentApi.getAssignmentByIdForTeacher(this.assignment._id).catch(() => updated);
+        if (files.applied) updated = await this.readBackRubric(updated);
         // SweetAlert shows one popup at a time: a warning replaces the success toast (a rubric applied from a file had its own).
         if (guestWarning) this.showGuestOffWarning();
         else if (files.notAdded) this.alert.showWarning('Assignment updated, but some files were not added', joinNotes(files.notAdded, files.rubricNote));
@@ -348,7 +357,7 @@ export class AssignmentForm implements OnDestroy {
       // Reference files need the new assignment's id: they upload (and, for a rubric file, are reviewed) before the dialog closes.
       // With a rubric applied, the parent receives the assignment with it, so it does not open an empty rubric editor.
       const files = created?._id ? await this.finishReferenceFiles(created._id) : { applied: false, notAdded: '', rubricNote: '' };
-      if (files.applied) created = await this.assignmentApi.getAssignmentByIdForTeacher(created._id).catch(() => created);
+      if (files.applied) created = await this.readBackRubric(created);
       if (guestWarning) this.showGuestOffWarning();
       else if (files.notAdded) this.alert.showWarning('Assignment created, but some files were not added', joinNotes(files.notAdded, files.rubricNote));
       else if (files.rubricNote) this.alert.showWarning('Assignment created', files.rubricNote);
@@ -385,36 +394,61 @@ export class AssignmentForm implements OnDestroy {
    * After the assignment is saved: uploads the reference files waiting in the form, waits briefly for them to be read (the teacher can
    * continue) and offers the rubric step for a rubric file (the teacher can skip it; it stops after a time limit). Returns whether a rubric
    * was applied, the note for files the server refused, and the note for a rubric draft that ran out of time (one popup at a time).
+   * While creating, when none was applied, the field asks what to do with the uploaded files instead of leaving the teacher without a reason.
    */
   private async finishReferenceFiles(assignmentId: string): Promise<{ applied: boolean; notAdded: string; rubricNote: string }> {
     const field = this.referenceFiles;
     if (!field?.hasStaged()) return { applied: this.rubricAppliedFromFile, notAdded: '', rubricNote: '' };
-    const { uploaded, failed } = await field.uploadStaged(assignmentId);
+    // Only while creating. With a library rubric waiting, its editor opens next, so there is nothing to ask.
+    const ask = !this.assignment?._id && !this.rubricLibraryState.chosenForAssignment();
     let rubricNote = '';
-    if (uploaded.length) {
-      await field.waitUntilRead();
-      if (await field.runRubricStep() === 'timeout') rubricNote = RUBRIC_DRAFT_TIMEOUT_MESSAGE;
-    }
+    let uploaded: ReferenceUploadSummary['uploaded'], failed: ReferenceUploadSummary['failed'];
+    field.askAboutRubric = ask;
+    try {
+      ({ uploaded, failed } = await field.uploadStaged(assignmentId));
+      if (uploaded.length) {
+        await field.waitUntilRead();
+        if (await field.runRubricStep() === 'timeout') rubricNote = RUBRIC_DRAFT_TIMEOUT_MESSAGE;
+        if (ask && !this.rubricAppliedFromFile) {
+          const outcome = await field.offerMissingRubric(uploaded.map(file => file.id));
+          if (outcome !== 'none') rubricNote = '';
+          this.rubricPostponed = outcome === 'later';
+        }
+      }
+    } finally { field.askAboutRubric = false; }
     const notAdded = failed.length ? `${failed.map(item => `${item.name}: ${item.message}`).join(' ')} You can add files again from Edit assignment.` : '';
     return { applied: this.rubricAppliedFromFile, notAdded, rubricNote };
   }
 
+  /** The assignment with the rubric just applied from a file. If it can't be read back, the applied rubric is used, so it is not asked for again. */
+  private async readBackRubric(saved: BackendAssignment): Promise<BackendAssignment> {
+    try { return await this.assignmentApi.getAssignmentByIdForTeacher(saved._id); }
+    catch { return this.appliedRubric ? { ...saved, rubrics: designerToRubricData(this.appliedRubric) } : saved; }
+  }
+
   /**
    * A rubric from a reference file was saved on the server. The form's own copy is reloaded so "Update" never sends the old rubric back;
-   * if that reload fails, the form stops sending a rubric at all (the server keeps the applied one).
+   * if that reload fails, the form shows the applied rubric but does not send it unless it is changed (the server keeps the applied one).
    */
-  async onReferenceRubricApplied(): Promise<void> {
+  async onReferenceRubricApplied(applied: RubricDesigner | null = null): Promise<void> {
     this.rubricAppliedFromFile = true;
+    this.appliedRubric = applied;
     const id = this.assignment?._id;
     if (!id) return;
     try { this.loadRubricFromAssignment(await this.assignmentApi.getAssignmentByIdForTeacher(id)); }
-    catch { this.rubricDesignerForModal = null; this.rubricBaseline = this.rubricSnapshot(); }
+    catch {
+      this.rubricDesignerForModal = structuredClone(applied);
+      this.rubricBaseline = this.rubricSnapshot();
+      this.rubricNotReadBack = true;
+    }
     this.syncUnsaved();
   }
 
   onReset(): void {
     this.classForm.reset();
     this.rubricAppliedFromFile = false;
+    this.appliedRubric = null;
+    this.rubricPostponed = false;
     this.ngOnInit();
   }
 
@@ -529,6 +563,7 @@ export class AssignmentForm implements OnDestroy {
     }
     // What the server has is not an unsaved change.
     this.rubricBaseline = this.rubricSnapshot();
+    this.rubricNotReadBack = false;
   }
 
   private parseRubricDesignerFromRubricsField(value: any, assignmentTitle: string): RubricDesigner | null {
@@ -606,7 +641,7 @@ export class AssignmentForm implements OnDestroy {
     try {
       this.rubricDesignerForModal = designer;
       this.syncUnsaved();
-      this.alert.showToast('Rubric saved successfully', 'success');
+      this.alert.showToast('Rubric added to this form. Choose Update to save it.', 'info');
       this.closeRubricDesignerDialog();
     } catch (err: any) {
       this.alert.showError('Failed to save rubric', err?.error?.message || err?.message || 'Please try again');

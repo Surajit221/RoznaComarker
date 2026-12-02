@@ -134,6 +134,41 @@
 <!-- Rendered at the end of <body> (see reviewPortal): inside the form's dialog, whose panel is transformed, a fixed overlay would be boxed in. -->
 <ng-container #reviewAnchor></ng-container>
 <ng-template #reviewTemplate>
+<!-- Creating: files were uploaded but none became the rubric. -->
+<app-modal-dialog [open]="missingOpen()" [dismissible]="false" [labelledBy]="ids.missing">
+  @if (missingOpen()) {
+  <section class="reference-files-missing" tabindex="-1" data-missing-rubric (keydown)="onMissingKeydown($event)">
+    <h2 [id]="ids.missing" tabindex="-1" data-missing-title>
+      {{ missingFiles().length === 1 ? 'Your file was uploaded' : 'Your files were uploaded' }}, but no rubric was added</h2>
+    <p>Your assignment is saved. If a file below contains your rubric, you can review it now. The rubric is saved only when you apply it.</p>
+    <ul>
+      @for (file of missingFiles(); track file.id) {
+      <li [attr.data-missing-file]="file.id">
+        <span class="reference-files__main">
+          <span class="reference-files__name">{{ file.name }}</span>
+          @if (draftProblems()[file.id]; as problem) { <span class="reference-files__reason" role="alert" data-missing-problem>{{ problem }}</span> }
+          @if (file.status === 'failed') { <span class="reference-files__reason">{{ file.failureMessage || 'This file could not be read.' }}</span> }
+          @if (file.status === 'processing') { <span class="reference-files__meta">Reading…</span> }
+        </span>
+        @if (file.status === 'ready') {
+        <!-- aria-disabled, not disabled: the button keeps the focus while the draft is prepared. A click then does nothing. -->
+        <button type="button" class="reference-files__button" data-missing-review [attr.aria-disabled]="drafting() ? 'true' : null"
+          [attr.aria-label]="(draftProblems()[file.id] ? 'Try again: ' : 'Review file: ') + file.name" (click)="startReview(file)">
+          {{ drafting() === file.id ? 'Preparing…' : draftProblems()[file.id] ? 'Try again' : 'Review file' }}</button>
+        }
+      </li>
+      }
+    </ul>
+    <p class="reference-files__note" role="status">{{ drafting() ? waitMessage : '' }}</p>
+    @if (loadState() === 'error') {
+    <p class="reference-files__error" role="alert" data-missing-load-error>
+      {{ loadError() }} <button type="button" class="reference-files__link" (click)="reload()">Try again</button></p>
+    }
+    <p class="reference-files__note">To add a rubric later, use the assignment's Rubric button, or choose "Use as rubric" in Edit assignment.</p>
+    <button type="button" class="reference-files__button" data-missing-later (click)="missingLater()">Not now</button>
+  </section>
+  }
+</app-modal-dialog>
 <app-rubric-designer-modal [open]="!!review()" [rubricDesigner]="review()?.draft ?? null" [showTools]="false"
   [defaultTitle]="'Rubric from ' + (review()?.file?.name ?? 'file')" [isSaving]="reviewSaving()"
   (closed)="closeReview()" (save)="applyReviewed($event)"></app-rubric-designer-modal>

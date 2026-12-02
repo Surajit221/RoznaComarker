@@ -572,6 +572,7 @@ export class DetailMyClassesPages {
         })),
         criteria: criteria.map((c: any) => ({
           title: String(c?.title || ''),
+          weight: c?.weight,
           cells: (Array.isArray(c?.descriptions) ? c.descriptions : []).map((x: any) => String(x ?? ''))
         }))
       };
@@ -702,7 +703,8 @@ export class DetailMyClassesPages {
     }
   }
 
-  async onAssignmentCreated(created: BackendAssignment) {
+  /** rubricPostponed: the teacher was told that an uploaded file gave no rubric, and chose "Not now". */
+  async onAssignmentCreated(created: BackendAssignment, rubricPostponed = false) {
     this.closeDialog();
     this.onCloseCreateAssignment();
     if (this.classId) {
@@ -714,8 +716,12 @@ export class DetailMyClassesPages {
     const assignmentId = created?._id ? String(created._id) : '';
     // A rubric applied from a reference file while creating is already reviewed: no editor to open.
     const hasRubric = Array.isArray(created?.rubrics?.criteria) && created.rubrics.criteria.length > 0;
-    if (assignmentId && getAssignmentCapabilities(created).writingControls && !hasRubric) {
-      await this.openRubricForAssignment(assignmentId);
+    if (assignmentId && getAssignmentCapabilities(created).writingControls && !hasRubric && !rubricPostponed) {
+      const chosen = this.rubricLibraryState.consumeForAssignment();
+      if (chosen) {
+        // "Use" in the rubric library: a copy to review, saved when the teacher applies it.
+        this.showRubricEditor(created, structuredClone(rubricDataToDesigner(chosen.rubricData, chosen.name)));
+      } else await this.openRubricForAssignment(assignmentId);
     }
   }
 
@@ -743,9 +749,13 @@ export class DetailMyClassesPages {
       return;
     }
 
-    this.selectedRubricAssignmentId = assignmentId;
+    this.showRubricEditor(a, this.parseRubricDesignerFromAssignment(a));
+  }
+
+  private showRubricEditor(a: BackendAssignment, designer: RubricDesigner | null): void {
+    this.selectedRubricAssignmentId = a._id;
     this.selectedRubricDefaultTitle = a.title ? `Rubric: ${a.title}` : 'Rubric';
-    this.selectedRubricDesigner = this.parseRubricDesignerFromAssignment(a);
+    this.selectedRubricDesigner = designer;
     this.showRubricDialog = true;
   }
 
@@ -907,6 +917,7 @@ export class DetailMyClassesPages {
         const cells = Array.isArray(rawCells) ? rawCells.map((x: any) => String(x ?? '')) : [];
         const padded = Array.from({ length: levels.length }).map((_, i) => String(cells[i] ?? ''));
         return {
+          ...(c?.id ? { id: String(c.id) } : {}),
           title: typeof c?.title === 'string' ? String(c.title) : String(c?.title || ''),
           weight: Number(c?.weight) || 0,
           cells: padded
@@ -970,6 +981,7 @@ export class DetailMyClassesPages {
         maxPoints: Number(l?.maxPoints) || 0
       })),
       criteria: criteria.map((c: any) => ({
+        ...(c?.id ? { id: String(c.id) } : {}),
         title: typeof c?.title === 'string' ? String(c.title) : '',
         weight: Number(c?.weight) || 0,
         cells: Array.isArray(c?.cells) ? c.cells.map((x: any) => String(x ?? '')) : []

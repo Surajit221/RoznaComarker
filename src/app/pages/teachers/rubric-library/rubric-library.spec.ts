@@ -70,5 +70,7 @@ describe('RubricLibraryPage', () => {
     await component.use(rubric());
     expect(state.useForNextAssignment).toHaveBeenCalledWith(jasmine.objectContaining({ _id: 'rubric-1' }));
     expect(router.navigate).toHaveBeenCalledWith(['/teacher/my-classes']);
+    expect(alert.showToast).toHaveBeenCalledWith(
+      'Rubric selected. Choose a class and create a writing assignment. You can review the rubric before it is saved.', 'success');
   });
 });

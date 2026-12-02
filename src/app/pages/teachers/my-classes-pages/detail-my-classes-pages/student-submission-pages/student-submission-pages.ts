@@ -402,6 +402,8 @@ export class StudentSubmissionPages {
   private readonly defaultCorrectionLegend: any = DEFAULT_CORRECTION_LEGEND;
   hasAssignmentRubric = false;
   private assignmentRubricPresenceId: string | null = null;
+  /** The check for a rubric failed and found none, so "no rubric" may be wrong: check again before opening an empty editor. */
+  private rubricCheckFailed = false;
   draftComparisonRefreshKey = 0;
   private draftComparisonCompletionIdentity: string | null = null;
 
@@ -419,6 +421,7 @@ export class StudentSubmissionPages {
 
   }
 
+  /** Rejects when the assignment can't be read: what the editor holds then stays, never replaced by an older or empty copy. */
   private async hydrateRubricDesignerFromAssignmentThenFeedback(): Promise<void> {
     const submission: any = this.currentSubmission;
     const assignmentRaw: any = submission && submission.assignment;
@@ -427,19 +430,14 @@ export class StudentSubmissionPages {
       : (assignmentRaw && typeof assignmentRaw === 'object' ? String(assignmentRaw._id || assignmentRaw.id || '') : '');
 
     if (assignmentId && assignmentId.trim().length) {
-      try {
-        const a: BackendAssignment = await this.assignmentApi.getAssignmentByIdForTeacher(assignmentId.trim());
-        this.hasAssignmentRubric = hasMeaningfulAssignmentRubric(a);
-        this.assignmentRubricPresenceId = assignmentId.trim();
-        const d = this.parseRubricDesignerFromRubricsField((a as any)?.rubrics, (a as any)?.title)
-          || this.parseLegacyRubricDesigner((a as any)?.rubric, (a as any)?.title);
-        if (d) {
-          this.applyRubricDesignerToState(d);
-          return;
-        }
-      } catch (err: any) {
-        const msg = err?.error?.message || err?.message || 'Please try again';
-        this.alert.showError('Failed to load assignment rubric', msg);
+      const a: BackendAssignment = await this.assignmentApi.getAssignmentByIdForTeacher(assignmentId.trim());
+      this.hasAssignmentRubric = hasMeaningfulAssignmentRubric(a);
+      this.assignmentRubricPresenceId = assignmentId.trim();
+      const d = this.parseRubricDesignerFromRubricsField((a as any)?.rubrics, (a as any)?.title)
+        || this.parseLegacyRubricDesigner((a as any)?.rubric, (a as any)?.title);
+      if (d) {
+        this.applyRubricDesignerToState(d);
+        return;
       }
     }
 
@@ -454,12 +452,14 @@ export class StudentSubmissionPages {
       : String(assignmentRaw?._id || assignmentRaw?.id || this.assignmentId || '').trim();
     if (!assignmentId) {
       this.hasAssignmentRubric = false;
+      this.rubricCheckFailed = false;
       this.assignmentRubricPresenceId = null;
       return;
     }
     if (this.assignmentRubricPresenceId === assignmentId) return;
 
     this.hasAssignmentRubric = false;
+    this.rubricCheckFailed = false;
     this.assignmentRubricPresenceId = assignmentId;
     try {
       const assignment = await this.assignmentApi.getAssignmentByIdForTeacher(assignmentId);
@@ -468,6 +468,8 @@ export class StudentSubmissionPages {
     } catch {
       if (this.assignmentRubricPresenceId !== assignmentId) return;
       this.hasAssignmentRubric = hasMeaningfulAssignmentRubric(assignmentRaw);
+      this.rubricCheckFailed = !this.hasAssignmentRubric;
+      this.assignmentRubricPresenceId = null;   // checked again with the next submission
     }
   }
 
@@ -580,6 +582,7 @@ export class StudentSubmissionPages {
         maxPoints: Number(l?.maxPoints) || 0
       })),
       criteria: criteria.map((c: any) => ({
+        ...(c?.id ? { id: String(c.id) } : {}),
         title: typeof c?.title === 'string' ? String(c.title) : '',
         weight: c.weight,
         cells: Array.isArray(c?.cells) ? c.cells.map((x: any) => String(x ?? '')) : []
@@ -639,11 +642,14 @@ export class StudentSubmissionPages {
 
       if (!assignmentId.trim()) throw new Error('Assignment is required to save a rubric.');
       this.applyRubricDesignerToState(designer);
-      await this.hydrateRubricDesignerFromAssignmentThenFeedback();
-      await this.refreshRetriedAnalysis(submissionId);
+      // The rubric is saved. If only a reload fails, the saved rubric stays and it is not reported as a failed save.
+      await this.hydrateRubricDesignerFromAssignmentThenFeedback().catch(() => undefined);
+      const refreshed = await this.refreshRetriedAnalysis(submissionId)
+        .then(() => true, () => this.currentSubmission?._id !== submissionId);
 
       this.recomputeRubricFeedbackItems();
-      this.alert.showToast('Rubric saved', 'success');
+      if (refreshed) this.alert.showToast('Rubric saved', 'success');
+      else this.alert.showWarning('Rubric saved', "The results on this page couldn't be refreshed. Reload the page to see the latest.");
       this.closeRubricDesignerDialog();
     } catch (err: any) {
       this.alert.showError('Save rubric failed', err?.error?.message || err?.message || 'Please try again');
@@ -3783,7 +3789,7 @@ export class StudentSubmissionPages {
 
 
 
-  rubricCriteriaRows: Array<{ title: string; weight?: number; cells: string[] }> = [];
+  rubricCriteriaRows: Array<{ id?: string; title: string; weight?: number; cells: string[] }> = [];
 
 
 
@@ -3890,6 +3896,7 @@ export class StudentSubmissionPages {
 
 
 
+        ...(r.id ? { id: r.id } : {}),
         title: normalizeCriteriaTitle(r.title),
         weight: r.weight,
 
@@ -7274,6 +7281,16 @@ export class StudentSubmissionPages {
 
 
 
+    if (this.rubricCheckFailed) {
+      const submission = this.currentSubmission;
+      await this.loadAssignmentRubricPresence(submission);
+      if (this.currentSubmission !== submission) return;
+      if (this.rubricCheckFailed) {
+        this.alert.showError('Failed to load assignment rubric', "We couldn't check this assignment's rubric. Please try again.");
+        return;
+      }
+    }
+
     this.showDialog = true;
 
     if (!this.hasAssignmentRubric) {
@@ -7287,7 +7304,14 @@ export class StudentSubmissionPages {
 
 
 
-    await this.hydrateRubricDesignerFromAssignmentThenFeedback();
+    try {
+      await this.hydrateRubricDesignerFromAssignmentThenFeedback();
+    } catch (err: any) {
+      // Closed: an empty or older rubric here could be saved over the real one.
+      this.closeRubricDesignerDialog();
+      this.alert.showError('Failed to load assignment rubric', err?.error?.message || err?.message || 'Please try again');
+      return;
+    }
 
 
 
