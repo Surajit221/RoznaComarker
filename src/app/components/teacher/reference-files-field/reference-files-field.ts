@@ -11,6 +11,7 @@ import {
 } from '../../../api/reference-files-api.service';
 import { AlertService } from '../../../services/alert.service';
 import { UnsavedWorkRegistry } from '../../../core/app-update/unsaved-work';
+import { ModalDialog } from '../../../shared/modal-dialog/modal-dialog';
 import { RubricDesignerModal } from '../rubric-designer-modal/rubric-designer-modal';
 import type { RubricDesigner } from '../../../models/submission-feedback.model';
 
@@ -22,12 +23,15 @@ export interface PendingReferenceFile {
 export interface ReferenceUploadSummary { uploaded: ReferenceFileView[]; failed: { name: string; message: string }[] }
 /** How the rubric step of a save ended: finished (or there was none), skipped by the teacher, or stopped by the time limit. */
 export type RubricStepOutcome = 'done' | 'skipped' | 'timeout';
+/** How "no rubric was added" ended: not needed, a rubric was applied, or "Not now". */
+export type MissingRubricOutcome = 'none' | 'applied' | 'later';
 
 /** The rubric draft is an AI call that can take minutes: the wait shows after a second, and stops after 150 s. */
 export const RUBRIC_WAIT_NOTICE_MS = 1000;
 export const RUBRIC_DRAFT_TIMEOUT_MS = 150_000;
 export const RUBRIC_WAIT_MESSAGE = 'Turning your file into a rubric draft… this can take a minute or two';
-export const RUBRIC_DRAFT_TIMEOUT_MESSAGE = "We couldn't prepare the rubric draft in time. You can try again from Edit.";
+const DRAFT_TIMEOUT = "We couldn't prepare the rubric draft in time.";
+export const RUBRIC_DRAFT_TIMEOUT_MESSAGE = `${DRAFT_TIMEOUT} You can try again from Edit.`;
 
 const ALLOWED = new Set(['.pdf', '.doc', '.docx', '.pptx']);
 const OLD_POWERPOINT = new Set(['.ppt', '.pps', '.pot']);
@@ -45,7 +49,7 @@ const requestId = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toSt
 @Component({
   selector: 'app-reference-files-field',
   standalone: true,
-  imports: [CommonModule, RubricDesignerModal],
+  imports: [CommonModule, ModalDialog, RubricDesignerModal],
   templateUrl: './reference-files-field.html',
   styleUrl: './reference-files-field.css',
 })
@@ -54,7 +58,9 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
   /** The saved class or assignment; null while creating. */
   @Input() targetId: string | null = null;
   /** The rubric from a file was applied (assignment scope): the form refreshes its rubric display. */
-  @Output() rubricApplied = new EventEmitter<void>();
+  @Output() rubricApplied = new EventEmitter<RubricDesigner>();
+  /** Set by the form while it saves and will call offerMissingRubric: draft problems are shown there, not in popups. */
+  askAboutRubric = false;
 
   private api = inject(ReferenceFilesApiService);
   private document = inject(DOCUMENT);
@@ -68,7 +74,7 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
   private injector = inject(Injector);
   @ViewChild('skipButton') private skipButton?: ElementRef<HTMLButtonElement>;
   private readonly uid = nextId++;
-  readonly ids = { heading: `reference-files-${this.uid}`, help: `reference-files-help-${this.uid}`, input: `reference-files-input-${this.uid}` };
+  readonly ids = { heading: `reference-files-${this.uid}`, help: `reference-files-help-${this.uid}`, missing: `reference-files-missing-${this.uid}`, input: `reference-files-input-${this.uid}` };
   readonly accept = '.pdf,.doc,.docx,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
   readonly config = signal<ReferenceFilesConfig>(REFERENCE_FILES_OFF);
@@ -88,6 +94,14 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
   readonly removing = signal<string | null>(null);
   readonly review = signal<{ file: ReferenceFileView; draft: RubricDesigner; hasExisting: boolean } | null>(null);
   readonly reviewSaving = signal(false);
+  /** Why the last rubric draft of a file failed, by file id. */
+  readonly draftProblems = signal<Record<string, string>>({});
+  readonly waitMessage = RUBRIC_WAIT_MESSAGE;
+  /** "No rubric was added": the uploaded files it asks about, or null when it is closed. The review editor takes its place while open. */
+  private readonly missing = signal<string[] | null>(null);
+  readonly missingFiles = computed(() => this.files().filter(file => this.missing()?.includes(file.id)));
+  readonly missingOpen = computed(() => this.missing() !== null && !this.review());
+  private missingDone: ((outcome: MissingRubricOutcome) => void) | null = null;
 
   readonly active = computed(() => this.pending().filter(entry => entry.state !== 'failed'));
   readonly count = computed(() => this.files().length + this.active().length);
@@ -120,6 +134,11 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
   private waitShown = false;
 
   constructor() {
+    // "No rubric was added" (also when it returns after a review): focus starts on its title.
+    effect(() => {
+      if (!this.missingOpen()) return;
+      untracked(() => afterNextRender(() => this.document.getElementById(this.ids.missing)?.focus(), { injector: this.injector }));
+    });
     // Focus follows the rubric wait: to Skip when it appears; when it goes, to the file's "Use as rubric" button if focus was left nowhere.
     effect(() => {
       const shown = this.rubricWait();
@@ -167,6 +186,7 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
     if (this.pollTimer) clearTimeout(this.pollTimer);
     this.stopWaitingNow?.();
     this.reviewDone?.();
+    this.endMissing('later');
     this.unsaved.clear(this.unsavedKey);
   }
 
@@ -370,7 +390,7 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
    * asks first. One file at a time; a "No" is remembered on this device.
    */
   private offerRubric(): Promise<void> {
-    if (!this.isAssignment() || this.rubricFlow) return this.rubricFlow ?? Promise.resolve();
+    if (!this.isAssignment() || this.rubricFlow || this.missing()) return this.rubricFlow ?? Promise.resolve();
     const dismissed = this.dismissed();
     const next = this.files().find(file => file.status === 'ready' && !file.rubricAppliedAt && this.watched.has(file.id) && !this.handled.has(file.id)
       && !dismissed.has(file.id) && (file.markedAsRubric || file.rubricSuggestion?.looksLikeRubric));
@@ -384,6 +404,39 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
       }
       await this.reviewFile(next);
     });
+  }
+
+  /**
+   * Assignment create flow, after the rubric step applied nothing: says so and asks what to do with the files just uploaded. Files the
+   * teacher already said are not a rubric are left out; with none left, nothing is asked.
+   */
+  offerMissingRubric(uploadedIds: string[]): Promise<MissingRubricOutcome> {
+    const dismissed = this.dismissed();
+    const ids = this.files().filter(file => uploadedIds.includes(file.id) && !dismissed.has(file.id)).map(file => file.id);
+    if (this.destroyed || !ids.length) return Promise.resolve('none');
+    for (const id of ids) this.handled.add(id);   // asked here: nothing opens by itself later
+    this.missing.set(ids);
+    return new Promise(resolve => { this.missingDone = resolve; });
+  }
+
+  /** "Not now": also stops a draft in progress. */
+  missingLater(): void { this.stopDraft('skipped'); this.endMissing('later'); }
+
+  private endMissing(outcome: MissingRubricOutcome): void {
+    this.missing.set(null);
+    const done = this.missingDone; this.missingDone = null; done?.(outcome);
+  }
+
+  /** Escape is "Not now"; Tab stays inside. The dialog behind has its own key rules, so it never sees these keys. */
+  onMissingKeydown(event: KeyboardEvent): void {
+    event.stopPropagation();
+    if (event.key === 'Escape') { event.preventDefault(); this.missingLater(); return; }
+    if (event.key !== 'Tab') return;
+    const buttons = Array.from((event.currentTarget as HTMLElement).querySelectorAll('button'));
+    const active = this.document.activeElement as HTMLButtonElement;
+    const index = buttons.indexOf(active);
+    const target = event.shiftKey ? (index <= 0 ? buttons.at(-1) : null) : (index === buttons.length - 1 ? buttons[0] : null);
+    if (target) { event.preventDefault(); target.focus(); }
   }
 
   /** The rubric step in progress (question, draft or review), so a save flow waits for it instead of closing the form under it. */
@@ -419,6 +472,7 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
     const stopped = new Promise<null>(resolve => { stop = () => resolve(null); });
     this.activeDraft = { abort, stop };
     this.lastDraftFileId = file.id;
+    this.setDraftProblem(file.id, '');
     this.drafting.set(file.id);
     const notice = setTimeout(() => this.draftSlow.set(true), RUBRIC_WAIT_NOTICE_MS);
     const limit = setTimeout(() => this.stopDraft('timeout'), RUBRIC_DRAFT_TIMEOUT_MS);
@@ -429,11 +483,15 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
     this.activeDraft = null;
     this.endDraft();
     if ('error' in answer) {
-      this.alert.showError('This file could not be used as a rubric', referenceError(answer.error).message);
+      const message = referenceError(answer.error).message;
+      this.setDraftProblem(file.id, message);
+      if (!this.askAboutRubric) this.alert.showError('This file could not be used as a rubric', message);
       return null;
     }
     return answer.draft;
   }
+
+  private setDraftProblem(id: string, message: string): void { this.draftProblems.update(problems => ({ ...problems, [id]: message })); }
 
   private endDraft(): void { this.drafting.set(null); this.draftSlow.set(false); }
 
@@ -445,8 +503,9 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
     active.abort.abort();
     active.stop();
     this.endDraft();
+    if (reason === 'timeout' && this.lastDraftFileId) this.setDraftProblem(this.lastDraftFileId, DRAFT_TIMEOUT);
     if (this.savingStep()) this.stepOutcome = reason === 'timeout' ? 'timeout' : 'skipped';
-    else if (reason === 'timeout') this.alert.showWarning('Rubric draft not ready', RUBRIC_DRAFT_TIMEOUT_MESSAGE);
+    else if (reason === 'timeout' && !this.askAboutRubric) this.alert.showWarning('Rubric draft not ready', RUBRIC_DRAFT_TIMEOUT_MESSAGE);
   }
 
   /** After the wait: focus that was on Skip (now gone) goes to the file's "Use as rubric" button, or Add files. The review editor keeps its own. */
@@ -482,7 +541,8 @@ export class ReferenceFilesField implements OnInit, OnChanges, AfterViewInit, On
       this.alert.showToast(replace ? 'Rubric replaced' : 'Rubric applied', 'success');
       this.files.update(list => list.map(file => (file.id === current.file.id ? { ...file, rubricAppliedAt: new Date().toISOString() } : file)));
       this.closeReview();
-      this.rubricApplied.emit();
+      this.rubricApplied.emit(designer);
+      this.endMissing('applied');
     } catch (error) {
       this.alert.showError('Rubric not applied', referenceError(error).message);
     } finally { this.reviewSaving.set(false); }

@@ -3,12 +3,16 @@ import { HttpTestingController, type TestRequest } from '@angular/common/http/te
 
 import { DetailMyClassesPages } from './detail-my-classes-pages';
 import { RubricDesignerModal } from '../../../../components/teacher/rubric-designer-modal/rubric-designer-modal';
+import { AssignmentForm } from './assignment-form/assignment-form';
+import { RubricLibraryStateService } from '../../../../services/rubric-library-state.service';
+import type { SavedRubric } from '../../../../api/rubric-api.service';
 import { GuestSubmissionFeature } from '../../../../services/guest-submission-feature.service';
 import { AlertService } from '../../../../services/alert.service';
 import type { BackendAssignment } from '../../../../api/assignment-api.service';
 import { authenticatedUserProviders, httpTestingProviders, referenceFilesOffProviders, routedComponentProviders } from '../../../../../testing/standalone-test-providers';
 
-// The class page's rubric editor: the teacher's work survives every failed action, and an imported rubric keeps its weights.
+// The class page's rubric editor: the teacher's work survives every failed action, an imported rubric keeps its
+// weights, and a rubric chosen in the library opens for the next assignment.
 // Real templates and HTTP requests (mocked answers), made-up data.
 describe('DetailMyClassesPages rubric editor', () => {
   let fixture: ComponentFixture<DetailMyClassesPages>, page: DetailMyClassesPages, http: HttpTestingController;
@@ -159,4 +163,94 @@ describe('DetailMyClassesPages rubric editor', () => {
     editor().onSaveRubric(); await settle();
     expect(request('PATCH', '/assignments/a1').request.body.rubrics.criteria.map((row: { id: string }) => row.id)).toEqual(['old-0', 'old-1', 'old-2']);
   });
+
+  describe('after an assignment is created', () => {
+    const CHOSEN = (): SavedRubric => ({ _id: 'lib-1', name: 'My rubric', rubricData: { totalPoints: 100,
+      criteria: TITLES.map((name, i) => ({ id: `lib-${i}`, name, weight: [40, 40, 20][i], levels: levels(name) })) } }) as SavedRubric;
+    const LIBRARY = [['Content', 40], ['Structure', 40], ['Grammar', 20]];
+    const library = () => TestBed.inject(RubricLibraryStateService);
+    const created = (value: object = {}) => ({ _id: 'a1', title: 'Essay', resourceType: 'essay', ...value }) as unknown as BackendAssignment;
+    const loadRequests = () => http.match(req => req.url.endsWith('/assignments/teacher/a1')).length;
+    let before: string | null;
+
+    beforeEach(async () => {
+      before = localStorage.getItem('backend_jwt');
+      // A made-up, unsigned sign-in token: the chosen rubric belongs to this teacher.
+      localStorage.setItem('backend_jwt', ['{}', JSON.stringify({ sub: 'teacher-1', exp: Math.floor(Date.now() / 1000) + 3600 }), 'x'].map(part => btoa(part)).join('.'));
+      await create();
+    });
+    afterEach(() => { if (before === null) localStorage.removeItem('backend_jwt'); else localStorage.setItem('backend_jwt', before); });
+
+    it('a rubric chosen with "Use" in the library opens for review and is saved only when the teacher applies it', async () => {
+      library().useForNextAssignment(CHOSEN());
+      await page.onAssignmentCreated(created()); await settle();
+      expect(loadRequests()).toBe(0);                    // nothing to wait for, so a 429 cannot lose the choice
+      expect(page.selectedRubricAssignmentId).toBe('a1');
+      expect(editor().rubricDesignerTitle).toBe('My rubric');
+      expect(rows()).toEqual(LIBRARY);
+      // Only one popup shows at a time: a toast here would close the form's warning (such as "some files were not added").
+      expect(TestBed.inject(AlertService).showToast).not.toHaveBeenCalled();
+      http.expectNone(req => req.method === 'PATCH');
+      editor().onSaveRubric(); await settle();
+      const sent = request('PATCH', '/assignments/a1');
+      expect(sent.request.body.rubrics.criteria.map((row: { name: string; weight: number }) => [row.name, row.weight])).toEqual(LIBRARY);
+      tooMany(sent); await settle();
+      expect(rows()).toEqual(LIBRARY);                   // and a refused save keeps it
+      expect(library().chosenForAssignment()).toBeNull();
+    });
+
+    it('changing the copy never changes the library rubric', async () => {
+      const chosen = CHOSEN();
+      library().useForNextAssignment(chosen);
+      await page.onAssignmentCreated(created()); await settle();
+      editor().rubricCriteriaRows[0].cells[0] = 'Changed';
+      page.selectedRubricDesigner!.criteria[0].cells[0] = 'Changed';
+      expect(chosen.rubricData.criteria[0].levels[0].description).toBe('Content high');
+    });
+
+    it('the choice is used for one assignment only', async () => {
+      library().useForNextAssignment(CHOSEN());
+      await page.onAssignmentCreated(created()); await settle();
+      editor().closeDialog(); await settle();
+      const next = page.onAssignmentCreated(created()); await settle();
+      request('GET', '/assignments/teacher/a1').flush({ success: true, data: created() }); await next; await settle();
+      expect(rows()).toEqual([['', null]]);
+    });
+
+    it('it waits when the new assignment does not take it: speaking, or a rubric already applied from a file', async () => {
+      library().useForNextAssignment(CHOSEN());
+      await page.onAssignmentCreated(created({ resourceType: 'speaking' }));
+      await page.onAssignmentCreated(created({ rubrics: saved().rubrics })); await settle();
+      expect(page.showRubricDialog).toBeFalse();
+      expect(library().chosenForAssignment()?._id).toBe('lib-1');
+    });
+
+    it('"Not now" about an uploaded file opens no editor and sends nothing', async () => {
+      await page.onAssignmentCreated(created(), true); await settle();
+      expect(page.showRubricDialog).toBeFalse();
+      expect(loadRequests()).toBe(0);
+    });
+
+    it('without a choice, the empty editor opens as before', async () => {
+      const done = page.onAssignmentCreated(created()); await settle();
+      request('GET', '/assignments/teacher/a1').flush({ success: true, data: created() }); await done; await settle();
+      expect(page.showRubricDialog).toBeTrue();
+      expect(rows()).toEqual([['', null]]);
+    });
+  });
+
+  for (const desktop of [true, false]) {
+    it(`(${desktop ? 'desktop' : 'phone/tablet'}) the form tells the page when the teacher answered "Not now"`, async () => {
+      await create(desktop);
+      if (desktop) page.showDialog = true; else page.openSheetAssignment = true;
+      await settle();
+      const form = fixture.debugElement.query(el => el.componentInstance instanceof AssignmentForm).componentInstance as AssignmentForm;
+      const handler = spyOn(page, 'onAssignmentCreated').and.resolveTo();
+      for (const postponed of [true, false]) {
+        form.rubricPostponed = postponed;
+        form.created.emit(saved());
+        expect(handler.calls.mostRecent().args[1]).toBe(postponed);
+      }
+    });
+  }
 });

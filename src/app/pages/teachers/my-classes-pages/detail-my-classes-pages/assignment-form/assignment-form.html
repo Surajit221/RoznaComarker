@@ -140,7 +140,7 @@
 
   <!-- Reference files for AI marking: writing assignments only; shown only when the backend has the feature on. -->
   @if (!isResourceAssignment) {
-  <app-reference-files-field scope="assignment" [targetId]="assignment?._id || null" (rubricApplied)="onReferenceRubricApplied()"></app-reference-files-field>
+  <app-reference-files-field scope="assignment" [targetId]="assignment?._id || null" (rubricApplied)="onReferenceRubricApplied($event)"></app-reference-files-field>
   }
 
   @if (!isResourceAssignment && assignment?._id) {

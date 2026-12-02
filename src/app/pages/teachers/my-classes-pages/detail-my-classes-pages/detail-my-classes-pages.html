@@ -338,7 +338,7 @@
     <app-assignment-form #modalWritingForm [class.hidden]="speaking.hideWritingForm()"
       [classId]="classId"
       [assignment]="selectedAssignmentForEdit"
-      (created)="onAssignmentCreated($event)"
+      (created)="onAssignmentCreated($event, modalWritingForm.rubricPostponed)"
       (updated)="onAssignmentUpdated($event)"
       (closed)="requestCloseCreateAssignment('modal', 'cancel')"
     ></app-assignment-form>
@@ -710,7 +710,7 @@
     <app-assignment-form #assignmentSheetForm [class.hidden]="speaking.hideWritingForm()"
       [classId]="classId"
       [assignment]="selectedAssignmentForEdit"
-      (created)="onAssignmentCreated($event)"
+      (created)="onAssignmentCreated($event, assignmentSheetForm.rubricPostponed)"
       (updated)="onAssignmentUpdated($event)"
       (closed)="requestCloseCreateAssignment('sheet', 'cancel')"
     ></app-assignment-form>
