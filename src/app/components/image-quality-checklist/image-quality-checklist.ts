@@ -22,7 +22,7 @@ import { AnalysisProgress } from '../analysis-progress/analysis-progress';
                 [class.bx-x-circle]="check.status === 'fail'"
                 [class.bx-info-circle]="check.status === 'unavailable'" aria-hidden="true"></i>
               <div><span class="label">{{ check.label }} — {{ check.status === 'pass' ? 'Passed' :
-                check.id === 'handwritingReadability' ? (check.status === 'checking' ? 'Checking' : check.status === 'fail' ? 'Needs a clearer image' : 'Temporarily unavailable') :
+                check.id === 'handwritingReadability' ? (check.status === 'checking' ? 'Checking' : check.status === 'fail' ? (result.sourceReadErrorCode === 'OCR_GPT_SOURCE_NO_WRITING' ? 'No readable writing found' : 'Needs a clearer image') : 'Temporarily unavailable') :
                 check.status === 'fail' ? 'Needs attention' : check.required ? 'Could not check' : 'Check yourself' }}</span>
                 @if (check.id === 'handwritingReadability' && handwritingChecking) {
                   <span class="reading-spinner" aria-hidden="true"></span>
@@ -37,13 +37,13 @@ import { AnalysisProgress } from '../analysis-progress/analysis-progress';
       @if (result?.processingProgress) {
         <app-analysis-progress [progress]="result?.processingProgress || null" [showCompleted]="true" [preflight]="true" />
       } @else if (handwritingChecking) {
-        <div class="reading-progress" role="progressbar" aria-label="Checking handwriting readability">
+        <div class="reading-progress" role="progressbar" aria-label="Checking that the writing can be read">
           <span></span>
         </div>
         <p class="reading-stage" role="status" aria-live="polite" aria-atomic="true">{{ stageMessage }}</p>
         <p class="reading-help">You can leave this open while we check, or cancel to choose another image.</p>
       }
-      @if (!result?.processingProgress && result?.sourceReadStatus !== 'FAILED_SERVICE' && result?.sourceReadStatus !== 'FAILED_IMAGE') { <p class="status" role="status" aria-live="polite" aria-atomic="true">{{ checking ? (handwritingChecking ? 'Checking handwriting readability...' : queued ? 'Waiting to check this file...' : 'Checking image quality...') :
+      @if (!result?.processingProgress && result?.sourceReadStatus !== 'FAILED_SERVICE' && result?.sourceReadStatus !== 'FAILED_IMAGE') { <p class="status" role="status" aria-live="polite" aria-atomic="true">{{ checking ? (handwritingChecking ? 'Checking that the writing can be read...' : queued ? 'Waiting to check this file...' : 'Checking image quality...') :
         error ? error : result?.sourceReadStatus === 'FAILED_SERVICE' ? (result?.message || 'Handwriting verification is temporarily unavailable. Please try again.') : result?.ready ? (result?.sourceReadStatus === 'PASSED' ? 'Image checks complete. Ready to submit.' : 'Basic image checks passed. Review the items marked Check yourself before uploading.') :
         'Image needs attention. Retry the check or replace this photo.' }}</p> }
     </section>
@@ -74,7 +74,7 @@ export class ImageQualityChecklist {
   @Input() checking = false;
   @Input() queued = false;
   @Input() error?: string;
-  get stageMessage(): string { return this.handwritingChecking ? 'Image checks passed. Reading handwriting...' : ''; }
+  get stageMessage(): string { return this.handwritingChecking ? 'Image checks passed. Reading the page...' : ''; }
 
   get handwritingChecking(): boolean {
     return this.checking && this.result?.sourceReadStatus === 'CHECKING';

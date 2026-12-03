@@ -34,3 +34,33 @@ describe('ImageQualityChecklist progress',()=>{
     if(!passed)expect(fixture.nativeElement.textContent).not.toContain('100%');
   });
 });
+
+describe('ImageQualityChecklist wording for typed and handwritten pages',()=>{
+  const NO_WRITING="We couldn't find any readable writing on this page. Upload a clear photo or file of the student's work.";
+  const failed=(code:string,message:string):ImagePreflightResult=>({ready:false,basicChecksPassed:true,sourceReadRequired:true,sourceReadStatus:'FAILED_IMAGE',
+    sourceReadErrorCode:code,message,checks:[{id:'handwritingReadability',label:'Writing can be read',required:true,status:'fail',message}]});
+  const render=(result:ImagePreflightResult,checking=false)=>{
+    const fixture=TestBed.createComponent(ImageQualityChecklist);
+    fixture.componentRef.setInput('checking',checking);fixture.componentRef.setInput('result',result);fixture.detectChanges();return fixture;
+  };
+  it('a page with no readable writing says so, not "Needs a clearer image"',()=>{
+    const text=render(failed('OCR_GPT_SOURCE_NO_WRITING',NO_WRITING)).nativeElement.textContent;
+    expect(text).toContain('Writing can be read — No readable writing found');
+    expect(text).toContain(NO_WRITING);
+    expect(text).not.toContain('Needs a clearer image');
+  });
+  it('any other unreadable page still asks for a clearer image',()=>{
+    const text=render(failed('OCR_GPT_SOURCE_UNCERTAIN','Some handwriting could not be read confidently. Please upload a clearer image.')).nativeElement.textContent;
+    expect(text).toContain('Needs a clearer image');
+    expect(text).not.toContain('No readable writing found');
+  });
+  it('the reading step is worded for typed and handwritten pages alike',()=>{
+    const fixture=render({ready:false,basicChecksPassed:true,sourceReadRequired:true,sourceReadStatus:'CHECKING',
+      checks:[{id:'handwritingReadability',label:'Writing can be read',required:true,status:'checking'}]},true);
+    const element:HTMLElement=fixture.nativeElement;
+    expect(element.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Checking that the writing can be read');
+    expect(element.querySelector('.reading-stage')!.textContent!.trim()).toBe('Image checks passed. Reading the page...');
+    expect(element.querySelector('.status')!.textContent!.trim()).toBe('Checking that the writing can be read...');
+    expect(element.textContent!.toLowerCase()).not.toContain('handwriting');
+  });
+});
