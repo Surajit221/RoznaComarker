@@ -36,16 +36,34 @@ export const ERROR_TEXT: Readonly<Record<string, string>> = {
   SIMILARITY_REVISION_CONFLICT: 'This report changed and has been reloaded.'
 };
 
+const RUBRILO_ONLY = 'Compared with other essays in Rubrilo only';
+const UNAVAILABLE = `The internet check is unavailable right now. ${RUBRILO_ONLY}.`;
+/** Why an internet check was not sent (state skipped), by reason. */
+const SKIPPED_TEXT: Readonly<Record<string, string>> = {
+  daily_spend_reached: `${RUBRILO_ONLY}: today's internet check limit was reached.`,
+  monthly_credits_reached: `${RUBRILO_ONLY}: this month's internet check limit was reached.`,
+  too_long_for_internet: `${RUBRILO_ONLY}: this essay is too long for the internet check.`,
+  out_of_credits: `${RUBRILO_ONLY}: the internet check has no credits left.`,
+  service_unavailable: UNAVAILABLE
+};
+/** A completed internet check that is not a full new result, by reason. */
+const COMPLETED_TEXT: Readonly<Record<string, string>> = {
+  partial_results: 'The internet check returned only part of its results: some internet matches may be missing.',
+  reused_unchanged_text: 'This essay has not changed since its last internet check, so those internet results are shown again.'
+};
+const byReason = (table: Readonly<Record<string, string>>, reason: string | null): string | undefined =>
+  reason && Object.prototype.hasOwnProperty.call(table, reason) ? table[reason] : undefined;
+
 export function externalNote(state: string, reason: string | null): string {
   switch (state) {
-    case 'not_permitted': return 'Compared with other essays in Rubrilo only: this essay was submitted before the similarity notice.';
-    case 'not_configured': return 'Compared with other essays in Rubrilo only.';
-    case 'skipped': return reason === 'daily_spend_reached'
-      ? 'Compared with other essays in Rubrilo only: today\'s internet check limit was reached.' : 'Compared with other essays in Rubrilo only.';
+    case 'not_permitted': return `${RUBRILO_ONLY}: this essay was submitted before the similarity notice.`;
+    case 'not_configured': return `${RUBRILO_ONLY}.`;
+    case 'skipped': return byReason(SKIPPED_TEXT, reason) ?? `${RUBRILO_ONLY}.`;
     case 'submitted': case 'pending': return 'Rubrilo comparison done. The internet check is still running.';
-    case 'failed': return reason === 'service_unavailable'
-      ? 'The internet check is unavailable right now. Compared with other essays in Rubrilo only.' : 'The internet check could not be completed. Compared with other essays in Rubrilo only.';
-    case 'expired': return 'The internet check did not finish. Compared with other essays in Rubrilo only.';
+    case 'failed': return reason === 'service_unavailable' ? UNAVAILABLE
+      : reason === 'out_of_credits' ? `The internet check has no credits left. ${RUBRILO_ONLY}.` : `The internet check could not be completed. ${RUBRILO_ONLY}.`;
+    case 'expired': return `The internet check did not finish. ${RUBRILO_ONLY}.`;
+    case 'completed': return byReason(COMPLETED_TEXT, reason) ?? '';
     default: return '';
   }
 }
