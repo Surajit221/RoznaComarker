@@ -19,6 +19,18 @@ export function originText(source: Pick<SimilaritySource, 'origin' | 'label'>): 
   const text = source.origin && Object.prototype.hasOwnProperty.call(ORIGIN_TEXT, source.origin) ? ORIGIN_TEXT[source.origin] : '';
   return text && text !== source.label ? text : '';
 }
+/** Why a found source was not compared, when exclusions removed its matched words (the same words as the PDF, backend pdfHtml.js). */
+export const NOT_COMPARED_TEXT: Readonly<Record<string, string>> = {
+  excluded_quotes: 'Matched text excluded: inside quotation marks',
+  excluded_assignment_material: 'Matched text excluded: from the assignment material'
+};
+/** The line for a source that was not compared: its reason, else "Found but not compared" (with the provider's count); '' when compared. */
+export function notComparedText(source: Pick<SimilaritySource, 'compared' | 'approxWords' | 'notComparedReason'>): string {
+  if (source.compared) return '';
+  const reason = source.notComparedReason;
+  if (reason && Object.prototype.hasOwnProperty.call(NOT_COMPARED_TEXT, reason)) return NOT_COMPARED_TEXT[reason];
+  return `Found but not compared${source.approxWords ? ` (about ${source.approxWords} words)` : ''}`;
+}
 export const overallText = (percent: number, matchedWords: number): string => (percent === 0 && matchedWords > 0 ? '<1%' : `${percent}%`);
 
 export const NOT_ELIGIBLE_TEXT: Readonly<Record<string, string>> = {
