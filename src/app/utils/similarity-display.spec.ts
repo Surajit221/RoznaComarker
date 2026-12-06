@@ -1,4 +1,4 @@
-import { flowText, originText, scrollWithin } from './similarity-display';
+import { externalNote, flowText, originText, scrollWithin } from './similarity-display';
 
 describe('flowText (display only: the essay as flowing paragraphs, same length, same offsets)', () => {
   it('turns a single line break into a space and keeps the length', () => {
@@ -81,5 +81,46 @@ describe('originText (the source type under its name)', () => {
     expect(t('removed', 'A submission that was removed')).toBe('');
     expect(t(undefined)).toBe('');
     expect(t('teacher_x')).toBe('');
+  });
+});
+
+describe('externalNote (the internet check line under the result; never a provider name)', () => {
+  const ONLY = 'Compared with other essays in Rubrilo only';
+  it('a check skipped before it was sent says why', () => {
+    expect(externalNote('skipped', 'daily_spend_reached')).toBe(`${ONLY}: today's internet check limit was reached.`);
+    expect(externalNote('skipped', 'monthly_credits_reached')).toBe(`${ONLY}: this month's internet check limit was reached.`);
+    expect(externalNote('skipped', 'too_long_for_internet')).toBe(`${ONLY}: this essay is too long for the internet check.`);
+    expect(externalNote('skipped', 'out_of_credits')).toBe(`${ONLY}: the internet check has no credits left.`);
+    expect(externalNote('skipped', 'service_unavailable')).toBe(`The internet check is unavailable right now. ${ONLY}.`);
+    expect(externalNote('skipped', null)).toBe(`${ONLY}.`);
+    expect(externalNote('skipped', 'something_else')).toBe(`${ONLY}.`);
+  });
+  it('a check that failed: out of credits and unavailable have their own line, anything else the general one', () => {
+    expect(externalNote('failed', 'out_of_credits')).toBe(`The internet check has no credits left. ${ONLY}.`);
+    expect(externalNote('failed', 'service_unavailable')).toBe(`The internet check is unavailable right now. ${ONLY}.`);
+    expect(externalNote('failed', 'no_repos_or_db_to_index')).toBe(`The internet check could not be completed. ${ONLY}.`);
+    expect(externalNote('failed', null)).toBe(`The internet check could not be completed. ${ONLY}.`);
+  });
+  it('a completed check: partial results and a reused result are named; a full new result needs no line', () => {
+    expect(externalNote('completed', 'partial_results')).toBe('The internet check returned only part of its results: some internet matches may be missing.');
+    expect(externalNote('completed', 'reused_unchanged_text')).toBe('This essay has not changed since its last internet check, so those internet results are shown again.');
+    expect(externalNote('completed', null)).toBe('');
+    expect(externalNote('completed', 'something_else')).toBe('');
+    // a reason that names an object property is still an unknown reason
+    expect(externalNote('completed', 'constructor')).toBe('');
+    expect(externalNote('skipped', 'toString')).toBe('Compared with other essays in Rubrilo only.');
+  });
+  it('the other states keep their lines', () => {
+    expect(externalNote('not_configured', null)).toBe(`${ONLY}.`);
+    expect(externalNote('not_permitted', null)).toBe(`${ONLY}: this essay was submitted before the similarity notice.`);
+    expect(externalNote('submitted', null)).toBe('Rubrilo comparison done. The internet check is still running.');
+    expect(externalNote('expired', null)).toBe(`The internet check did not finish. ${ONLY}.`);
+    expect(externalNote('none', null)).toBe('');
+  });
+  it('no line names a provider', () => {
+    const states = ['skipped', 'failed', 'completed', 'not_configured', 'expired'];
+    const reasons = [null, 'daily_spend_reached', 'monthly_credits_reached', 'too_long_for_internet', 'out_of_credits', 'service_unavailable', 'partial_results',
+      'reused_unchanged_text'];
+    for (const state of states) for (const reason of reasons) expect(externalNote(state, reason)).not.toMatch(/copyleaks|copyscape|provider|credit card/iu);
   });
 });
