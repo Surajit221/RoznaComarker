@@ -1,6 +1,6 @@
 <!-- One layout element and one router outlet for both views. Crossing 1024px changes classes and the chrome around the page, and never destroys the routed page or what is typed in it. -->
 <ng-container>
-  <div class="dashboard-shell" [class.dashboard-shell--desktop]="device.isDesktop()" [class.dashboard-shell--collapsed]="device.isDesktop() && sidebarCollapsed()" [ngClass]="device.isDesktop() ? 'flex h-screen' : 'min-h-screen bg-[#F3F3F3] flex flex-col'">
+  <div #shell class="dashboard-shell" [class.dashboard-shell--desktop]="device.isDesktop()" [class.dashboard-shell--collapsed]="device.isDesktop() && sidebarCollapsed()" [ngClass]="device.isDesktop() ? 'flex h-screen' : 'min-h-screen bg-[#F3F3F3] flex flex-col'">
     @if(device.isDesktop() && !isFullScreen()) {
     <aside class="desktop-sidebar hidden md:flex w-60 flex-col" aria-label="Main navigation">
       <div class="flex items-center justify-center h-16 px-4 mt-10">
@@ -198,19 +198,20 @@
     }
 
       <main class="dashboard-main" [ngClass]="device.isDesktop() ? 'flex-1 overflow-y-auto' : 'flex-1 overflow-auto'" [class.p-6]="device.isDesktop() && !isFullScreen()">
-        <div [ngClass]="device.isDesktop() ? 'contents' : { 'mt-20 px-4': !isFullScreen(), 'mobile-teacher-content': !isFullScreen() && showBottomNav() && role === 'teacher', 'pb-20': showBottomNav() && !isFullScreen() }">
+        <div [ngClass]="device.isDesktop() ? 'contents' : { 'mt-20 px-4': !isFullScreen(), 'mobile-teacher-content': !isFullScreen() && showBottomNav() && role === 'teacher', 'mobile-nav-clearance': showBottomNav() && !isFullScreen() }">
           <router-outlet></router-outlet>
         </div>
       </main>
 
     @if (!device.isDesktop() && showBottomNav() && !isFullScreen()) {
-    <nav class="fixed bottom-0 left-0 right-0 bg-[#F3F3F3] z-40">
-      <div class="grid grid-cols-4 justify-center items-center py-3">
+    <!-- One row, one column per item (4 to 6); its measured height is --mobile-bottom-nav-height (pages pad and place floating buttons by it). -->
+    <nav #mobileNav class="mobile-bottom-nav fixed bottom-0 left-0 right-0 bg-[#F3F3F3] z-40" aria-label="Main navigation">
+      <div class="mobile-bottom-nav__grid" [style.--mobile-nav-items]="mainMenuMobile.length">
         @for (menu of mainMenuMobile; track menu.path) {
-        <a [routerLink]="menu.path" routerLinkActive="text-teal-600 font-bold"
-          [routerLinkActiveOptions]="{ exact: false }" class="flex flex-col items-center text-gray-400">
-          <i class="{{ menu.icon }} text-lg"></i>
-          <span class="text-xs mt-1">{{ menu.name }}</span>
+        <a [routerLink]="menu.path" routerLinkActive="text-teal-600 font-bold" [attr.aria-label]="menu.name"
+          [routerLinkActiveOptions]="{ exact: false }" class="mobile-bottom-nav__link flex flex-col items-center text-gray-400">
+          <i class="{{ menu.icon }} text-lg" aria-hidden="true"></i>
+          <span class="mobile-bottom-nav__label mt-1">{{ menu.short || menu.name }}</span>
         </a>
         }
       </div>

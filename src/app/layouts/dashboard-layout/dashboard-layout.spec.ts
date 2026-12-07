@@ -14,7 +14,7 @@ import { RoleService } from '../../services/role.service';
 import { DashboardLayout } from './dashboard-layout';
 import { routedComponentProviders } from '../../../testing/standalone-test-providers';
 import { AccountStateService } from '../../services/account-state.service';
-import { InstitutionApiService } from '../../api/institution-api.service';
+import { InstitutionApiService, type InstitutionContext } from '../../api/institution-api.service';
 import { PricingCatalogStateService } from '../../services/pricing-catalog-state.service';
 
 describe('DashboardLayout subscription ownership', () => {
@@ -30,7 +30,8 @@ describe('DashboardLayout subscription ownership', () => {
     viewport: 'desktop' | 'mobile' = 'desktop',
     unreadCount = 0,
     realtimeNotifications = new Subject<BackendNotification>(),
-    creditApiOverrides: Record<string, any> = {}
+    creditApiOverrides: Record<string, any> = {},
+    institution: InstitutionContext | null = null
   ) {
     const realtimeEvents = new Subject<any>();
     const getMySubscription = jasmine.createSpy('getMySubscription').and.resolveTo({
@@ -111,7 +112,7 @@ describe('DashboardLayout subscription ownership', () => {
         },
         { provide: SubscriptionApiService, useValue: { getMySubscription, createCustomerPortal } },
         { provide: CreditsApiService, useValue: creditsApi },
-        { provide: InstitutionApiService, useValue: { getMine: () => Promise.resolve(null) } },
+        { provide: InstitutionApiService, useValue: { getMine: () => Promise.resolve(institution) } },
         { provide: PricingCatalogStateService, useValue: pricingCatalog },
         {
           provide: NotificationApiService,
@@ -288,14 +289,89 @@ describe('DashboardLayout subscription ownership', () => {
     const labels = links.map((link) => link.textContent?.trim());
     const reportsLink = links.find((link) => link.textContent?.trim() === 'Reports');
 
-    expect(labels).toEqual(['Dashboard', 'My Classes', 'Rubric Library', 'Reports', 'Profile']);
+    // short labels on the phone (changed on purpose, so 5 or 6 items fit one row); the full names stay for screen readers
+    expect(labels).toEqual(['Dashboard', 'Classes', 'Rubrics', 'Reports', 'Profile']);
+    expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(['Dashboard', 'My Classes', 'Rubric Library', 'Reports', 'Profile']);
     expect(labels).not.toContain('Notification');
     expect(reportsLink?.getAttribute('href')).toBe('/teacher/reports');
+    expect(nav.getAttribute('aria-label')).toBe('Main navigation');
+    expect(nav.querySelector('i')?.getAttribute('aria-hidden')).toBe('true');
 
     const reportsDebugElement = fixture.debugElement
       .queryAll(By.directive(RouterLinkActive))
       .find((item) => item.nativeElement.textContent.trim() === 'Reports');
     expect(reportsDebugElement?.injector.get(RouterLinkActive).routerLinkActiveOptions).toEqual({ exact: false });
+  });
+
+  describe('the phone bottom navigation', () => {
+    const SCHOOL: InstitutionContext = { id: 'i1', name: 'Demo School', status: 'ACTIVE', role: 'ADMIN', managedByInstitution: true, sharedCreditRemaining: 120,
+      myUsage: 0, myLimit: null, cycleStart: '2026-12-01', cycleEnd: '2027-01-01' };
+    const navOf = () => fixture.nativeElement.querySelector('nav.fixed.bottom-0') as HTMLElement;
+    const linksOf = () => [...navOf().querySelectorAll('a')] as HTMLElement[];
+    const columnsOf = (el: HTMLElement) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+    for (const [name, institution, count] of [['5 items', null, 5], ['6 items (an institution administrator)', SCHOOL, 6]] as const) {
+      it(`puts ${name} on one row, one column each, with no label cut off at 360px`, async () => {
+        await render('teacher', null, 'mobile', 0, new Subject<BackendNotification>(), {}, institution);
+        fixture.detectChanges();
+        const nav = navOf();
+        nav.style.right = 'auto'; nav.style.width = '360px';
+        await frame();
+        const links = linksOf();
+        expect(links.length).toBe(count);
+        expect(columnsOf(links[0].parentElement as HTMLElement)).toBe(count);
+        expect(new Set(links.map((link) => Math.round(link.getBoundingClientRect().top))).size).withContext('one row').toBe(1);
+        for (const link of links) {
+          const label = link.querySelector('.mobile-bottom-nav__label') as HTMLElement;
+          expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
+          expect(label.scrollWidth).withContext(`${label.textContent} fits its text`).toBeLessThanOrEqual(label.clientWidth);
+          expect(label.getBoundingClientRect().right).withContext(`${label.textContent} inside its item`).toBeLessThanOrEqual(link.getBoundingClientRect().right + 0.5);
+          expect(label.getBoundingClientRect().left).toBeGreaterThanOrEqual(link.getBoundingClientRect().left - 0.5);
+        }
+        if (count === 6) expect(linksOf()[5].getAttribute('aria-label')).toBe('Institution');
+      });
+    }
+
+    it('keeps the page clear of the navigation: the bottom padding follows the measured navigation height', async () => {
+      await render('teacher', null, 'mobile');
+      const shell = fixture.nativeElement.querySelector('.dashboard-shell') as HTMLElement;
+      const content = fixture.nativeElement.querySelector('main.dashboard-main > div') as HTMLElement;
+      expect(content.classList).toContain('mobile-nav-clearance');
+      expect(content.classList).not.toContain('pb-20');
+      navOf().style.height = '150px';
+      await frame();
+      expect(shell.style.getPropertyValue('--mobile-bottom-nav-height')).toBe('150px');
+      expect(parseFloat(getComputedStyle(content).paddingBottom)).toBe(150 + 16);
+      navOf().style.height = '90px';
+      await frame();
+      expect(shell.style.getPropertyValue('--mobile-bottom-nav-height')).toBe('90px');
+      expect(parseFloat(getComputedStyle(content).paddingBottom)).toBe(90 + 16);
+    });
+
+    it('stops measuring when the navigation goes away (a detail page) and on destroy', async () => {
+      await render('teacher', null, 'mobile');
+      const shell = fixture.nativeElement.querySelector('.dashboard-shell') as HTMLElement;
+      const component = fixture.componentInstance;
+      component.showBottomNav.set(false);
+      fixture.detectChanges();
+      await frame();
+      expect(shell.style.getPropertyValue('--mobile-bottom-nav-height')).toBe('');
+      component.showBottomNav.set(true);
+      fixture.detectChanges();
+      await frame();
+      expect(shell.style.getPropertyValue('--mobile-bottom-nav-height')).toBe(`${navOf().getBoundingClientRect().height}px`);
+      const disconnect = spyOn(ResizeObserver.prototype, 'disconnect').and.callThrough();
+      fixture.destroy();
+      expect(disconnect).toHaveBeenCalled();
+    });
+
+    it('leaves the student navigation as it was (4 items, full labels, one row)', async () => {
+      await render('student', null, 'mobile');
+      const links = linksOf();
+      expect(links.map((link) => link.textContent?.trim())).toEqual(['Dashboard', 'My Classes', 'Notification', 'Profile']);
+      expect(columnsOf(links[0].parentElement as HTMLElement)).toBe(4);
+    });
   });
 
   it('keeps student mobile navigation role-specific without exposing teacher Reports', async () => {

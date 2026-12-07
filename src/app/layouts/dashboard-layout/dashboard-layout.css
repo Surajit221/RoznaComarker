@@ -112,3 +112,12 @@
 .dashboard-shell--collapsed .desktop-sidebar-icon { display: block; }
 .dashboard-shell--collapsed .desktop-sidebar nav { padding-inline: .5rem; }
 .dashboard-shell--collapsed .desktop-sidebar .nav-link { justify-content: center; min-height: 2.75rem; padding-inline: .75rem; }
+
+/* Phone and tablet bottom navigation: one row with one column per item (4 to 6), labels never wrap (smaller text when items are many and the
+ screen is narrow), and the home-indicator safe area. DashboardLayout measures its height into --mobile-bottom-nav-height on the shell; the
+ page padding below (and floating buttons) use it, with this fallback before the first measurement. */
+.mobile-nav-clearance { padding-bottom: calc(var(--mobile-bottom-nav-height, 4.5rem) + 1rem); }
+.mobile-bottom-nav { container-type: inline-size; padding-bottom: env(safe-area-inset-bottom, 0px); }
+.mobile-bottom-nav__grid { display: grid; grid-template-columns: repeat(var(--mobile-nav-items, 4), minmax(0, 1fr)); align-items: center; padding: .75rem .125rem; }
+.mobile-bottom-nav__link { min-width: 0; padding-inline: 1px; }
+.mobile-bottom-nav__label { max-width: 100%; font-size: .75rem; font-size: clamp(.625rem, calc(100cqw / var(--mobile-nav-items, 4) / 6.6), .75rem); line-height: 1rem; white-space: nowrap; }

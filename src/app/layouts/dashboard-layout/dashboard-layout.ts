@@ -1,5 +1,5 @@
 import { CommonModule, Location } from '@angular/common';
-import { Component, computed, HostListener, inject, signal, ViewChild } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, signal, ViewChild } from '@angular/core';
 import { NavigationEnd, Router, RouterModule, RouterOutlet } from '@angular/router';
 import { DashboardSidebarState } from '../../services/dashboard-sidebar-state.service';
 import { DeviceService } from '../../services/device.service';
@@ -36,6 +36,10 @@ function decodeJwtPayload(token: string): any | null {
 })
 export class DashboardLayout {
   @ViewChild(CreditTopupComponent) private creditTopup?: CreditTopupComponent;
+  @ViewChild('shell', { static: true }) private shellRef?: ElementRef<HTMLElement>;
+  /** The phone navigation, while it is shown: its real height (safe area, text size) becomes --mobile-bottom-nav-height on the shell. */
+  @ViewChild('mobileNav') set mobileNav(ref: ElementRef<HTMLElement> | undefined) { this.observeNav(ref?.nativeElement ?? null); }
+  private navObserver: ResizeObserver | null = null;
   role: string | null = null;
   isUserDropdownOpen = signal(false);
   /** Desktop presentation only; retained while navigating within the dashboard. */
@@ -100,8 +104,8 @@ export class DashboardLayout {
 
   teacherMenuMobile = [
     { name: 'Dashboard', icon: 'bx bxs-widget', path: '/teacher/dashboard' },
-    { name: 'My Classes', icon: 'bx bxs-graduation', path: '/teacher/my-classes' },
-    { name: 'Rubric Library', icon: 'bx bx-list-check', path: '/teacher/rubrics' },
+    { name: 'My Classes', short: 'Classes', icon: 'bx bxs-graduation', path: '/teacher/my-classes' },
+    { name: 'Rubric Library', short: 'Rubrics', icon: 'bx bx-list-check', path: '/teacher/rubrics' },
     { name: 'Reports', icon: 'bx bxs-report', path: '/teacher/reports' },
     { name: 'Profile', icon: 'bx bxs-user', path: '/teacher/my-profile' },
   ];
@@ -202,6 +206,8 @@ export class DashboardLayout {
   }
 
   ngOnDestroy() {
+    this.navObserver?.disconnect();
+    this.navObserver = null;
     this.realtimeEventSub?.unsubscribe?.();
     this.notificationRealtime.disconnect();
   }
@@ -219,6 +225,19 @@ export class DashboardLayout {
   async refreshAccountOnFocus(): Promise<void> {
     if (this.role !== 'teacher') return;
     await this.accountState.refreshIfStale(60_000);
+  }
+
+  /** Writes the phone navigation's height on the shell and keeps it current; removes it while there is no navigation. */
+  private observeNav(nav: HTMLElement | null): void {
+    this.navObserver?.disconnect();
+    this.navObserver = null;
+    const shell = this.shellRef?.nativeElement;
+    if (!shell) return;
+    if (!nav || typeof ResizeObserver === 'undefined') { shell.style.removeProperty('--mobile-bottom-nav-height'); return; }
+    const write = () => shell.style.setProperty('--mobile-bottom-nav-height', `${nav.getBoundingClientRect().height}px`);
+    this.navObserver = new ResizeObserver(write);
+    this.navObserver.observe(nav);
+    write();
   }
 
   // Helper navigasi
