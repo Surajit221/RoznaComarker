@@ -12,7 +12,7 @@ import type { SavedRubric } from '../../../../../api/rubric-api.service';
 import { AlertService } from '../../../../../services/alert.service';
 import type { MissingRubricOutcome, ReferenceFilesField, RubricStepOutcome } from '../../../../../components/teacher/reference-files-field/reference-files-field';
 import type { RubricDesigner } from '../../../../../models/submission-feedback.model';
-import { httpTestingProviders, routedComponentProviders, verifyHttpRequestsAfterEach } from '../../../../../../testing/standalone-test-providers';
+import { aiGradingAccessProviders, httpTestingProviders, routedComponentProviders, verifyHttpRequestsAfterEach } from '../../../../../../testing/standalone-test-providers';
 
 // The rubric in the assignment form: what is (and is not) saved yet, a rubric from a file that can't be read back, and what happens when
 // an uploaded file gave no rubric. The reference files field is tested on its own; here its steps are spied on. Made-up data.
@@ -42,7 +42,7 @@ describe('AssignmentForm rubric', () => {
       imports: [AssignmentForm],
       providers: [{ provide: GuestSubmissionFeature, useValue: { enabled: () => true, state: () => 'enabled', load: () => Promise.resolve(true), settled: () => Promise.resolve('enabled') } },
         { provide: DraftLimitFeature, useValue: { config: signal({ enabled: false, min: 2, max: 10, default: 3 }), load: () => Promise.resolve({ enabled: false, min: 2, max: 10, default: 3 }) } },
-        { provide: ReferenceFilesApiService, useValue: refApi }, ...routedComponentProviders(), ...httpTestingProviders]
+        { provide: ReferenceFilesApiService, useValue: refApi }, ...aiGradingAccessProviders(), ...routedComponentProviders(), ...httpTestingProviders]
     }).compileComponents();
     fixture = TestBed.createComponent(AssignmentForm);
     component = fixture.componentInstance;

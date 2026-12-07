@@ -60,6 +60,10 @@
   </fieldset>
   }
 
+  @if (!isResourceAssignment) {
+  <app-ai-grading-settings [group]="$any(classForm.get('aiGrading'))" [idPrefix]="aiGradingIdPrefix" />
+  }
+
   <div class="grid grid-cols-2 gap-4 w-full">
     @if (!isResourceAssignment) {
     <div class="w-full">

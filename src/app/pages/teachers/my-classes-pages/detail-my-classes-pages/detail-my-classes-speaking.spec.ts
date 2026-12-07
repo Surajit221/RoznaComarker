@@ -104,6 +104,23 @@ describe('DetailMyClassesPages speaking branches', () => {
         expect(card.querySelector('[data-speaking-pill]')).toBeNull();
       }
     });
+
+    it(`writing and speaking cards show their AI grading strictness ("AI: Balanced"); worksheets and flashcards do not (desktop=${desktop})`, () => {
+      spyOn(component.device, 'isDesktop').and.returnValue(desktop);
+      spyOn(component.device, 'isMobile').and.returnValue(!desktop);
+      const checks = { grammarSpelling: true, coherenceLogic: true, factChecking: false };
+      const map = (a: object) => (component as unknown as { mapAssignment(a: object): never }).mapAssignment({ deadline: '2099-08-11', ...a });
+      component.assignments = [
+        map({ _id: 'e1', title: 'Essay', resourceType: 'essay', aiGrading: { strictness: 'strict', checks } }),
+        map({ _id: 'l1', title: 'Legacy essay' }),
+        map({ _id: 's1', title: 'Speaking', resourceType: 'speaking', aiGrading: { strictness: 'friendly', checks } }),
+        map({ _id: 'w1', title: 'Worksheet', resourceType: 'worksheet' }),
+        map({ _id: 'f1', title: 'Cards', resourceType: 'flashcard' })
+      ];
+      fixture.detectChanges();
+      const labels = cards().map(card => card.querySelector('[data-ai-grading-label]')?.textContent?.trim() ?? null);
+      expect(labels).toEqual(['AI: Strict', 'AI: Balanced', 'AI: Friendly', null, null]);
+    });
   }
 
   it('feature on: "Create Assignment" opens the choice; Writing shows the existing form, Speaking the speaking form', () => {

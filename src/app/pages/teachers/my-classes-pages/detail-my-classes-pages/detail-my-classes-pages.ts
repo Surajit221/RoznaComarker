@@ -32,6 +32,7 @@ import { ResourceStateService } from '../../../../services/resource-state.servic
 import { AuthService } from '../../../../auth/auth.service';
 import { DuplicateAssignmentForm, type AssignmentDuplicatedEvent } from './duplicate-assignment-form/duplicate-assignment-form';
 import { getAssignmentCapabilities } from '../../../../utils/assignment-capabilities';
+import { aiGradingLabel } from '../../../../utils/ai-grading';
 import { RubricLibrarySelector } from '../../../../components/teacher/rubric-library-selector/rubric-library-selector';
 import { RubricLibraryStateService } from '../../../../services/rubric-library-state.service';
 import { designerToRubricData, rubricDataToDesigner } from '../../../../utils/rubric-library.util';
@@ -331,6 +332,8 @@ export class DetailMyClassesPages {
     resourceType?: 'essay' | 'flashcard' | 'worksheet' | 'speaking';
     resourceId?: string;
     instructions?: string;
+    /** Writing and speaking: e.g. "AI: Balanced"; null otherwise. */
+    aiGradingLabel?: string | null;
   }> = [];
 
   /** The last submission activity read for this class. Kept when a refresh fails, so known numbers never drop to 0. */
@@ -601,6 +604,7 @@ export class DetailMyClassesPages {
       resourceType: a.resourceType,
       resourceId: a.resourceId,
       instructions: a.instructions?.trim() || undefined,
+      aiGradingLabel: aiGradingLabel(a),
     };
   }
 

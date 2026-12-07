@@ -28,42 +28,20 @@ describe('MyProfilePages', () => {
     expect(component).toBeTruthy();
   });
 
-  it('shows success after AI settings are accepted by the profile endpoint', async () => {
+  it('has no AI Intelligence tab: AI grading settings now belong to each writing and speaking assignment', () => {
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(text).not.toContain('AI Intelligence');
+    expect(text).not.toContain('AI Grading Intelligence');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[formControlName="strictness"]')).toBeNull();
+    expect((component as any).aiConfigForm).toBeUndefined();
+    expect((component as any).onSaveAiConfig).toBeUndefined();
+  });
+
+  it('saving classroom defaults sends no AI settings', async () => {
     const update = spyOn((component as any).auth, 'updateMeProfile').and.resolveTo({});
-    const toast = spyOn((component as any).alert, 'showToast');
-    component.aiConfigForm.setValue({
-      strictness: 'strict', grammarSpelling: false, coherenceLogic: true, factChecking: false
-    });
-
-    await component.onSaveAiConfig();
-
-    expect(update).toHaveBeenCalledWith({ aiConfig: { strictness: 'strict', checks: {
-      grammarSpelling: false, coherenceLogic: true, factChecking: false
-    } } });
-    expect(toast).toHaveBeenCalledWith('AI settings updated');
-    expect(component.isSavingAiConfig).toBeFalse();
-  });
-
-  it('shows the backend error and clears loading when AI settings are rejected', async () => {
-    spyOn((component as any).auth, 'updateMeProfile').and.rejectWith({ error: { message: 'Invalid settings' } });
-    const showError = spyOn((component as any).alert, 'showError');
-
-    await component.onSaveAiConfig();
-
-    expect(showError).toHaveBeenCalledWith('Failed to update AI settings', 'Invalid settings');
-    expect(component.isSavingAiConfig).toBeFalse();
-  });
-
-  it('reports a persisted save as successful when eager propagation is pending', async () => {
-    spyOn((component as any).auth, 'updateMeProfile').and.resolveTo({
-      evaluationPropagation: { status: 'pending', policyHash: 'policy-hash' }
-    });
-    const toast = spyOn((component as any).alert, 'showToast');
-
-    await component.onSaveAiConfig();
-
-    expect(toast).toHaveBeenCalledWith(
-      'AI settings saved. Updating evaluation status is pending; some evaluations may need teacher re-evaluation, which uses Assessment Credits.'
-    );
+    await component.onSaveClassroomDefaults();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(Object.keys(update.calls.mostRecent().args[0] as object)).toEqual(['classroomDefaults']);
   });
 });
