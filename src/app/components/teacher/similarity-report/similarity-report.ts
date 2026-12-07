@@ -3,7 +3,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { SimilarityApiService, isReport, newSimilarityRequestId, similarityErrorOf, type SimilarityReport as Report, type SimilaritySource,
   type SimilarityView } from '../../../api/similarity-api.service';
-import { ERROR_TEXT, NOT_ELIGIBLE_TEXT, colorFor, externalNote, flowText, originText, overallText, percentText, scrollWithin } from '../../../utils/similarity-display';
+import { ERROR_TEXT, NOT_ELIGIBLE_TEXT, colorFor, externalNote, flowText, notComparedText, originText, overallText, percentText,
+  scrollWithin } from '../../../utils/similarity-display';
 import { SimilarityText, buildSegments, type Segment } from './similarity-text';
 
 const ACTIVE = ['queued', 'running', 'submitted'];
@@ -69,6 +70,7 @@ export class SimilarityReportPanel implements OnDestroy {
   readonly color = colorFor;
   readonly percentText = percentText;
   readonly typeText = originText;
+  readonly notComparedText = notComparedText;
   /** The source list order: by own percentage (the numbers, default) or by where each source first matches the essay. */
   sortBy: 'percent' | 'essay' = 'percent';
   /** The highlight Previous / Next (or a click) last went to: its match index, or null. */
