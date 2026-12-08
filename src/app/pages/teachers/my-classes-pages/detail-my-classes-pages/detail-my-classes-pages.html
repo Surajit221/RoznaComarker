@@ -140,7 +140,7 @@
                       <span data-writing-pill class="px-2 py-0.5 rounded-full bg-[#008081] text-white text-xs font-semibold">Writing</span>
                     }
                     @if (item.aiGradingLabel) {
-                      <span data-ai-grading-label class="px-2 py-0.5 rounded-full bg-[#E6F2F2] text-[#005f60] border border-[#008081] text-xs font-semibold">{{ item.aiGradingLabel }}</span>
+                      <span data-ai-grading-label class="whitespace-nowrap px-2 py-0.5 rounded-full bg-[#E6F2F2] text-[#005f60] border border-[#008081] text-xs font-semibold">{{ item.aiGradingLabel }}</span>
                     }
                   </div>
                   @if ((!item.resourceType || item.resourceType === 'essay' || item.resourceType === 'speaking') && item.instructions) {
@@ -546,7 +546,7 @@
                 <span data-writing-pill class="px-2 py-0.5 rounded-full bg-[#008081] text-white text-xs font-semibold">Writing</span>
               }
               @if (item.aiGradingLabel) {
-                <span data-ai-grading-label class="px-2 py-0.5 rounded-full bg-[#E6F2F2] text-[#005f60] border border-[#008081] text-xs font-semibold">{{ item.aiGradingLabel }}</span>
+                <span data-ai-grading-label class="whitespace-nowrap px-2 py-0.5 rounded-full bg-[#E6F2F2] text-[#005f60] border border-[#008081] text-xs font-semibold">{{ item.aiGradingLabel }}</span>
               }
             </div>
             @if ((!item.resourceType || item.resourceType === 'essay' || item.resourceType === 'speaking') && item.instructions) {
