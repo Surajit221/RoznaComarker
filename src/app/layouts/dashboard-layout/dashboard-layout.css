@@ -51,6 +51,7 @@
 }
 
 .mobile-account-row {
+  container: account-row / inline-size;
   display: flex;
   align-items: center;
   justify-content: space-between;

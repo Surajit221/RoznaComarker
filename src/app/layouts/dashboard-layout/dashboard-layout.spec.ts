@@ -34,6 +34,7 @@ describe('DashboardLayout subscription ownership', () => {
     institution: InstitutionContext | null = null
   ) {
     const realtimeEvents = new Subject<any>();
+    const getMine = jasmine.createSpy('getMine').and.callFake(() => Promise.resolve(institution));
     const getMySubscription = jasmine.createSpy('getMySubscription').and.resolveTo({
       plan: {
         name: 'Free',
@@ -112,7 +113,7 @@ describe('DashboardLayout subscription ownership', () => {
         },
         { provide: SubscriptionApiService, useValue: { getMySubscription, createCustomerPortal } },
         { provide: CreditsApiService, useValue: creditsApi },
-        { provide: InstitutionApiService, useValue: { getMine: () => Promise.resolve(institution) } },
+        { provide: InstitutionApiService, useValue: { getMine } },
         { provide: PricingCatalogStateService, useValue: pricingCatalog },
         {
           provide: NotificationApiService,
@@ -148,7 +149,7 @@ describe('DashboardLayout subscription ownership', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    return { getMySubscription, createCustomerPortal, realtimeNotifications, realtimeEvents, creditsApi };
+    return { getMySubscription, createCustomerPortal, realtimeNotifications, realtimeEvents, creditsApi, getMine };
   }
 
   afterEach(() => {
@@ -253,13 +254,15 @@ describe('DashboardLayout subscription ownership', () => {
     expect(subscriptionCtas[0].textContent.trim()).toBe('Manage Billing');
   });
 
-  it('shows one compact mobile storage row without permanent credit detail', async () => {
+  // renamed on purpose: the compact row now also shows the credits left (one line, not the old permanent wallet detail)
+  it('shows one compact mobile storage row with the credits left and no permanent credit detail', async () => {
     await render('teacher', null, 'mobile');
     const row = fixture.nativeElement.querySelector('[data-testid="mobile-teacher-account-row"]');
     const ctas = fixture.nativeElement.querySelectorAll('[data-testid="subscription-cta"]');
     expect(row).not.toBeNull();
     expect(row.textContent).toContain('Storage');
     expect(row.textContent).toContain('0 MB / 500 MB');
+    expect(row.querySelector('[data-testid="personal-credits"]')?.textContent?.trim()).toBe('25 credits left');
     expect(fixture.nativeElement.querySelector('.mobile-credit-warning')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-testid="mobile-assessment-credit-wallet"]')).toBeNull();
     expect(ctas.length).toBe(1);
@@ -458,6 +461,88 @@ describe('DashboardLayout subscription ownership', () => {
     await fixture.componentInstance.refreshAccountOnFocus();
     expect(getMySubscription).toHaveBeenCalledTimes(2);
     expect(creditsApi.getWallet).toHaveBeenCalledTimes(2);
+  });
+
+  describe('credits left in the banner', () => {
+    const SCHOOL: InstitutionContext = { id: 'i1', name: 'Demo School', status: 'ACTIVE', role: 'TEACHER', managedByInstitution: true,
+      sharedCreditRemaining: 1200, myUsage: 20, myLimit: 100, cycleStart: '2026-12-01', cycleEnd: '2027-01-01' };
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const q = (selector: string) => fixture.nativeElement.querySelector(selector) as HTMLElement;
+
+    for (const [name, institution, failWallet] of [
+      ['a personal teacher', null, false],
+      ['a school teacher (personal and school lines)', SCHOOL, false],
+      ['a teacher whose credits cannot load', null, true]
+    ] as const) {
+      it(`fits ${name} next to storage at 360px without making the phone header taller`, async () => {
+        const overrides = failWallet ? { getWallet: jasmine.createSpy('getWallet').and.rejectWith(new Error('offline')) } : {};
+        await render('teacher', null, 'mobile', 0, new Subject<BackendNotification>(), overrides, institution);
+        fixture.detectChanges();
+        const header = q('header.mobile-dashboard-header');
+        header.style.right = 'auto'; header.style.width = '360px';
+        await frame();
+        const row = q('[data-testid="mobile-teacher-account-row"]');
+        const credits = row.querySelector('[data-testid="account-credits"]') as HTMLElement;
+        const plan = row.querySelector('[data-testid="subscription-cta"]') as HTMLElement;
+        expect(credits).withContext('credits shown in the phone row').not.toBeNull();
+        const lines = [...credits.querySelectorAll('[data-testid$="-credits"]')] as HTMLElement[];
+        expect(lines.length).toBe(institution ? 2 : 1);
+        if (failWallet) expect(lines[0].textContent?.trim()).toBe('Credits unavailable');
+        for (const line of lines) {
+          expect(line.scrollWidth).withContext(`${line.textContent} not cut off`).toBeLessThanOrEqual(line.clientWidth);
+          expect(line.getBoundingClientRect().right).withContext(`${line.textContent} clear of the plan button`).toBeLessThanOrEqual(plan.getBoundingClientRect().left);
+          expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(row.getBoundingClientRect().bottom);
+        }
+        // phone layout: credits stacked under the storage line (same left edge), without the desktop 'Credits' heading
+        const storageLine = (row.querySelector('[data-testid="account-storage-indicator"] small') as HTMLElement).getBoundingClientRect();
+        expect(lines[0].getBoundingClientRect().top).withContext('credits below storage').toBeGreaterThanOrEqual(storageLine.bottom - 0.5);
+        expect(Math.abs(lines[0].getBoundingClientRect().left - storageLine.left)).withContext('same left edge').toBeLessThan(1);
+        expect(getComputedStyle(credits.querySelector('strong') as HTMLElement).display).toBe('none');
+        // the tap area reaches past the small text line (the storage line above it is not interactive)
+        const first = lines[0].getBoundingClientRect();
+        const hit = document.elementFromPoint(first.left + first.width / 2, first.top - 5);
+        expect(hit === credits || credits.contains(hit)).withContext('a tap just above the credits line opens Add credits').toBeTrue();
+        const withCredits = header.getBoundingClientRect().height;
+        credits.style.display = 'none';
+        await frame();
+        expect(withCredits).withContext('header height with and without credits').toBeCloseTo(header.getBoundingClientRect().height, 1);
+      });
+    }
+
+    it('opens Add credits when the credits are tapped on the phone, and when clicked on the desktop header', async () => {
+      for (const viewport of ['mobile', 'desktop'] as const) {
+        TestBed.resetTestingModule();
+        await render('teacher', null, viewport);
+        expect(q('[role="dialog"]')).toBeNull();
+        (q('[data-testid="account-credits"]') as HTMLButtonElement).click();
+        await fixture.whenStable(); fixture.detectChanges();
+        expect(q('[role="dialog"]')?.textContent).withContext(viewport).toContain('Add Assessment Credits');
+      }
+    });
+
+    it('updates personal and school credits in place after a credits_updated event', async () => {
+      const { realtimeEvents, creditsApi, getMine } = await render('teacher', null, 'mobile', 0, new Subject<BackendNotification>(), {}, SCHOOL);
+      expect(q('[data-testid="school-credits"]').textContent?.trim()).toBe('School: 80 left');
+      creditsApi.getWallet.and.resolveTo({ ...(await creditsApi.getWallet()), availableCredits: 7 });
+      getMine.and.resolveTo({ ...SCHOOL, myUsage: 90 });
+      const walletCalls = creditsApi.getWallet.calls.count(); const schoolCalls = getMine.calls.count();
+      realtimeEvents.next({ type: 'credits_updated', data: { type: 'assessment' } });
+      await fixture.whenStable(); fixture.detectChanges();
+      expect(creditsApi.getWallet.calls.count()).toBe(walletCalls + 1);
+      expect(getMine.calls.count()).toBe(schoolCalls + 1);
+      expect(q('[data-testid="personal-credits"]').textContent?.trim()).toBe('Personal: 7 left');
+      expect(q('[data-testid="school-credits"]').textContent?.trim()).toBe('School: 10 left');
+    });
+
+    it('does not ask for school credits after a credits_updated event when the teacher has no school', async () => {
+      const { realtimeEvents, creditsApi, getMine } = await render('teacher', null, 'mobile');
+      const schoolCalls = getMine.calls.count();
+      creditsApi.getWallet.and.resolveTo({ ...(await creditsApi.getWallet()), availableCredits: 3 });
+      realtimeEvents.next({ type: 'credits_updated', data: { type: 'assessment' } });
+      await fixture.whenStable(); fixture.detectChanges();
+      expect(getMine.calls.count()).toBe(schoolCalls);
+      expect(q('[data-testid="personal-credits"]').textContent?.trim()).toBe('3 credits left');
+    });
   });
 
 });

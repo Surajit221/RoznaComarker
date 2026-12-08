@@ -213,7 +213,7 @@ export class DashboardLayout {
   }
 
   private async refreshAuthoritativeCredits(): Promise<void> {
-    await this.accountState.refreshCredits();
+    await Promise.all([this.accountState.refreshCredits(), this.accountState.institution() ? this.accountState.refreshInstitution() : null]);
   }
 
   async retryAccountUsage(): Promise<void> {

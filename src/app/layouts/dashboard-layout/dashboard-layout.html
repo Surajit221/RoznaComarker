@@ -34,7 +34,7 @@
               <app-account-usage [wallet]="creditWallet()" [subscription]="mySubscription()"
                 [creditsLoading]="accountState.creditsLoading()" [subscriptionLoading]="accountState.subscriptionLoading()"
                 [creditsError]="accountState.creditsError()" [subscriptionError]="accountState.subscriptionError()"
-                [planButtonLabel]="planButtonLabel" />
+                [planButtonLabel]="planButtonLabel" [institution]="accountState.institution()" (addCredits)="onAddCredits()" />
               <button type="button" class="desktop-plan-button" data-testid="subscription-cta" (click)="onPlanButton()">{{ planButtonLabel }}</button>
             </div>
           }
@@ -188,7 +188,7 @@
         <app-account-usage [wallet]="creditWallet()" [subscription]="mySubscription()"
           [creditsLoading]="accountState.creditsLoading()" [subscriptionLoading]="accountState.subscriptionLoading()"
           [creditsError]="accountState.creditsError()" [subscriptionError]="accountState.subscriptionError()"
-          [planButtonLabel]="planButtonLabel" />
+          [planButtonLabel]="planButtonLabel" [institution]="accountState.institution()" (addCredits)="onAddCredits()" />
         <button type="button" class="mobile-plan-button" data-testid="subscription-cta" (click)="onPlanButton()">
           {{ planButtonLabel }}
         </button>
