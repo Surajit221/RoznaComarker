@@ -16,3 +16,6 @@
 textarea.input-text {
   @apply resize-none;
 }
+/* Phone and tablet: Submit and Cancel stay in view at the bottom of the scrolling sheet or dialog, side by side so the row stays short. */
+.sheet-actions { position: sticky; bottom: 0; z-index: 1; margin-top: .25rem; padding-block: .75rem .25rem; background: #fff; }
+.sheet-actions > button { width: 100%; justify-content: center; }
