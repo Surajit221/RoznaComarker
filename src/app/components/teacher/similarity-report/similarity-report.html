@@ -153,7 +153,7 @@
                         <input type="checkbox" [checked]="checked.has(s.sourceId)" (change)="toggleChecked(s.sourceId, $any($event.target).checked)" [disabled]="busy" />
                         <span class="source__number" [style.background]="color(s.number)">{{ s.number ?? '–' }}</span>
                         <span class="source__text"><b>{{ s.label }}</b>@if (typeText(s)) {&ngsp;<span class="source__type">{{ typeText(s) }}</span>}@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}
-                          @if (!s.compared) {<span class="source__title">Found but not compared{{ s.approxWords ? ' (about ' + s.approxWords + ' words)' : '' }}</span>}</span>
+                          @if (!s.compared) {<span class="source__title">{{ notComparedText(s) }}</span>}</span>
                         <span class="source__pct">{{ percentText(s) }}</span>
                       </label>
                       @if (s.sourceId === selectedSourceId) { <ng-container [ngTemplateOutlet]="detailTpl" [ngTemplateOutletContext]="{ $implicit: s }" /> }

@@ -33,6 +33,8 @@ export interface SimilaritySource {
   /** The numbers of the other sources sharing at least one of its words. */
   alsoIn?: number[];
   approxWords?: number;
+  /** Not compared because exclusions removed its matched words: inside quotation marks, or the assignment material. */
+  notComparedReason?: 'excluded_quotes' | 'excluded_assignment_material';
   title?: string;
   url?: string;
   /** A provider's comparison page: shown and opened exactly as given. */

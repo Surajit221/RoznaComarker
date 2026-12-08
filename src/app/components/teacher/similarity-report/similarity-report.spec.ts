@@ -197,6 +197,19 @@ describe('SimilarityReportPanel', () => {
     expect(button('Open submission')).toBeUndefined();
   }));
 
+  it('All sources: a found source whose matched text was excluded says why instead of "Found but not compared"', fakeAsync(() => {
+    const quoted = src({ sourceId: 's4', number: null, kind: 'web', title: 'Found page', percent: null, words: 0, compared: false, approxWords: 9,
+      notComparedReason: 'excluded_quotes' });
+    const material = src({ sourceId: 's5', number: null, kind: 'web', title: 'Other page', percent: null, words: 0, compared: false,
+      notComparedReason: 'excluded_assignment_material' });
+    load(report({ sources: [...report().sources.slice(0, 3), quoted, material] }));
+    button('All sources')!.click();
+    fixture.detectChanges();
+    expect(text()).toContain('Matched text excluded: inside quotation marks');
+    expect(text()).toContain('Matched text excluded: from the assignment material');
+    expect(text()).not.toContain('Found but not compared');
+  }));
+
   it('All sources: tick and exclude several (each with the revision the last returned), the excluded list, restore one and restore all', fakeAsync(() => {
     load(report());
     button('All sources')!.click();

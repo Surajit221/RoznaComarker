@@ -1,4 +1,21 @@
-import { externalNote, flowText, originText, scrollWithin } from './similarity-display';
+import { externalNote, flowText, notComparedText, originText, scrollWithin } from './similarity-display';
+
+describe('notComparedText (a found source that was not compared: why, when exclusions removed its matched words)', () => {
+  const t = (over: object) => notComparedText({ compared: false, ...over } as never);
+  it('the reason in the page\'s words, instead of "Found but not compared"', () => {
+    expect(t({ notComparedReason: 'excluded_quotes', approxWords: 9 })).toBe('Matched text excluded: inside quotation marks');
+    expect(t({ notComparedReason: 'excluded_assignment_material' })).toBe('Matched text excluded: from the assignment material');
+  });
+  it('no reason, or one the page does not know: "Found but not compared", with the provider\'s count when there is one', () => {
+    expect(t({ approxWords: 9 })).toBe('Found but not compared (about 9 words)');
+    expect(t({})).toBe('Found but not compared');
+    expect(t({ notComparedReason: 'something_else', approxWords: 3 })).toBe('Found but not compared (about 3 words)');
+    expect(t({ notComparedReason: 'toString' })).toBe('Found but not compared');
+  });
+  it('a compared source: nothing', () => {
+    expect(notComparedText({ compared: true, notComparedReason: 'excluded_quotes' } as never)).toBe('');
+  });
+});
 
 describe('flowText (display only: the essay as flowing paragraphs, same length, same offsets)', () => {
   it('turns a single line break into a space and keeps the length', () => {
