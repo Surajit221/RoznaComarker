@@ -92,4 +92,28 @@ describe('MyClassesForm in the phone Create Class sheet', () => {
       expect(box(field).bottom).withContext(`${selector} above Submit/Cancel`).toBeLessThanOrEqual(box(actions()).top);
     }
   });
+
+  it('in landscape with the keyboard open (very little height), the focused description is shown whole: the buttons stop being pinned and follow the form', async () => {
+    await render(600);
+    viewport.move(260);
+    await frame();
+    expect(getComputedStyle(actions()).position).withContext('260px: still pinned').toBe('sticky');
+    const description = q<HTMLTextAreaElement>('textarea[formControlName="description"]');
+    description.focus();
+    viewport.move(180);
+    await frame(); await frame();
+    expect(getComputedStyle(actions()).position).withContext('180px: not pinned').toBe('static');
+    expect(box(description).top).toBeGreaterThanOrEqual(box(panel()).top);
+    expect(box(description).bottom).withContext('the whole box, where the caret goes, is on screen').toBeLessThanOrEqual(box(panel()).bottom);
+    expect(box(description).bottom).withContext('not under Submit/Cancel').toBeLessThanOrEqual(box(actions()).top);
+    panel().scrollTop = panel().scrollHeight;
+    await frame();
+    for (const button of [...actions().querySelectorAll('button')]) {
+      expect(box(button).bottom).withContext(`${button.textContent?.trim()} reachable by scrolling`).toBeLessThanOrEqual(box(panel()).bottom);
+      expect(box(button).top).toBeGreaterThanOrEqual(box(panel()).top);
+    }
+    viewport.move(600);
+    await frame();
+    expect(getComputedStyle(actions()).position).withContext('keyboard closed: pinned again').toBe('sticky');
+  });
 });

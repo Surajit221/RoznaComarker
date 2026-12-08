@@ -1,3 +1,5 @@
 /* The sheet never grows past the visible screen (the backdrop follows the visual viewport, see BottomsheetDialog): it scrolls inside,
  does not scroll the page behind it, and pads for the home indicator. */
+/* The backdrop is sized to the visible screen, so content can ask how much height is left (see my-classes-form.css). */
+[data-sheet-backdrop] { container: sheet / size; }
 .bottom-sheet__panel { max-height: calc(100% - .5rem); overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
