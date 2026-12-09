@@ -26,6 +26,8 @@ export type BackendAssignment = {
   allowLateResubmission?: boolean;
   allowGuestSubmission?: boolean;
   showMarksToStudent?: boolean;
+  /** Students and guests get no marked errors or suggested corrections (the server withholds them). Absent = off. */
+  hideSuggestionsFromStudents?: boolean;
   allowResubmission?: boolean;
   requireAdaptiveBeforeResubmission?: boolean;
   /** Draft limit (backend DRAFT_LIMIT_ENABLED): drafts allowed including the first; absent = no limit. */
@@ -103,6 +105,7 @@ export class AssignmentApiService {
     allowLateResubmission?: boolean;
     allowGuestSubmission?: boolean;
   showMarksToStudent?: boolean;
+    hideSuggestionsFromStudents?: boolean;
     allowResubmission?: boolean;
     requireAdaptiveBeforeResubmission?: boolean;
     maxDrafts?: number | null;
@@ -154,6 +157,7 @@ export class AssignmentApiService {
       allowLateResubmission?: boolean;
       allowGuestSubmission?: boolean;
   showMarksToStudent?: boolean;
+      hideSuggestionsFromStudents?: boolean;
       allowResubmission?: boolean;
       requireAdaptiveBeforeResubmission?: boolean;
       maxDrafts?: number | null;

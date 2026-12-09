@@ -186,6 +186,7 @@ export class AssignmentForm implements OnDestroy {
         message: a.instructions || '',
         allowGuestSubmission: a.allowGuestSubmission === true,
         showMarksToStudent: a.showMarksToStudent !== false,
+        hideSuggestionsFromStudents: a.hideSuggestionsFromStudents === true,
         allowResubmission: a.allowResubmission === true,
         requireAdaptiveBeforeResubmission:
           a.allowResubmission === true && a.requireAdaptiveBeforeResubmission === true,
@@ -206,6 +207,7 @@ export class AssignmentForm implements OnDestroy {
     this.classForm.patchValue({
       allowGuestSubmission: false,
       showMarksToStudent: true,
+      hideSuggestionsFromStudents: false,
       allowResubmission: false,
       requireAdaptiveBeforeResubmission: false,
       maxDrafts: null
@@ -228,6 +230,7 @@ export class AssignmentForm implements OnDestroy {
         message: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(500)]],
         allowGuestSubmission: [false],
         showMarksToStudent: [true],
+        hideSuggestionsFromStudents: [false],
         allowResubmission: [false],
         requireAdaptiveBeforeResubmission: [false],
         maxDrafts: [null as number | null],
@@ -293,6 +296,7 @@ export class AssignmentForm implements OnDestroy {
         instructions,
       };
       if (this.capabilities.showMarksToStudent) payload.showMarksToStudent = this.classForm.value.showMarksToStudent === true;
+      if (this.capabilities.hideSuggestionsFromStudents) payload.hideSuggestionsFromStudents = this.classForm.value.hideSuggestionsFromStudents === true;
       if (this.capabilities.allowResubmission) payload.allowResubmission = this.classForm.value.allowResubmission === true;
       if (this.capabilities.requireAdaptiveBeforeResubmission) payload.requireAdaptiveBeforeResubmission =
         this.classForm.value.allowResubmission === true && this.classForm.value.requireAdaptiveBeforeResubmission === true;

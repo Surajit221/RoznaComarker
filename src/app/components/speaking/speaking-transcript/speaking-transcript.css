@@ -12,3 +12,9 @@
 .speaking-fillers-toggle input { width: 1.1rem; height: 1.1rem; accent-color: #008081; }
 .speaking-corrections { display: grid; gap: .6rem; padding-left: 1.25rem; list-style: decimal; overflow-wrap: anywhere; }
 @media (max-width: 768px) { .gradient-card.p-6 { padding: 1rem; } }
+
+/* "Hide error suggestions from students": the same notice as the essay page (my-submission-page.css). */
+.marks-hidden-notice { display: flex; align-items: center; gap: .75rem; margin-top: 1rem; padding: 1rem; border-radius: 1rem; background: #f3f3f3; text-align: left; color: #334155; }
+.marks-hidden-notice > i { flex: 0 0 auto; color: #008081; font-size: 1.75rem; }
+.marks-hidden-notice strong { display: block; color: #1f2937; }
+.marks-hidden-notice p { margin-top: .25rem; font-size: .82rem; line-height: 1.45; }

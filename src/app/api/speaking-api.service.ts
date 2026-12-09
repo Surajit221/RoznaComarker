@@ -21,6 +21,8 @@ export interface SpeakingAssignmentInput {
   instructions: string;
   deadline: string;
   showMarksToStudent: boolean;
+  /** Students and guests get no marked errors or suggested corrections. Left out: unchanged on edit, off on create. */
+  hideSuggestionsFromStudents?: boolean;
   maxRecordingSeconds: number;
   rubricRef: string | null;
   /** Guests through the link and QR code (stage 10b). Left out: unchanged on edit, off on create. */
@@ -76,6 +78,8 @@ export interface SpeakingResult {
   fillers: { offset: number; text: string }[];
   result: SpeakingResultBlock | null;
   corrections: SpeakingCorrection[];
+  /** True when the teacher hides error suggestions from students: corrections is empty on purpose. */
+  suggestionsHidden?: boolean;
   // The owning teacher only:
   errorCode?: string | null;
   canRetryAssessment?: boolean;
