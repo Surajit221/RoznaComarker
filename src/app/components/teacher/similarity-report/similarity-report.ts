@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { SimilarityApiService, isReport, newSimilarityRequestId, similarityErrorOf, type SimilarityReport as Report, type SimilaritySource,
   type SimilarityView } from '../../../api/similarity-api.service';
-import { ERROR_TEXT, NOT_ELIGIBLE_TEXT, colorFor, externalNote, flowText, notComparedText, originText, overallText, percentText,
+import { ERROR_TEXT, NOT_ELIGIBLE_TEXT, OVERLAP_RULE_TEXT, colorFor, externalNote, flowText, notComparedText, originText, overallText, percentText,
   scrollWithin } from '../../../utils/similarity-display';
 import { SimilarityText, buildSegments, type Segment } from './similarity-text';
 
@@ -71,6 +71,11 @@ export class SimilarityReportPanel implements OnDestroy {
   readonly percentText = percentText;
   readonly typeText = originText;
   readonly notComparedText = notComparedText;
+  readonly overlapRule = OVERLAP_RULE_TEXT;
+  /** The source row under the pointer or focus: its passages are marked in the essay. */
+  rowHover: string | null = null;
+  /** The sources of the passage under the pointer or focus in the essay: their rows are marked in the list. */
+  textHover: string[] = [];
   /** The source list order: by own percentage (the numbers, default) or by where each source first matches the essay. */
   sortBy: 'percent' | 'essay' = 'percent';
   /** The highlight Previous / Next (or a click) last went to: its match index, or null. */
@@ -203,6 +208,7 @@ export class SimilarityReportPanel implements OnDestroy {
     this.version++;
     this.stopPolling();
     this.view = null; this.hidden = true; this.error = ''; this.announcement = ''; this.selectedSourceId = null; this.checked = new Set(); this.tab = 'overview'; this.showAllSources = false;
+    this.rowHover = null; this.textHover = [];
     this.matchList = []; this.currentMatch = null; this.popover = null; this.pendingMin = null; this.undo = null; this.tipFor = null;
   }
 
@@ -216,7 +222,7 @@ export class SimilarityReportPanel implements OnDestroy {
     if (this.selectedSourceId && !this.report?.sources.some(s => s.sourceId === this.selectedSourceId)) this.selectedSourceId = null;
     this.checked = new Set([...this.checked].filter(id => this.report?.sources.some(s => s.sourceId === id && !s.excluded)));
     const r = this.report;
-    this.matchList = r ? buildSegments(r.text, r.highlights, r.sources).filter(m => m.match !== null) : [];
+    this.matchList = r ? buildSegments(r.text, r.highlights, r.sources).filter(m => m.match !== null && m.part === 0) : [];
     if (this.currentMatch !== null && (this.currentMatch >= this.matchList.length || this.matchList[this.currentMatch].sourceId !== this.selectedSourceId)) this.currentMatch = null;
     this.stopPolling();
     if (this.active) this.timer = setTimeout(() => void this.load(true), POLL_MS);
@@ -345,6 +351,20 @@ export class SimilarityReportPanel implements OnDestroy {
     const ids = this.excluded.map(s => s.sourceId);
     const requestId = newSimilarityRequestId();
     return this.run(() => this.api.restoreAll(this.id, report.revision, requestId), view => this.changed(false, ids, view));
+  }
+
+  /** Hover or focus on a source row marks its passages in the essay (and leaving clears it). */
+  hoverRow(sourceId: string | null): void {
+    if (this.rowHover === sourceId) return;
+    this.rowHover = sourceId;
+    this.cdr.markForCheck();
+  }
+
+  /** Hover or focus on a passage marks the rows of its sources (owner first); [] clears them. */
+  fromTextHover(ids: string[]): void {
+    if (ids.length === this.textHover.length && ids.every((id, i) => id === this.textHover[i])) return;
+    this.textHover = ids;
+    this.cdr.markForCheck();
   }
 
   /** A source row: opens (or closes) its details; opening also scrolls the essay to its first highlight and pulses it. */

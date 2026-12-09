@@ -3,7 +3,8 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { SimilarityReportPanel } from './similarity-report';
 import { SimilarityText, buildSegments } from './similarity-text';
-import type { SimilarityReport, SimilaritySource } from '../../../api/similarity-api.service';
+import type { SimilarityHighlight, SimilarityReport, SimilaritySource } from '../../../api/similarity-api.service';
+import { OVERLAP_RULE_TEXT, SIMILARITY_COLORS, colorFor, passagePieces, underlineFor } from '../../../utils/similarity-display';
 import { httpTestingProviders } from '../../../../testing/standalone-test-providers';
 
 const API = 'http://localhost:5000/api/similarity/submissions/sub1';
@@ -161,6 +162,46 @@ describe('SimilarityReportPanel', () => {
     expect(rows[0].querySelector('.source__number')!.getAttribute('style')).toContain('background');
     expect(text()).toContain('Page <b>one</b>');
     expect(q('ol.sources b b')).toBeNull();
+  }));
+
+  it('Previous / Next count passages, not their sentence pieces', fakeAsync(() => {
+    load(report({ text: 'One two. Three four. Five six seven eight nine ten', highlights: [{ start: 0, end: 19, sourceId: 's1' }, { start: 21, end: 28, sourceId: 's2' }] }));
+    expect(qa('mark.similarity-mark').length).toBe(3);
+    expect(q('.match-nav__count')!.textContent!.trim()).toMatch(/\b2 matches\b/);
+  }));
+
+  it('states the overlap rule above the essay (and the essay region points to it); not while highlights are off', fakeAsync(() => {
+    load(report());
+    expect(q('#sim-overlap-rule')!.textContent!.trim()).toBe(OVERLAP_RULE_TEXT);
+    expect(q('[data-sim-scroller="text"]')!.getAttribute('aria-describedby')).toBe('sim-overlap-rule');
+    tool('highlights').click(); fixture.detectChanges();
+    expect(q('#sim-overlap-rule')).toBeNull();
+    expect(q('[data-sim-scroller="text"]')!.getAttribute('aria-describedby')).toBeNull();
+  }));
+
+  it('hover links both ways: a source row marks its passages (owner or shared), a passage marks the rows of all its sources', fakeAsync(() => {
+    load(report({ highlights: [{ start: 0, end: 10, sourceId: 's1', alsoIn: ['s2'] }, { start: 11, end: 16, sourceId: 's2' }] }));
+    const marks = () => qa('mark.similarity-mark');
+    const row = (id: string) => q(`ol.sources li[data-source="${id}"] .source`)!;
+    row('s2').dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(marks().map(m => m.classList.contains('similarity-mark--hover'))).toEqual([true, true]);   // s2 owns the 2nd, shares the 1st
+    row('s2').dispatchEvent(new MouseEvent('mouseleave'));
+    row('s1').dispatchEvent(new FocusEvent('focus'));
+    fixture.detectChanges();
+    expect(marks().map(m => m.classList.contains('similarity-mark--hover'))).toEqual([true, false]);
+    row('s1').dispatchEvent(new FocusEvent('blur'));
+    fixture.detectChanges();
+    expect(q('mark.similarity-mark--hover')).toBeNull();
+    marks()[0].dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(qa('ol.sources .source--linked').map(b => b.closest('li')!.getAttribute('data-source'))).toEqual(['s1', 's2']);
+    marks()[0].dispatchEvent(new MouseEvent('mouseleave'));
+    fixture.detectChanges();
+    expect(q('.source--linked')).toBeNull();
+    marks()[1].dispatchEvent(new FocusEvent('focus'));
+    fixture.detectChanges();
+    expect(qa('ol.sources .source--linked').map(b => b.closest('li')!.getAttribute('data-source'))).toEqual(['s2']);
   }));
 
   it('selecting a source shows its matched text, its links as given, and lets the teacher exclude it; the change is announced', fakeAsync(() => {
@@ -1037,7 +1078,7 @@ describe('SimilarityReportPanel', () => {
 describe('SimilarityText', () => {
   let fixture: ComponentFixture<SimilarityText>;
   beforeEach(() => { TestBed.configureTestingModule({ imports: [SimilarityText] }); fixture = TestBed.createComponent(SimilarityText); });
-  function render(text: string, highlights: { start: number; end: number; sourceId: string }[], sources: SimilaritySource[]) {
+  function render(text: string, highlights: SimilarityHighlight[], sources: SimilaritySource[]) {
     fixture.componentRef.setInput('text', text);
     fixture.componentRef.setInput('highlights', highlights);
     fixture.componentRef.setInput('sources', sources);
@@ -1049,7 +1090,8 @@ describe('SimilarityText', () => {
     const el = render('one two three', [{ start: 4, end: 7, sourceId: 's1' }], [src({})]);
     const mark = el.querySelector('mark')!;
     expect(mark.textContent).toBe('1two');
-    expect(mark.firstElementChild!.tagName).toBe('SUP');
+    expect(mark.firstElementChild!.classList).toContain('similarity-mark__numbers');
+    expect(mark.querySelectorAll('.similarity-badge').length).toBe(1);
     expect(mark.firstElementChild!.getAttribute('aria-hidden')).toBe('true');
     expect(mark.getAttribute('tabindex')).toBe('0');
     expect(mark.getAttribute('role')).toBe('button');
@@ -1098,13 +1140,93 @@ describe('SimilarityText', () => {
     expect(matches.map(x => [x.match, x.text, x.start, x.end])).toEqual([[0, 'cd', 3, 5], [1, 'gh', 9, 11]]);
     expect(segs.map(x => x.text).join('')).toBe('abcd ef gh');
   });
+  it('overlap: the owner\'s badge first, in its colour; then every other numbered source with the same words, by number, each in its colour', () => {
+    const sources = [src({}), src({ sourceId: 's2', number: 2, label: 'B' }), src({ sourceId: 's3', number: 3, label: 'C' }), src({ sourceId: 's9', number: null })];
+    const el = render('one two three', [{ start: 4, end: 7, sourceId: 's1', alsoIn: ['s3', 's9', 'nope', 's2', 's1'] }], sources);
+    const mark = el.querySelector('mark')!;
+    const badges = Array.from(mark.querySelectorAll<HTMLElement>('.similarity-badge'));
+    expect(badges.map(b => b.textContent)).toEqual(['1', '2', '3']);
+    expect(badges.map(b => b.style.background)).toEqual([colorFor(1), colorFor(2), colorFor(3)].map(hex => toRgb(hex)));
+    expect(mark.style.background).toBe(toRgb(colorFor(1)));
+    expect(mark.getAttribute('aria-label')).toBe('Source 1, Internet source, 20%. Also in sources 2 and 3');
+    expect(mark.querySelector('.similarity-mark__numbers')!.getAttribute('aria-hidden')).toBe('true');
+    expect(mark.textContent).toBe('123two');
+    render('one two three', [{ start: 4, end: 7, sourceId: 's1', alsoIn: ['s2'] }], sources);
+    expect(el.querySelector('mark')!.getAttribute('aria-label')).toBe('Source 1, Internet source, 20%. Also in source 2');
+  });
+  it('a source selected or hovered in the panel marks the passages it shares (related), not only those it owns', () => {
+    const sources = [src({}), src({ sourceId: 's2', number: 2 })];
+    const el = render('aa bb cc', [{ start: 0, end: 2, sourceId: 's1', alsoIn: ['s2'] }, { start: 6, end: 8, sourceId: 's2' }], sources);
+    fixture.componentRef.setInput('selectedSourceId', 's2');
+    fixture.detectChanges();
+    const marks = Array.from(el.querySelectorAll('mark'));
+    expect(marks.map(m => [m.classList.contains('similarity-mark--selected'), m.classList.contains('similarity-mark--related')])).toEqual([[false, true], [true, false]]);
+    const seen: string[][] = [];
+    fixture.componentInstance.hoverSources.subscribe((ids: string[]) => seen.push(ids));
+    marks[0].dispatchEvent(new MouseEvent('mouseenter'));
+    marks[0].dispatchEvent(new MouseEvent('mouseleave'));
+    marks[1].dispatchEvent(new FocusEvent('focus'));
+    expect(seen).toEqual([['s1', 's2'], [], ['s2']]);
+  });
+  it('the palette: ten distinct colours, dark text on each at least 7:1; from source 11 colours repeat with a dashed, then dotted, underline', () => {
+    expect(SIMILARITY_COLORS.length).toBe(10);
+    expect(new Set(SIMILARITY_COLORS).size).toBe(10);
+    for (const c of SIMILARITY_COLORS) expect(contrast(c, '#17233d')).toBeGreaterThanOrEqual(7);
+    expect(colorFor(11)).toBe(colorFor(1));
+    expect([1, 10, 11, 20, 21, 35].map(underlineFor)).toEqual(['solid', 'solid', 'dashed', 'dashed', 'dotted', 'dotted']);
+    const sources = Array.from({ length: 12 }, (_, i) => src({ sourceId: `x${i + 1}`, number: i + 1 }));
+    const text = Array.from({ length: 12 }, (_, i) => `w${i + 1}`).join(' ');
+    let at = 0;
+    const highlights = text.split(' ').map((w, i) => { const h = { start: at, end: at + w.length, sourceId: `x${i + 1}` }; at += w.length + 1; return h; });
+    const marks = Array.from(render(text, highlights, sources).querySelectorAll<HTMLElement>('mark'));
+    expect(marks.map(m => m.querySelector('.similarity-badge')!.textContent)).toEqual(sources.map(s => String(s.number)));
+    expect([marks[0].style.borderBottomStyle, marks[10].style.borderBottomStyle]).toEqual(['solid', 'dashed']);
+    expect(marks[10].style.background).toBe(marks[0].style.background);
+  });
+  it('a long passage: each sentence and paragraph starts with its badges; one match, one tab stop, the words unchanged', () => {
+    const text = 'Alpha one. Beta two?\n\nGamma three. Tail';
+    const el = render(text, [{ start: 0, end: 34, sourceId: 's1', alsoIn: ['s2'] }, { start: 35, end: 39, sourceId: 's2' }],
+      [src({}), src({ sourceId: 's2', number: 2 })]);
+    const marks = Array.from(el.querySelectorAll<HTMLElement>('mark'));
+    expect(marks.map(m => m.lastChild!.textContent)).toEqual(['Alpha one.', 'Beta two?', 'Gamma three.', 'Tail']);
+    expect(marks.map(m => Array.from(m.querySelectorAll('.similarity-badge')).map(b => b.textContent).join(','))).toEqual(['1,2', '1,2', '1,2', '2']);
+    expect(marks.map(m => m.getAttribute('data-match'))).toEqual(['0', '0', '0', '1']);
+    expect(marks.map(m => m.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '0']);
+    expect(Array.from(el.querySelectorAll('.similarity-mark__numbers')).every(x => x.getAttribute('aria-hidden') === 'true')).toBe(true);
+    const words = Array.from(el.querySelector('.similarity-text')!.childNodes).filter(n => n.nodeType !== Node.COMMENT_NODE).map(n => n.nodeName === 'MARK' ? n.lastChild!.textContent : n.textContent).join('');
+    expect(words).toBe(text);
+    fixture.componentRef.setInput('currentMatch', 0);
+    fixture.detectChanges();
+    expect(marks.map(m => m.classList.contains('similarity-mark--current'))).toEqual([true, true, true, false]);
+  });
+  it('passagePieces: sentence ends (with closing quotes) and line breaks; spaces left out; never empty', () => {
+    const t = 'One. "Two!" Three\n\nFour e.g. five';
+    expect(passagePieces(t, 0, t.length).map(([a, b]) => t.slice(a, b))).toEqual(['One.', '"Two!"', 'Three', 'Four e.g.', 'five']);
+    expect(passagePieces('a. b', 0, 2)).toEqual([[0, 2]]);
+    expect(passagePieces('   ', 0, 3)).toEqual([[0, 3]]);
+    expect(passagePieces('x 3.5 y', 0, 7)).toEqual([[0, 7]]);
+  });
   it('the badge is inline before the words (it takes its own space: it never covers the text)', () => {
     document.body.appendChild(fixture.nativeElement);
     const el = render('one two three', [{ start: 4, end: 7, sourceId: 's1' }], [src({})]);
-    const sup = el.querySelector('mark sup') as HTMLElement;
+    const sup = el.querySelector('mark .similarity-mark__numbers') as HTMLElement;
     expect(getComputedStyle(sup).position).toBe('static');
     const range = document.createRange(); range.selectNodeContents(el.querySelector('mark')!.lastChild!);
     expect(sup.getBoundingClientRect().right).toBeLessThanOrEqual(range.getBoundingClientRect().left + 0.5);
     (fixture.nativeElement as HTMLElement).remove();
   });
 });
+
+function toRgb(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    const [r, g, bl] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}

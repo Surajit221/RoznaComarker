@@ -42,10 +42,12 @@
               <button type="button" class="btn btn--small" [attr.aria-disabled]="!canNext" (click)="step(1)">Next<span aria-hidden="true"> ›</span></button>
             </div>
           </div>
+          @if (showHighlights && r.highlights.length) { <p class="overlap-rule" id="sim-overlap-rule">{{ overlapRule }}</p> }
           <div class="scroller scroller--text" data-sim-scroller="text" tabindex="0" role="region" aria-label="Essay text" #textScroller
-            (focusin)="keepVisible($event, textScroller)">
+            [attr.aria-describedby]="showHighlights && r.highlights.length ? 'sim-overlap-rule' : null" (focusin)="keepVisible($event, textScroller)">
             <app-similarity-text [text]="r.text" [highlights]="r.highlights" [sources]="r.sources" [selectedSourceId]="selectedSourceId"
-              [showHighlights]="showHighlights" [currentMatch]="currentMatch" (selectMatch)="fromText($event)" />
+              [showHighlights]="showHighlights" [currentMatch]="currentMatch" [hoverSourceId]="rowHover" (selectMatch)="fromText($event)"
+              (hoverSources)="fromTextHover($event)" />
           </div>
           <p class="text-footer">{{ r.totalWords }} {{ r.totalWords === 1 ? 'word' : 'words' }}</p>
         </div>
@@ -125,8 +127,10 @@
               <ol class="sources" id="sim-source-list">
                 @for (s of visibleCounted; track s.sourceId) {
                   <li [attr.data-source]="s.sourceId">
-                    <button type="button" class="source" [class.source--selected]="s.sourceId === selectedSourceId" [attr.aria-expanded]="s.sourceId === selectedSourceId"
-                      [attr.aria-controls]="s.sourceId === selectedSourceId ? 'sim-detail-' + s.sourceId : null" (click)="select(s.sourceId)">
+                    <button type="button" class="source" [class.source--selected]="s.sourceId === selectedSourceId" [class.source--linked]="textHover.includes(s.sourceId)"
+                      [attr.aria-expanded]="s.sourceId === selectedSourceId"
+                      [attr.aria-controls]="s.sourceId === selectedSourceId ? 'sim-detail-' + s.sourceId : null" (click)="select(s.sourceId)"
+                      (mouseenter)="hoverRow(s.sourceId)" (mouseleave)="hoverRow(null)" (focus)="hoverRow(s.sourceId)" (blur)="hoverRow(null)">
                       <span class="source__number" [style.background]="color(s.number)">{{ s.number }}</span>
                       <span class="source__text"><b>{{ s.label }}</b>@if (typeText(s)) {&ngsp;<span class="source__type">{{ typeText(s) }}</span>}@if (s.title) {&ngsp;<span class="source__title">{{ s.title }}</span>}@if (s.sameAs) {&ngsp;<span class="source__title">same text as source {{ s.sameAs }}</span>}</span>
                       <span class="source__pct">{{ percentText(s) }}</span>
@@ -148,7 +152,8 @@
               <ul class="all">
                 @for (s of listed; track s.sourceId) {
                   @if (!s.excluded) {
-                    <li class="all__row" [attr.data-source]="s.sourceId">
+                    <li class="all__row" [class.all__row--linked]="textHover.includes(s.sourceId)" [attr.data-source]="s.sourceId"
+                      (mouseenter)="hoverRow(s.sourceId)" (mouseleave)="hoverRow(null)">
                       <label>
                         <input type="checkbox" [checked]="checked.has(s.sourceId)" (change)="toggleChecked(s.sourceId, $any($event.target).checked)" [disabled]="busy" />
                         <span class="source__number" [style.background]="color(s.number)">{{ s.number ?? '–' }}</span>
