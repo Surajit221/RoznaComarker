@@ -1,5 +1,6 @@
 import { SimilarityNoticeService } from '../../../services/similarity-notice.service';
 import { PublicBrand } from '../../../shared/public-brand/public-brand';
+import { BackToSubmissions } from '../../../shared/back-to-submissions/back-to-submissions';
 import { GuestSubmissionFeature } from '../../../services/guest-submission-feature.service';
 import { CommonModule } from '@angular/common';
 import { Component, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
@@ -23,7 +24,7 @@ interface Response<T> { data: T; }
 
 @Component({
   selector: 'app-guest-submission',
-  imports: [CommonModule, FormsModule, RouterLink, AssignmentQrRedirect, UploadEssayForm, MySubmissionPage, PublicBrand],
+  imports: [CommonModule, FormsModule, RouterLink, AssignmentQrRedirect, UploadEssayForm, MySubmissionPage, PublicBrand, BackToSubmissions],
   providers: [...GUEST_STUDENT_PROVIDERS, ImagePreflightService, CanonicalSubmissionResultCoordinator],
   templateUrl: './guest-submission.html',
   styleUrl: './guest-submission.css',
@@ -87,7 +88,7 @@ export class GuestSubmissionPage implements OnInit, OnDestroy {
   private auth = inject(AuthService);
   private base = `${environment.apiUrl}/guest`;
   private token = '';
-  private submissionId = '';
+  submissionId = '';
   private requestKey = '';
   qrToken = '';
   currentPath = '';

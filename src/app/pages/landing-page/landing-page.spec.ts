@@ -1,6 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { LandingPage } from './landing-page';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { environment } from '../../../environments/environment';
 
 describe('LandingPage', () => {
   let component: LandingPage;
@@ -8,7 +11,8 @@ describe('LandingPage', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [LandingPage]
+      imports: [LandingPage],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
     })
     .compileComponents();
 
@@ -19,6 +23,25 @@ describe('LandingPage', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('shows the guest records banner under the hero text only while guest submission is on', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(`${environment.apiUrl}/guest/status`).flush({ success: true, data: { enabled: true } });
+    await fixture.whenStable(); fixture.detectChanges();
+    const banner = fixture.nativeElement.querySelector('#home [data-guest-records-banner]') as HTMLElement;
+    expect(banner.textContent).toContain('Submitted work without an account?');
+    // Under the hero text, above the dashboard picture.
+    expect(fixture.nativeElement.querySelector('#home p')!.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(banner.compareDocumentPosition(fixture.nativeElement.querySelector('#home figure')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    http.verify();
+  });
+
+  it('hides the banner while guest submission is off', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(`${environment.apiUrl}/guest/status`).flush({ success: true, data: { enabled: false } });
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-guest-records-banner]')).toBeNull();
   });
 
   it('loads the Rubrilo hero eagerly with its real size and a WebP source', () => {

@@ -16,6 +16,7 @@ const ITEMS = [
 
 function setup(mode: 'portal' | 'request', fragment: string | null) {
   sessionStorage.removeItem('comarker:recovery-session');
+  sessionStorage.removeItem('comarker:recovery-opened');
   TestBed.configureTestingModule({
     imports: [RecoveryPortalPage],
     providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
@@ -97,6 +98,50 @@ describe('RecoveryPortalPage', () => {
     await settle(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-sign-in-note]')).toBeNull();
     expect(fixture.nativeElement.querySelector('a[data-sign-in]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-closed-note]')).toBeNull();
+  });
+
+  it('work closed by the teacher: "Closed by your teacher" with title, class and date only; not a link or button, never opened', async () => {
+    const { fixture, http, navigate } = setup('portal', TOKEN);
+    fixture.detectChanges();
+    http.expectOne(`${API}/exchange`).flush({ success: true, data: { session: SESSION, expiresAt: new Date(Date.now() + 1800000).toISOString() } });
+    await settle();
+    http.expectOne(`${API}/assignments`).flush({ success: true, data: { assignments: [...ITEMS,
+      { id: 'closed-1', access: 'closed', assignmentTitle: 'Old Essay', className: 'Old Class', submittedAt: '2026-09-03T10:00:00.000Z' },
+      { id: 'closed-2', access: 'closed', assignmentTitle: 'Old Talk', className: 'Old Class', submittedAt: '2026-09-04T10:00:00.000Z', kind: 'speaking' }] } });
+    await settle(); fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('button.portal-item').length).toBe(2);
+    const rows = [...root.querySelectorAll('[data-closed]')] as HTMLElement[];
+    expect(rows.length).toBe(2);
+    for (const row of rows) {
+      expect(row.tagName).toBe('DIV');
+      expect(row.querySelector('a, button, [tabindex]')).toBeNull();
+      expect(row.textContent).toContain('Closed by your teacher');
+      expect(row.textContent).toContain('Old Class');
+      expect(row.textContent).toContain('Submitted');
+      expect(row.textContent).not.toMatch(/Feedback ready|Being marked|Needs attention|Sign in/);
+      row.click();
+    }
+    expect(rows[0].textContent).toContain('Old Essay');
+    expect(rows[1].querySelector('[data-kind-speaking]')).not.toBeNull();
+    expect(root.querySelector('[data-closed-note]')!.textContent).toContain('can no longer be opened');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('opening a submission remembers it in this tab, so its result page offers "Back to my submissions"', async () => {
+    const { fixture, http } = setup('portal', TOKEN);
+    fixture.detectChanges();
+    http.expectOne(`${API}/exchange`).flush({ success: true, data: { session: SESSION, expiresAt: new Date(Date.now() + 1800000).toISOString() } });
+    await settle();
+    http.expectOne(`${API}/assignments`).flush({ success: true, data: { assignments: ITEMS } });
+    await settle(); fixture.detectChanges();
+    const portal = TestBed.inject(RecoveryPortalService);
+    expect(portal.openedFromPortal('a'.repeat(24))).toBeFalse();
+    (fixture.nativeElement.querySelectorAll('button.portal-item')[0] as HTMLButtonElement).click();
+    expect(portal.openedFromPortal('a'.repeat(24))).toBeTrue();
+    expect(JSON.parse(sessionStorage.getItem('comarker:recovery-opened')!)).toEqual(['a'.repeat(24)]);
+    sessionStorage.removeItem('comarker:recovery-opened');
   });
 
   it('shows the invalid state (with a way to get a new link) for an expired or revoked link', async () => {
