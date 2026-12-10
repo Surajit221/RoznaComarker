@@ -57,7 +57,9 @@ describe('SpeakingAssignmentForm', () => {
     component.created.subscribe((value: BackendAssignment) => created.push(value));
     await component.submit();
     expect(api.createSpeakingAssignment).toHaveBeenCalledOnceWith({ classId: 'class-1', title: 'Describe your town', instructions: 'Speak about your town for two minutes.',
-      deadline: '2099-08-11', showMarksToStudent: true, maxRecordingSeconds: 180, rubricRef: null });
+      deadline: '2099-08-11', showMarksToStudent: true, hideSuggestionsFromStudents: false, maxRecordingSeconds: 180, rubricRef: null,
+      // A new speaking assignment stores the default AI grading settings (speaking-assignment-form.ai-grading.spec.ts covers the section).
+      aiGrading: { strictness: 'balanced', checks: { grammarSpelling: true, coherenceLogic: true, factChecking: false } } });
     expect(created.map(a => a._id)).toEqual(['a1']);
   });
 
@@ -110,7 +112,26 @@ describe('SpeakingAssignmentForm', () => {
     api.updateSpeakingAssignment.and.resolveTo({ _id: 'a9' } as BackendAssignment);
     await component.submit();
     expect(api.updateSpeakingAssignment).toHaveBeenCalledOnceWith('a9', { title: 'Town', instructions: 'Speak for two minutes about it.', deadline: '2099-05-04',
-      showMarksToStudent: false, maxRecordingSeconds: 240 });
+      showMarksToStudent: false, hideSuggestionsFromStudents: false, maxRecordingSeconds: 240 });
+  });
+
+  it('"Hide error suggestions from students": off by default, in the settings area, sent on create and loaded and sent on edit', async () => {
+    await create();
+    const box = dom().querySelector<HTMLInputElement>('fieldset.assignment-settings input[type="checkbox"][formControlName="hideSuggestionsFromStudents"]')!;
+    expect(box).not.toBeNull();
+    expect(box.checked).toBeFalse();
+    expect(box.closest('label')!.textContent).toContain('Hide error suggestions from students');
+    fill(); box.click(); fixture.detectChanges();
+    api.createSpeakingAssignment.and.resolveTo({ _id: 'a1' } as BackendAssignment);
+    await component.submit();
+    expect(api.createSpeakingAssignment.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ hideSuggestionsFromStudents: true }));
+    TestBed.resetTestingModule();
+    await create({ _id: 'a9', title: 'Town', instructions: 'Speak for two minutes about it.', deadline: '2099-05-04T00:00:00.000Z', resourceType: 'speaking',
+      hideSuggestionsFromStudents: true, speaking: { maxRecordingSeconds: 240 } } as never);
+    expect(component.form.getRawValue().hideSuggestionsFromStudents).toBeTrue();
+    api.updateSpeakingAssignment.and.resolveTo({ _id: 'a9' } as BackendAssignment);
+    await component.submit();
+    expect(api.updateSpeakingAssignment.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({ hideSuggestionsFromStudents: true }));
   });
 
   it('registers unsaved work while the form is changed, and clears it when saved or closed', async () => {

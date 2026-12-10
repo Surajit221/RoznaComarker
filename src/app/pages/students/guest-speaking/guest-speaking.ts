@@ -1,3 +1,4 @@
+import { BackToSubmissions } from '../../../shared/back-to-submissions/back-to-submissions';
 import { DatePipe } from '@angular/common';
 import { Component, HostListener, type OnDestroy, type OnInit, ViewChild, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -43,7 +44,7 @@ const IDENTITY_MESSAGE = 'Enter your name and a valid email address.';
 @Component({
   selector: 'app-guest-speaking',
   imports: [DatePipe, FormsModule, RouterLink, PublicBrand, AssignmentQrRedirect, AnalysisProgress, SpeakingUploadPicker, SpeakingAudioPlayer,
-    SpeakingTranscript, SpeakingResultView, SpeakingCoach],
+    SpeakingTranscript, SpeakingResultView, SpeakingCoach, BackToSubmissions],
   providers: [...GUEST_SPEAKING_PROVIDERS],
   templateUrl: './guest-speaking.html',
   styleUrls: ['../guest-submission/guest-submission.css', './guest-speaking.css'],

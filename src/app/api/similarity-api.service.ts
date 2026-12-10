@@ -44,7 +44,8 @@ export interface SimilaritySource {
   /** Only for a submission in the teacher's own class. */
   open?: SimilarityOpenLink;
 }
-export interface SimilarityHighlight { start: number; end: number; sourceId: string; }
+/** One passage, coloured by its owner (sourceId: the source with the most matching words); alsoIn: the other sources with the same words. */
+export interface SimilarityHighlight { start: number; end: number; sourceId: string; alsoIn?: string[]; }
 export interface SimilarityPanelBase {
   state: SimilarityState;
   eligible: boolean;

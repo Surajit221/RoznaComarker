@@ -5,7 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 
 import { AssignmentForm } from './assignment-form';
-import { httpTestingProviders, routedComponentProviders, verifyHttpRequestsAfterEach, referenceFilesOffProviders } from '../../../../../../testing/standalone-test-providers';
+import { aiGradingAccessProviders, httpTestingProviders, routedComponentProviders, verifyHttpRequestsAfterEach, referenceFilesOffProviders } from '../../../../../../testing/standalone-test-providers';
 import { environment } from '../../../../../../environments/environment';
 import { AssignmentApiService, type BackendAssignment } from '../../../../../api/assignment-api.service';
 import { AlertService } from '../../../../../services/alert.service';
@@ -21,7 +21,7 @@ describe('AssignmentForm', () => {
         load: () => Promise.resolve(true), settled: () => Promise.resolve('enabled') } },
         // Draft limit off (as with the backend flag off): the form must stay exactly as before.
         { provide: DraftLimitFeature, useValue: { config: signal({ enabled: false, min: 2, max: 10, default: 3 }), load: () => Promise.resolve({ enabled: false, min: 2, max: 10, default: 3 }) } },
-        ...routedComponentProviders(), ...httpTestingProviders, ...referenceFilesOffProviders]
+        ...aiGradingAccessProviders(), ...routedComponentProviders(), ...httpTestingProviders, ...referenceFilesOffProviders]
     })
     .compileComponents();
 
@@ -44,7 +44,7 @@ describe('AssignmentForm', () => {
     expect(card.querySelector('legend')?.textContent).toBe('Student access');
     const rows = Array.from(card.querySelectorAll('label.assignment-setting'));
     expect(rows.map(row => row.querySelector('strong')?.textContent)).toEqual([
-      'Allow submission without login', 'Show marks to students', 'Allow another draft'
+      'Allow submission without login', 'Show marks to students', 'Hide error suggestions from students', 'Allow another draft'
     ]);
     expect(form.querySelectorAll('[formControlName="allowGuestSubmission"]').length).toBe(1);
     expect(rows[0].lastElementChild?.getAttribute('formControlName')).toBe('allowGuestSubmission');
@@ -206,6 +206,53 @@ describe('AssignmentForm', () => {
     expect(api.updateAssignment.calls.mostRecent().args[1].allowResubmission).toBeUndefined();
   });
 
+  // The form's private members these tests drive (the older tests above use 'as any').
+  const internals = () => component as unknown as { assignmentApi: AssignmentApiService; alert: AlertService; applyAssignmentToForm(): void; handleSubmit(): Promise<void> };
+
+  it('"Hide error suggestions from students" is off by default for new and historical assignments', () => {
+    expect(component.classForm.value.hideSuggestionsFromStudents).toBeFalse();
+    const box: HTMLInputElement = fixture.nativeElement.querySelector('fieldset.assignment-settings input[formControlName="hideSuggestionsFromStudents"]');
+    expect(box.checked).toBeFalse();
+    expect(box.closest('label')!.querySelector('small')!.textContent).toContain('You always see everything.');
+    component.assignment = { _id: 'assignment-1', title: 'Historical assignment' } as never;
+    internals().applyAssignmentToForm();
+    expect(component.classForm.value.hideSuggestionsFromStudents).toBeFalse();
+  });
+
+  it('sends the setting on create and on edit, and loads it on edit', async () => {
+    component.classId = 'class-1';
+    component.classForm.patchValue({ className: 'Essay', writingType: 'Narrative', startDate: '2099-08-11', message: 'Write clearly.', hideSuggestionsFromStudents: true });
+    const api = internals().assignmentApi;
+    const create = spyOn(api, 'createAssignment').and.resolveTo({ _id: 'created', title: 'Essay' } as BackendAssignment);
+    spyOn(internals().alert, 'showToast');
+    await internals().handleSubmit();
+    expect(create).toHaveBeenCalledOnceWith(jasmine.objectContaining({ hideSuggestionsFromStudents: true }));
+    component.assignment = { _id: 'assignment-1', title: 'Essay', writingType: 'Narrative', deadline: '2099-08-11', instructions: 'Write clearly.',
+      hideSuggestionsFromStudents: true } as never;
+    internals().applyAssignmentToForm(); fixture.detectChanges();
+    expect(component.classForm.value.hideSuggestionsFromStudents).toBeTrue();
+    expect(component.hasUnsavedChanges()).toBeFalse();
+    component.classForm.patchValue({ hideSuggestionsFromStudents: false });
+    expect(component.hasUnsavedChanges()).toBeTrue();
+    const update = spyOn(api, 'updateAssignment').and.resolveTo(component.assignment);
+    await internals().handleSubmit();
+    expect(update).toHaveBeenCalledOnceWith('assignment-1', jasmine.objectContaining({ hideSuggestionsFromStudents: false }));
+  });
+
+  it('flashcard and worksheet assignments neither show nor send the setting', async () => {
+    for (const resourceType of ['flashcard', 'worksheet']) {
+      component.assignment = { _id: resourceType, title: 'Resource', resourceType, resourceId: 'r1', deadline: null } as never;
+      internals().applyAssignmentToForm(); fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('Hide error suggestions');
+    }
+    component.classForm.patchValue({ className: 'Resource', startDate: '2099-09-18', message: '' });
+    const api = internals().assignmentApi;
+    const update = spyOn(api, 'updateAssignment').and.resolveTo(component.assignment as unknown as BackendAssignment);
+    spyOn(internals().alert, 'showToast');
+    await internals().handleSubmit();
+    expect('hideSuggestionsFromStudents' in update.calls.mostRecent().args[1]).toBeFalse();
+  });
+
   it('renders writing-only controls only for writing assignments', () => {
     component.assignment={_id:'writing',title:'Essay',resourceType:'essay',deadline:'2099-01-01'} as any;(component as any).applyAssignmentToForm();fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Allow another draft');
@@ -348,7 +395,7 @@ describe('AssignmentForm guest flag with the real availability service', () => {
   let create: jasmine.Spy, update: jasmine.Spy, alerts: { toast: jasmine.Spy; error: jasmine.Spy; warning: jasmine.Spy };
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [AssignmentForm], providers: [...routedComponentProviders(), ...httpTestingProviders, ...referenceFilesOffProviders,
+    await TestBed.configureTestingModule({ imports: [AssignmentForm], providers: [...aiGradingAccessProviders(), ...routedComponentProviders(), ...httpTestingProviders, ...referenceFilesOffProviders,
       // These tests drive the guest availability request by hand; the draft limit is off here (no request of its own).
       { provide: DraftLimitFeature, useValue: { config: signal({ enabled: false, min: 2, max: 10, default: 3 }), load: () => Promise.resolve({ enabled: false, min: 2, max: 10, default: 3 }) } }] }).compileComponents();
     http = TestBed.inject(HttpTestingController);

@@ -31,7 +31,13 @@
       <span><strong>Show marks to students</strong><small>All students in this assignment can see their overall and rubric marks.</small></span>
       <input type="checkbox" formControlName="showMarksToStudent" />
     </label>
+    <label class="assignment-setting">
+      <span><strong>Hide error suggestions from students</strong><small>Students still see their score, rubric marks and feedback, but not the marked errors or the suggested corrections. You always see everything.</small></span>
+      <input type="checkbox" formControlName="hideSuggestionsFromStudents" />
+    </label>
   </fieldset>
+
+  <app-ai-grading-settings [group]="form.controls.aiGrading" idPrefix="speaking-ai-grading" />
 
   <div class="grid grid-cols-2 gap-4 w-full">
     <div class="w-full">

@@ -1,8 +1,14 @@
 :host { display: inline-flex; min-width: 0; }
-.storage-compact { display: inline-flex; min-width: 0; align-items: center; gap: .55rem; color: #334155; }
-.storage-compact > span:last-child { display: flex; min-width: 0; flex-direction: column; line-height: 1.15; }
-.storage-compact strong { font-size: .75rem; }
-.storage-compact small { max-width: 10rem; overflow: hidden; color: #64748b; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
+.account-usage { display: inline-flex; min-width: 0; align-items: center; gap: .55rem; color: #334155; }
+.usage-lines { display: flex; min-width: 0; align-items: center; gap: 1rem; }
+.storage-compact, .credits-compact { display: flex; min-width: 0; flex-direction: column; line-height: 1.15; }
+.storage-compact strong, .credits-compact strong { font-size: .75rem; }
+.storage-compact small, .credits-compact small { max-width: 10rem; overflow: hidden; color: #64748b; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
+.credits-compact { position: relative; align-items: flex-start; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.15; text-align: left; cursor: pointer; }
+.credits-compact small { color: #087f80; text-decoration: underline dotted; text-underline-offset: 2px; }
+.credits-compact small.is-empty { color: #b45309; }
+.credits-compact:hover small { text-decoration-style: solid; }
+.credits-compact:focus-visible { border-radius: 4px; outline: 3px solid rgb(0 128 129 / 28%); outline-offset: 2px; }
 .storage-ring-badge { position: relative; display: grid; width: 2.35rem; height: 2.35rem; flex: 0 0 auto; place-items: center; }
 .storage-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .storage-ring circle { fill: none; stroke-width: 2.25; }
@@ -11,5 +17,12 @@
 .storage-ring-badge.danger .storage-ring-progress { stroke: #c24141; }
 .storage-ring.unavailable .storage-ring-track { stroke-dasharray: 2 2; }
 .ring-percent { color: #087f80; font-size: .58rem; font-weight: 800; letter-spacing: -.03em; }
-@media (max-width: 430px) { .storage-compact strong { display: none; } .storage-compact small { max-width: 7.5rem; } }
+/* Phone row (named container in the layout, about a 430px screen): storage and credits stack beside the ring, inside the height the plan button already gives the row. */
+@container account-row (max-width: 420px) {
+  .storage-compact strong, .credits-compact strong { display: none; }
+  .usage-lines { flex-direction: column; align-items: flex-start; gap: 0; }
+  .storage-compact small { max-width: 7.5rem; }
+  .credits-compact small { max-width: 100%; }
+  .credits-compact::after { position: absolute; inset: -.5rem -.35rem; content: ''; }
+}
 @media (prefers-reduced-motion: reduce) { .storage-ring-progress { transition: none; } }

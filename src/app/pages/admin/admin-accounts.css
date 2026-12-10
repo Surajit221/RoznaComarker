@@ -1,0 +1,32 @@
+@import './admin-ui.css';
+
+.search-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin-bottom: 1rem; }
+.search-row .admin-field { flex: 1 1 16rem; }
+.account-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.account-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; border: 1px solid var(--admin-border); border-radius: .8rem; padding: .8rem 1rem; }
+.account-who { display: grid; flex: 1 1 14rem; min-width: 0; }
+.account-who strong { color: var(--admin-navy); overflow-wrap: anywhere; }
+.account-email { color: #475569; font-size: .85rem; overflow-wrap: anywhere; }
+/* Text says the role (colour is never the only signal). */
+.role-badge { display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 999px; background: #f8fafc; padding: .25rem .65rem; color: #1e293b; font-size: .75rem; font-weight: 800; }
+.role-badge[data-role='teacher'] { border-color: #99d5d0; background: #e9f7f6; color: #0b5f60; }
+.role-badge[data-role='admin'] { border-color: #c7d2fe; background: #eef2ff; color: #312e81; }
+.role-badge.inactive { border-color: #fecaca; background: #fff1f2; color: #9f1239; }
+.account-action { margin-left: auto; }
+.directory-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; color: var(--admin-muted); font-size: .85rem; }
+.directory-pages div { display: flex; align-items: center; gap: .5rem; }
+
+.confirm-backdrop { position: fixed; inset: 0; z-index: 60; background: rgb(15 23 42 / 45%); }
+.confirm-dialog { position: fixed; top: 50%; left: 50%; z-index: 61; width: min(34rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow-y: auto;
+  transform: translate(-50%, -50%); border-radius: 1rem; background: #fff; padding: 1.25rem; box-shadow: 0 20px 50px rgb(15 23 42 / 25%); color: #334155; }
+.confirm-dialog h2 { margin: 0; color: var(--admin-navy); font-size: 1.2rem; font-weight: 800; overflow-wrap: anywhere; }
+.confirm-dialog h3 { margin: 1rem 0 .4rem; color: var(--admin-navy); font-size: .95rem; font-weight: 800; }
+.confirm-email { margin: .3rem 0 0; color: #475569; font-size: .85rem; overflow-wrap: anywhere; }
+.confirm-list { display: grid; gap: .45rem; margin: 0; padding-left: 1.2rem; font-size: .9rem; line-height: 1.45; list-style: disc; }
+.confirm-dialog .admin-notice { margin: 1rem 0 0; }
+.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-top: 1.25rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 480px) {
+  .account-action, .account-action .admin-btn, .search-row .admin-btn, .confirm-actions .admin-btn { width: 100%; }
+  .account-action { margin-left: 0; }
+}

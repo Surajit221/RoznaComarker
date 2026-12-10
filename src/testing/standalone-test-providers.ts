@@ -7,6 +7,7 @@ import { BehaviorSubject, of } from 'rxjs';
 import { AuthService } from '../app/auth/auth.service';
 import { Auth } from '@angular/fire/auth';
 import { REFERENCE_FILES_OFF, ReferenceFilesApiService } from '../app/api/reference-files-api.service';
+import { AiGradingAccessService } from '../app/services/ai-grading-access.service';
 
 type TestProvider = Provider | EnvironmentProviders;
 
@@ -19,6 +20,11 @@ export const httpTestingProviders: TestProvider[] = [
 export const referenceFilesOffProviders: Provider[] = [
   { provide: ReferenceFilesApiService, useValue: { config: () => Promise.resolve(REFERENCE_FILES_OFF) } }
 ];
+
+/** The AI grading plan check (Pro or not) without a request; forms with the AI Grading section need it under verifyHttpRequestsAfterEach. */
+export function aiGradingAccessProviders(canCustomize = true): Provider[] {
+  return [{ provide: AiGradingAccessService, useValue: { canCustomize: () => Promise.resolve(canCustomize) } }];
+}
 
 export function verifyHttpRequestsAfterEach(): void {
   TestBed.inject(HttpTestingController).verify();

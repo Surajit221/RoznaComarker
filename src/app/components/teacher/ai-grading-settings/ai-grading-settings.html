@@ -1,0 +1,65 @@
+<!-- Same cards, checkboxes and PRO badge as the former AI Intelligence tab of the teacher profile. -->
+<fieldset class="ai-grading" [formGroup]="group" [attr.aria-describedby]="idPrefix + '-status'" data-ai-grading>
+  <legend class="ai-grading-legend">
+    <span>AI Grading</span>
+    <span class="bg-[#FFC300] text-white text-xs font-bold px-2 py-1 rounded border border-[#DBB12A]">PRO</span>
+  </legend>
+  <p class="text-sm text-gray-600">These settings apply to this assignment only. A change applies to new grading; marks already given stay as they are.</p>
+
+  <p [id]="idPrefix + '-status'" class="text-sm" aria-live="polite" data-ai-grading-status>
+    @switch (access()) {
+      @case ('loading') { <span class="text-gray-500">Checking your plan…</span> }
+      @case ('locked') { <span class="ai-grading-locked"><i class="bx bx-lock-alt" aria-hidden="true"></i> Changing these settings needs the Pro plan. This assignment keeps the settings shown.</span> }
+      @case ('unknown') { <span class="text-gray-500">Couldn't check your plan. Changes are checked when you save.</span> }
+    }
+  </p>
+
+  <fieldset class="flex flex-col gap-3">
+    <legend class="font-bold text-[#203864] text-sm mb-2">Correction Strictness</legend>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      @for (option of strictnessOptions; track option.value) {
+      <label class="relative group cursor-pointer ai-grading-card">
+        <input type="radio" formControlName="strictness" [value]="option.value"
+          class="focus-card-input sr-only" [attr.data-strictness]="option.value">
+        <div class="focus-card-label border-2 border-[#E7E7E7] rounded-2xl p-4 h-full flex sm:flex-col items-center sm:text-center gap-2 hover:bg-gray-50 transition-all">
+          <i [class]="'bx ' + option.icon + ' text-3xl sm:text-4xl ' + option.iconClass" aria-hidden="true"></i>
+          <span class="flex flex-col gap-1">
+            <span class="font-bold text-[#203864]">{{ option.label }}</span>
+            <span class="text-xs text-[#7A7A7A]">{{ option.description }}</span>
+          </span>
+          <i class="bx bx-check-circle ai-grading-selected" aria-hidden="true"></i>
+        </div>
+      </label>
+      }
+    </div>
+  </fieldset>
+
+  <fieldset class="flex flex-col gap-3">
+    <legend class="font-bold text-[#203864] text-sm mb-2">Detailed Checks</legend>
+
+    <label class="flex items-center justify-between gap-3 p-3 border-2 border-[#E7E7E7] rounded-xl cursor-pointer ai-grading-check">
+      <span class="flex items-center gap-3">
+        <span class="bg-blue-100 p-2 rounded-lg text-blue-600"><i class='bx bx-text' aria-hidden="true"></i></span>
+        <span class="font-semibold text-sm">Check Grammar & Spelling</span>
+      </span>
+      <input type="checkbox" formControlName="grammarSpelling" class="w-6 h-6 accent-[#008081] rounded cursor-pointer" data-check="grammarSpelling">
+    </label>
+
+    <label class="flex items-center justify-between gap-3 p-3 border-2 border-[#E7E7E7] rounded-xl cursor-pointer ai-grading-check">
+      <span class="flex items-center gap-3">
+        <span class="bg-purple-100 p-2 rounded-lg text-purple-600"><i class='bx bx-git-branch' aria-hidden="true"></i></span>
+        <span class="font-semibold text-sm">Check Coherence & Logic</span>
+      </span>
+      <input type="checkbox" formControlName="coherenceLogic" class="w-6 h-6 accent-[#008081] rounded cursor-pointer" data-check="coherenceLogic">
+    </label>
+
+    <label class="flex items-center justify-between gap-3 p-3 border-2 border-[#E7E7E7] rounded-xl ai-grading-check ai-grading-soon">
+      <span class="flex items-center gap-3">
+        <span class="bg-orange-100 p-2 rounded-lg text-orange-600"><i class='bx bx-search-alt' aria-hidden="true"></i></span>
+        <span class="font-semibold text-sm">Fact Checking (Beta)</span>
+        <span class="text-xs font-semibold text-gray-600 bg-gray-100 border border-gray-300 rounded px-2 py-0.5">Coming soon</span>
+      </span>
+      <input type="checkbox" [checked]="false" disabled class="w-6 h-6 rounded" aria-label="Fact Checking (Beta), coming soon, off" data-check="factChecking">
+    </label>
+  </fieldset>
+</fieldset>

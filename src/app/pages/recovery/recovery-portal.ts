@@ -71,7 +71,8 @@ export class RecoveryPortalPage implements OnInit, OnDestroy {
   }
 
   open(item: RecoveredAssignment): Promise<boolean> {
-    // A recording opens the guest speaking page (stage 10b); essays the essay result page, as before.
+    // A recording opens the guest speaking page (stage 10b); essays the essay result page, as before. Its page then offers "Back to my submissions".
+    this.portal.rememberOpened(item.id);
     return this.router.navigate([item.kind === 'speaking' ? '/guest/speaking' : '/guest/results', item.id]);
   }
 
@@ -97,6 +98,9 @@ export class RecoveryPortalPage implements OnInit, OnDestroy {
 
   /** Some of the work is on the student's account ("Sign in to view"). */
   hasAccountWork(): boolean { return this.assignments.some(item => item.access === 'signIn'); }
+
+  /** Some of the work was closed by the teacher (listed, never opened). */
+  hasClosedWork(): boolean { return this.assignments.some(item => item.access === 'closed'); }
 
   statusLabel(status: RecoveredAssignment['status']): string {
     return status === 'ready' ? 'Feedback ready' : status === 'failed' ? 'Needs attention' : 'Being marked';

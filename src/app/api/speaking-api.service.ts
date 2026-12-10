@@ -4,6 +4,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import type { BackendAssignment } from './assignment-api.service';
 import type { CoachView } from './speaking-coach-api.service';
+import type { AssignmentAiGrading } from '../utils/ai-grading';
 
 /** GET /api/audio/config (teacher). { enabled: false } while the backend feature is off (it answers 404) or the call fails. */
 export interface AudioConfig {
@@ -21,10 +22,14 @@ export interface SpeakingAssignmentInput {
   instructions: string;
   deadline: string;
   showMarksToStudent: boolean;
+  /** Students and guests get no marked errors or suggested corrections. Left out: unchanged on edit, off on create. */
+  hideSuggestionsFromStudents?: boolean;
   maxRecordingSeconds: number;
   rubricRef: string | null;
   /** Guests through the link and QR code (stage 10b). Left out: unchanged on edit, off on create. */
   allowGuestSubmission?: boolean;
+  /** The AI grading settings (left out on edit: unchanged). */
+  aiGrading?: AssignmentAiGrading;
 }
 export type SpeakingAssignmentUpdate = Omit<SpeakingAssignmentInput, 'classId' | 'rubricRef'>;
 
@@ -76,6 +81,8 @@ export interface SpeakingResult {
   fillers: { offset: number; text: string }[];
   result: SpeakingResultBlock | null;
   corrections: SpeakingCorrection[];
+  /** True when the teacher hides error suggestions from students: corrections is empty on purpose. */
+  suggestionsHidden?: boolean;
   // The owning teacher only:
   errorCode?: string | null;
   canRetryAssessment?: boolean;

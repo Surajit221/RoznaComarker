@@ -351,4 +351,33 @@ describe('GuestSpeakingPage: results (/guest/speaking/<id>)', () => {
     flushMedia(made.http);
     made.page.ngOnDestroy();
   });
+
+  it('opened from the portal list (also after a refresh): "Back to my submissions" to the list', async () => {
+    const made = setup({ params: { submissionId: SUB }, fragment: null });
+    sessionStorage.setItem('comarker:recovery-session', JSON.stringify({ session: 'S'.repeat(43), until: Date.now() + 600000 }));
+    sessionStorage.setItem('comarker:recovery-opened', JSON.stringify([SUB]));
+    made.fixture.detectChanges(); await settle();
+    made.http.expectOne(`${API}/speaking/submissions/${SUB}`).flush({ success: true, data: data(READY) });
+    await render(made.fixture);
+    flushMedia(made.http);
+    const back = made.root.querySelector('[data-back-to-submissions]') as HTMLAnchorElement;
+    expect(back.textContent).toContain('Back to my submissions');
+    expect(back.getAttribute('href')).toBe('/recover/portal');
+    made.page.ngOnDestroy();
+  });
+
+  it('opened from the portal but the session has expired: the lost-link screen still offers the way back, to /recover', async () => {
+    const made = setup({ params: { submissionId: SUB }, fragment: null });
+    sessionStorage.setItem('comarker:recovery-opened', JSON.stringify([SUB]));
+    made.fixture.detectChanges(); await render(made.fixture);
+    made.http.expectNone(`${API}/speaking/submissions/${SUB}`);
+    expect((made.root.querySelector('[data-back-to-submissions]') as HTMLAnchorElement).getAttribute('href')).toBe('/recover');
+  });
+
+  it('an emailed single link: no "Back to my submissions"', async () => {
+    const { root, http, page } = await results(data(READY));
+    flushMedia(http);
+    expect(root.querySelector('[data-back-to-submissions]')).toBeNull();
+    page.ngOnDestroy();
+  });
 });

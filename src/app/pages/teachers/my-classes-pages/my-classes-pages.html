@@ -131,7 +131,7 @@
       </div>
     </div>
 
-    <div class="w-full flex flex-col gap-2">
+    <div class="w-full flex flex-col gap-2" data-testid="mobile-class-list" [class.mobile-fab-clearance]="selectedStatus === 'active'">
     @if (isLoading) {
     <div class="flex justify-center items-center py-12">
       <div class="flex flex-col items-center gap-4">
@@ -177,7 +177,7 @@
     }
     </div>
   </div>
-  @if (selectedStatus === 'active') {<button class="fixed bottom-20 right-6 btn-primary-sm" (click)="onOpenCreateClass()">
+  @if (selectedStatus === 'active') {<button class="mobile-fab btn-primary-sm" (click)="onOpenCreateClass()">
     Create A New Class
   </button>}
 

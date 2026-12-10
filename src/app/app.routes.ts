@@ -31,6 +31,7 @@ export const routes: Routes = [
       { path: 'billing', loadComponent: () => import('./pages/admin/admin-billing').then((m) => m.AdminBilling) },
       { path: 'retention', loadComponent: () => import('./pages/admin/admin-retention').then((m) => m.AdminRetention) },
       { path: 'retention-operations', loadComponent: () => import('./pages/admin/admin-retention-operations').then((m) => m.AdminRetentionOperations) },
+      { path: 'accounts', loadComponent: () => import('./pages/admin/admin-accounts').then((m) => m.AdminAccounts) },
     ],
   },
   {

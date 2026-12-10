@@ -128,4 +128,38 @@ describe('MyClassesPages reactive class list', () => {
     api.unarchiveClass.and.callFake(async()=>{const value=klass('class-1','Biology','active');updates.next(value);return value});
     await component.onRestoreRequested({id:'class-1',title:'Biology'});expect(component.classes()).toEqual([]);
   });
+
+  describe('the phone Create button', () => {
+    const fab = () => ([...fixture.nativeElement.querySelectorAll('button')] as HTMLElement[]).find((b) => b.textContent?.trim() === 'Create A New Class');
+    const list = () => fixture.nativeElement.querySelector('[data-testid="mobile-class-list"]') as HTMLElement;
+    beforeEach(async () => {
+      deviceMode = 'mobile';
+      (fixture.nativeElement as HTMLElement).style.setProperty('--mobile-bottom-nav-height', '100px');   // as DashboardLayout measures it
+      await component.onClassCreated(klass('class-1', 'Biology'));
+      fixture.detectChanges();
+    });
+
+    it('sits 1rem above the bottom navigation (its measured height), above it in the stacking order and below dialogs', () => {
+      const button = fab() as HTMLElement;
+      const style = getComputedStyle(button);
+      expect(button.classList).toContain('mobile-fab');
+      expect(style.position).toBe('fixed');
+      expect(parseFloat(style.bottom)).toBe(100 + 16);
+      expect(Number(style.zIndex)).toBeGreaterThan(40);       // the navigation and the phone header
+      expect(Number(style.zIndex)).toBeLessThan(50);          // the bottom sheet and dialogs
+      (fixture.nativeElement as HTMLElement).style.setProperty('--mobile-bottom-nav-height', '72px');
+      expect(parseFloat(getComputedStyle(button).bottom)).toBe(72 + 16);
+    });
+
+    it('leaves room below the last class so the button never covers it', () => {
+      expect(parseFloat(getComputedStyle(list()).paddingBottom)).toBeGreaterThanOrEqual((fab() as HTMLElement).getBoundingClientRect().height + 16);
+    });
+
+    it('archived tab: no button and no extra room', async () => {
+      await component.selectStatus('archived');
+      fixture.detectChanges();
+      expect(fab()).toBeUndefined();
+      expect(parseFloat(getComputedStyle(list()).paddingBottom)).toBe(0);
+    });
+  });
 });

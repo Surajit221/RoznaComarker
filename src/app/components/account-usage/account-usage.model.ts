@@ -1,5 +1,6 @@
 import type { AssessmentCreditWallet } from '../../api/credits-api.service';
 import type { BackendMySubscription } from '../../api/subscription-api.service';
+import type { InstitutionContext } from '../../api/institution-api.service';
 
 export interface AccountUsageViewModel {
   planName: string | null;
@@ -76,6 +77,15 @@ export function buildAccountUsageViewModel(
     storageUsagePercent: preciseStoragePercent(subscription?.storage?.usedBytes,subscription?.storage?.limitBytes,storageUsedMB,storageLimitMB),
     warningLevel
   };
+}
+
+/** School credits this teacher can still spend: the shared balance, capped by what is left of their own monthly limit (if any). */
+export function schoolCreditsLeft(institution: InstitutionContext | null): number | null {
+  const shared = finiteNonNegative(institution?.sharedCreditRemaining);
+  if (shared === null) return null;
+  const limit = institution?.myLimit === null ? null : finiteNonNegative(institution?.myLimit);
+  if (limit === null) return shared;
+  return Math.max(0, Math.min(shared, limit - (finiteNonNegative(institution?.myUsage) ?? 0)));
 }
 
 export function formatStorage(megabytes: number | null): string {

@@ -52,10 +52,6 @@
             <i class='bx bxs-id-card'></i> General Profile
           </button>
 
-          <button (click)="activeTab = 'ai-config'" [class]="activeTab === 'ai-config' ? 'active-menu' : 'nav-link'">
-            <i class='bx bxs-bot'></i> AI Intelligence
-          </button>
-
           <button (click)="activeTab = 'classroom'" [class]="activeTab === 'classroom' ? 'active-menu' : 'nav-link'">
             <i class='bx bxs-school'></i> Classroom Defaults
           </button>
@@ -100,87 +96,6 @@
             <div class="mt-4 flex justify-end">
               <button class="btn-primary" type="submit" [disabled]="isSavingProfile">
                 {{ isSavingProfile ? 'Saving...' : 'Save Profile' }}
-              </button>
-            </div>
-          </form>
-          }
-
-          @if(activeTab === 'ai-config'){
-          <form class="flex flex-col gap-6 animate-fade-in" [formGroup]="aiConfigForm" (ngSubmit)="onSaveAiConfig()">
-            <div class="border-b-2 border-[#F0F0F0] pb-4 mb-2 flex justify-between items-center">
-              <h3 class="text-xl font-bold text-[#203864]">AI Grading Intelligence</h3>
-              <span
-                class="bg-[#FFC300] text-white text-xs font-bold px-2 py-1 rounded border border-[#DBB12A]">PRO</span>
-            </div>
-
-            <div class="flex flex-col gap-4">
-              <label class="font-bold text-[#203864]">Correction Strictness</label>
-              <div class="grid grid-cols-3 gap-4">
-                <label class="relative group cursor-pointer">
-                  <input type="radio" formControlName="strictness" value="friendly" class="focus-card-input sr-only">
-                  <div
-                    class="focus-card-label border-2 border-[#E7E7E7] rounded-2xl p-4 h-full flex flex-col items-center text-center gap-2 hover:bg-gray-50 transition-all">
-                    <i class='bx bxs-smile text-4xl text-[#FFC300] mb-2'></i>
-                    <span class="font-bold text-[#203864]">Friendly</span>
-                    <span class="text-xs text-[#7A7A7A]">Encouraging tone. Ignores minor errors.</span>
-                  </div>
-                </label>
-
-                <label class="relative group cursor-pointer">
-                  <input type="radio" formControlName="strictness" value="balanced" class="focus-card-input sr-only">
-                  <div
-                    class="focus-card-label border-2 border-[#E7E7E7] rounded-2xl p-4 h-full flex flex-col items-center text-center gap-2 hover:bg-gray-50 transition-all">
-                    <i class='bx bxs-user-check text-4xl text-[#008081] mb-2'></i>
-                    <span class="font-bold text-[#203864]">Balanced</span>
-                    <span class="text-xs text-[#7A7A7A]">Standard grading. Fixes grammar & flow.</span>
-                  </div>
-                </label>
-
-                <label class="relative group cursor-pointer">
-                  <input type="radio" formControlName="strictness" value="strict" class="focus-card-input sr-only">
-                  <div
-                    class="focus-card-label border-2 border-[#E7E7E7] rounded-2xl p-4 h-full flex flex-col items-center text-center gap-2 hover:bg-gray-50 transition-all">
-                    <i class='bx bxs-analyse text-4xl text-[#EE4E4E] mb-2'></i>
-                    <span class="font-bold text-[#203864]">Strict</span>
-                    <span class="text-xs text-[#7A7A7A]">Rigorous academic standard. Zero tolerance.</span>
-                  </div>
-                </label>
-              </div>
-            </div>
-
-            <hr class="border-[#F0F0F0]">
-
-            <div class="flex flex-col gap-4">
-              <label class="font-bold text-[#203864]">Detailed Checks</label>
-
-              <div class="flex items-center justify-between p-3 border-2 border-[#E7E7E7] rounded-xl">
-                <div class="flex items-center gap-3">
-                  <div class="bg-blue-100 p-2 rounded-lg text-blue-600"><i class='bx bx-text'></i></div>
-                  <span class="font-semibold text-sm">Check Grammar & Spelling</span>
-                </div>
-                <input type="checkbox" formControlName="grammarSpelling" class="w-6 h-6 accent-[#008081] rounded cursor-pointer">
-              </div>
-
-              <div class="flex items-center justify-between p-3 border-2 border-[#E7E7E7] rounded-xl">
-                <div class="flex items-center gap-3">
-                  <div class="bg-purple-100 p-2 rounded-lg text-purple-600"><i class='bx bx-git-branch'></i></div>
-                  <span class="font-semibold text-sm">Check Coherence & Logic</span>
-                </div>
-                <input type="checkbox" formControlName="coherenceLogic" class="w-6 h-6 accent-[#008081] rounded cursor-pointer">
-              </div>
-
-              <div class="flex items-center justify-between p-3 border-2 border-[#E7E7E7] rounded-xl">
-                <div class="flex items-center gap-3">
-                  <div class="bg-orange-100 p-2 rounded-lg text-orange-600"><i class='bx bx-search-alt'></i></div>
-                  <span class="font-semibold text-sm">Fact Checking (Beta)</span>
-                </div>
-                <input type="checkbox" formControlName="factChecking" class="w-6 h-6 accent-[#008081] rounded cursor-pointer">
-              </div>
-            </div>
-
-            <div class="mt-2 flex justify-end">
-              <button class="btn-primary" type="submit" [disabled]="isSavingAiConfig">
-                {{ isSavingAiConfig ? 'Saving...' : 'Update AI Logic' }}
               </button>
             </div>
           </form>
@@ -360,10 +275,6 @@
           [ngClass]="activeTab === 'general' ? 'bg-[#008081] text-white shadow-md' : 'text-[#7A7A7A] hover:bg-gray-50'">
           General
         </button>
-        <button (click)="activeTab = 'ai-config'" class="flex-1 py-2 text-sm font-bold rounded-lg transition-all duration-200"
-          [ngClass]="activeTab === 'ai-config' ? 'bg-[#008081] text-white shadow-md' : 'text-[#7A7A7A] hover:bg-gray-50'">
-          AI
-        </button>
         <button (click)="activeTab = 'classroom'" class="flex-1 py-2 text-sm font-bold rounded-lg transition-all duration-200"
           [ngClass]="activeTab === 'classroom' ? 'bg-[#008081] text-white shadow-md' : 'text-[#7A7A7A] hover:bg-gray-50'">
           Classroom
@@ -397,83 +308,6 @@
             {{ isSavingProfile ? 'Saving...' : 'Save Profile' }}
           </button>
         </div>
-      </form>
-      }
-
-      @if(activeTab === 'ai-config'){
-      <form class="flex flex-col gap-4 animate-fade-in" [formGroup]="aiConfigForm" (ngSubmit)="onSaveAiConfig()">
-        <div class="bg-[#FFF4E5] p-3 rounded-xl border border-[#DBB12A] flex gap-3 items-center">
-          <i class='bx bxs-bot text-[#FFC300] text-2xl'></i>
-          <p class="text-xs text-[#B45309] font-bold">
-            Configure how the AI grades your student essays.
-          </p>
-        </div>
-
-        <div class="flex flex-col gap-3">
-          <label class="font-bold text-[#203864] ml-1">Strictness Level</label>
-
-          <label class="relative group cursor-pointer">
-            <input type="radio" formControlName="strictness" value="friendly" class="focus-card-input sr-only">
-            <div
-              class="focus-card-label border-2 border-[#E7E7E7] rounded-2xl p-4 flex items-center gap-4 transition-all">
-              <div class="w-12 h-12 rounded-xl bg-yellow-100 flex items-center justify-center text-yellow-600 shrink-0">
-                <i class='bx bxs-smile text-2xl'></i>
-              </div>
-              <div class="flex flex-col">
-                <span class="font-bold text-[#203864]">Friendly</span>
-                <span class="text-[10px] text-[#7A7A7A]">Encouraging, ignores minor errors.</span>
-              </div>
-            </div>
-          </label>
-
-          <label class="relative group cursor-pointer">
-            <input type="radio" formControlName="strictness" value="balanced" class="focus-card-input sr-only">
-            <div
-              class="focus-card-label border-2 border-[#E7E7E7] rounded-2xl p-4 flex items-center gap-4 transition-all">
-              <div class="w-12 h-12 rounded-xl bg-teal-100 flex items-center justify-center text-teal-600 shrink-0">
-                <i class='bx bxs-user-check text-2xl'></i>
-              </div>
-              <div class="flex flex-col">
-                <span class="font-bold text-[#203864]">Balanced</span>
-                <span class="text-[10px] text-[#7A7A7A]">Standard academic grading.</span>
-              </div>
-            </div>
-          </label>
-
-          <label class="relative group cursor-pointer">
-            <input type="radio" formControlName="strictness" value="strict" class="focus-card-input sr-only">
-            <div
-              class="focus-card-label border-2 border-[#E7E7E7] rounded-2xl p-4 flex items-center gap-4 transition-all">
-              <div class="w-12 h-12 rounded-xl bg-red-100 flex items-center justify-center text-red-600 shrink-0">
-                <i class='bx bxs-analyse text-2xl'></i>
-              </div>
-              <div class="flex flex-col">
-                <span class="font-bold text-[#203864]">Strict</span>
-                <span class="text-[10px] text-[#7A7A7A]">Zero tolerance for errors.</span>
-              </div>
-            </div>
-          </label>
-        </div>
-
-        <div class="bg-white p-4 border-2 border-[#E7E7E7] rounded-xl flex flex-col gap-3">
-          <span class="font-bold text-[#203864] text-sm">Active Checks</span>
-          <div class="flex items-center justify-between">
-            <span class="text-sm">Grammar & Spelling</span>
-            <input type="checkbox" formControlName="grammarSpelling" class="w-5 h-5 accent-[#008081]">
-          </div>
-          <div class="flex items-center justify-between">
-            <span class="text-sm">Coherence</span>
-            <input type="checkbox" formControlName="coherenceLogic" class="w-5 h-5 accent-[#008081]">
-          </div>
-          <div class="flex items-center justify-between">
-            <span class="text-sm">Fact Checking</span>
-            <input type="checkbox" formControlName="factChecking" class="w-5 h-5 accent-[#008081]">
-          </div>
-        </div>
-
-        <button class="btn-primary w-full mt-2" type="submit" [disabled]="isSavingAiConfig">
-          {{ isSavingAiConfig ? 'Saving...' : 'Save AI Config' }}
-        </button>
       </form>
       }
 

@@ -1,5 +1,6 @@
 import { SourceFidelityComponent } from '../../../../../components/source-fidelity/source-fidelity';
 import { GuestStudentAccess } from '../../../../../services/guest-student-access.service';
+import { RecoveryPortalService } from '../../../../../services/recovery-portal.service';
 import { STUDENT_RESULT_PREVIEW } from '../../../../../services/student-result-preview';
 import { SubmissionPageReview } from '../../../../../components/submission-page-review/submission-page-review';
 import { Component, inject } from '@angular/core';
@@ -69,7 +70,12 @@ export class MySubmissionPage {
   private readonly guestAccess = inject(GuestStudentAccess, { optional: true });
   /** Set when a teacher previews this page: same rendering, on the supplied student payload. */
   readonly preview = inject(STUDENT_RESULT_PREVIEW, { optional: true });
-  get backNavigationLabel(): string { return this.guestAccess ? 'Back To Assignment' : 'Back To Student Profile'; }
+  private readonly recoveryPortal = inject(RecoveryPortalService);
+  /** A guest result opened from the recovery portal list (remembered in this tab, so also after a refresh). */
+  get openedFromPortal(): boolean { return Boolean(this.guestAccess) && this.recoveryPortal.openedFromPortal(this.guestAccess?.submissionId || ''); }
+  get backNavigationLabel(): string {
+    return this.guestAccess ? (this.openedFromPortal ? 'Back to my submissions' : 'Back To Assignment') : 'Back To Student Profile';
+  }
   canonicalResultState: CanonicalResultViewState | null = null;
   get canonicalDetailedFeedback() { return this.canonicalResultState?.detailedFeedback || null; }
   get detailedFeedbackDisplay() { return buildDetailedFeedbackDisplayModel(this.canonicalResultState, this.feedback); }
@@ -370,6 +376,14 @@ export class MySubmissionPage {
   feedback: SubmissionFeedback | null = null;
   assignment: BackendAssignment | null = null;
   hasAssignmentRubric = false;
+
+  /** The server withheld the marked errors and suggested corrections ("Hide error suggestions from students"). */
+  serverSuggestionsHidden = false;
+
+  get suggestionsHidden(): boolean {
+    return this.serverSuggestionsHidden || this.assignment?.hideSuggestionsFromStudents === true
+      || (this.feedback as { suggestionsHidden?: boolean } | null)?.suggestionsHidden === true;
+  }
 
   get marksVisible(): boolean {
     if (this.feedback?.marksVisible === false) return false;
@@ -1251,6 +1265,7 @@ export class MySubmissionPage {
       }
 
       if (success && data) {
+        this.serverSuggestionsHidden = (data as { suggestionsHidden?: unknown }).suggestionsHidden === true;
         this.canonicalResultState = normalizeCanonicalResult(data, this.canonicalResultState);
         const corrections: any[] = Array.isArray((data as any).corrections) ? (data as any).corrections : [];
         this.canonicalWritingCorrections = corrections;
@@ -2121,6 +2136,8 @@ export class MySubmissionPage {
 
   toBack() {
     if (this.guestAccess) {
+      // From the portal: back to the list while its session is valid, otherwise to /recover to ask for a new link.
+      if (this.openedFromPortal) { void this.router.navigateByUrl(this.recoveryPortal.backTarget()); return; }
       const qrToken = this.assignment?.qrToken;
       if (qrToken) void this.router.navigate(['/student/assignments/qr', qrToken]);
       return;

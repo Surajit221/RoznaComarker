@@ -883,6 +883,34 @@ describe('MySubmissionPage', () => {
     }
   });
 
+  it('"Hide error suggestions from students": a note says so, from the assignment, the feedback or the corrections response; none otherwise', () => {
+    component.submission = { _id: 'submission-1', ocrStatus: 'completed', correctionStatus: 'completed' } as NonNullable<MySubmissionPage['submission']>;
+    component.isUploadedFile = false;
+    component.scoreState = 'loaded';
+    component.assignment = { _id: 'assignment-1' } as never;
+    fixture.detectChanges();
+    const note = () => fixture.nativeElement.querySelector('[data-suggestions-hidden]') as HTMLElement | null;
+    expect(component.suggestionsHidden).toBeFalse();
+    expect(note()).toBeNull();
+    for (const turnOn of [
+      () => { component.assignment = { _id: 'assignment-1', hideSuggestionsFromStudents: true } as never; },
+      () => { component.feedback = { submissionId: 'submission-1', suggestionsHidden: true } as never; },
+      () => { component.serverSuggestionsHidden = true; }
+    ]) {
+      component.assignment = { _id: 'assignment-1' } as never; component.feedback = null; component.serverSuggestionsHidden = false;
+      turnOn();
+      fixture.detectChanges();
+      expect(component.suggestionsHidden).toBeTrue();
+      expect(note()!.getAttribute('role')).toBe('note');
+      expect(note()!.textContent).toContain('Error suggestions hidden by your teacher');
+      expect(note()!.textContent).toContain('Your score and feedback are not affected.');
+    }
+    // Above both views: the uploaded file (marks drawn on the image) as well as the transcribed text.
+    component.isUploadedFile = true;
+    fixture.detectChanges();
+    expect(note()).not.toBeNull();
+  });
+
   it('shows rubric details only when a meaningful assignment rubric exists', () => {
     component.aiFeedbackState = 'loaded';
     component.hasAssignmentRubric = false;

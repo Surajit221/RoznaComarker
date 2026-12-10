@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import type { BackendClass } from './class-api.service';
 import type { RubricDesigner } from '../models/submission-feedback.model';
+import type { AssignmentAiGrading } from '../utils/ai-grading';
 
 type BackendResponse<T> = {
   success: boolean;
@@ -26,6 +27,8 @@ export type BackendAssignment = {
   allowLateResubmission?: boolean;
   allowGuestSubmission?: boolean;
   showMarksToStudent?: boolean;
+  /** Students and guests get no marked errors or suggested corrections (the server withholds them). Absent = off. */
+  hideSuggestionsFromStudents?: boolean;
   allowResubmission?: boolean;
   requireAdaptiveBeforeResubmission?: boolean;
   /** Draft limit (backend DRAFT_LIMIT_ENABLED): drafts allowed including the first; absent = no limit. */
@@ -37,6 +40,8 @@ export type BackendAssignment = {
   resourceType?: 'essay' | 'flashcard' | 'worksheet' | 'speaking';
   /** Speaking assignments only: the longest recording accepted (seconds; null = the policy limit) and the saved rubric it is marked with. */
   speaking?: { maxRecordingSeconds: number | null; rubricRef: string | null };
+  /** Writing and speaking only, on teacher responses: the AI grading settings this assignment is graded with. */
+  aiGrading?: AssignmentAiGrading;
   /** The _id of the linked FlashcardSet or Worksheet document */
   resourceId?: string;
   /** Pre-computed submission count from getClassAssignments — correct for all resource types */
@@ -103,17 +108,27 @@ export class AssignmentApiService {
     allowLateResubmission?: boolean;
     allowGuestSubmission?: boolean;
   showMarksToStudent?: boolean;
+    hideSuggestionsFromStudents?: boolean;
     allowResubmission?: boolean;
     requireAdaptiveBeforeResubmission?: boolean;
     maxDrafts?: number | null;
     resourceType?: 'essay' | 'flashcard' | 'worksheet';
     resourceId?: string;
+    aiGrading?: AssignmentAiGrading;
   }): Promise<BackendAssignment> {
     const apiBaseUrl = this.getApiBaseUrl();
     const resp = await firstValueFrom(
       this.http.post<BackendResponse<BackendAssignment>>(`${apiBaseUrl}/assignments`, payload)
     );
     return resp.data;
+  }
+
+  /** Whether this teacher may change AI grading settings (Pro plan). */
+  async getAiGradingAccess(): Promise<{ canCustomize: boolean }> {
+    const resp = await firstValueFrom(
+      this.http.get<BackendResponse<{ canCustomize: boolean }>>(`${this.getApiBaseUrl()}/assignments/ai-grading/access`)
+    );
+    return { canCustomize: resp?.data?.canCustomize === true };
   }
 
   async getMyAssignments(): Promise<BackendAssignment[]> {
@@ -154,9 +169,11 @@ export class AssignmentApiService {
       allowLateResubmission?: boolean;
       allowGuestSubmission?: boolean;
   showMarksToStudent?: boolean;
+      hideSuggestionsFromStudents?: boolean;
       allowResubmission?: boolean;
       requireAdaptiveBeforeResubmission?: boolean;
       maxDrafts?: number | null;
+      aiGrading?: AssignmentAiGrading;
     }
   ): Promise<BackendAssignment> {
     const apiBaseUrl = this.getApiBaseUrl();

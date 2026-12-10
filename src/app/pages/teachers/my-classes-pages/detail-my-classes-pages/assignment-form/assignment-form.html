@@ -35,6 +35,12 @@
       <input type="checkbox" formControlName="showMarksToStudent" />
     </label>
     }
+    @if (capabilities.hideSuggestionsFromStudents) {
+    <label class="assignment-setting">
+      <span><strong>Hide error suggestions from students</strong><small>Students still see their score, rubric marks and feedback, but not the marked errors or the suggested corrections. You always see everything.</small></span>
+      <input type="checkbox" formControlName="hideSuggestionsFromStudents" />
+    </label>
+    }
     @if (capabilities.allowResubmission) {
     <label class="assignment-setting">
       <span><strong>Allow another draft</strong><small>All students in this assignment may replace their current draft.</small></span>
@@ -58,6 +64,10 @@
       </label>
     }
   </fieldset>
+  }
+
+  @if (!isResourceAssignment) {
+  <app-ai-grading-settings [group]="$any(classForm.get('aiGrading'))" [idPrefix]="aiGradingIdPrefix" />
   }
 
   <div class="grid grid-cols-2 gap-4 w-full">

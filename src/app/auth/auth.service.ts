@@ -41,22 +41,10 @@ export type BackendMe = {
   photoURL?: string;
   institution?: string;
   bio?: string;
-  aiConfig?: {
-    strictness?: 'friendly' | 'balanced' | 'strict' | string;
-    checks?: {
-      grammarSpelling?: boolean;
-      coherenceLogic?: boolean;
-      factChecking?: boolean;
-    };
-  };
   classroomDefaults?: {
     gradingScale?: 'score_0_100' | 'grade_a_f' | 'pass_fail' | string;
     lateSubmissionPenaltyPercent?: number;
     autoPublishGrades?: boolean;
-  };
-  evaluationPropagation?: {
-    status: 'completed' | 'pending';
-    policyHash: string;
   };
   role: string | null;
 };
@@ -302,7 +290,6 @@ export class AuthService {
     displayName?: string;
     institution?: string;
     bio?: string;
-    aiConfig?: BackendMe['aiConfig'];
     classroomDefaults?: BackendMe['classroomDefaults'];
   }): Promise<BackendMe> {
     const apiBaseUrl = this.getApiBaseUrl();

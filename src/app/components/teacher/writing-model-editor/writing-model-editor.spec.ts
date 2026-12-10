@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { WritingModelApiService, WritingModelSaveBody, WritingModelSnapshot } from '../../../api/writing-model-api.service';
 import { UnsavedWorkRegistry } from '../../../core/app-update/unsaved-work';
+import { AccountStateService } from '../../../services/account-state.service';
 import { WritingModelEditor } from './writing-model-editor';
 
 const snap = (patch: Partial<WritingModelSnapshot> = {}): WritingModelSnapshot => ({ enabled: true, text: '', source: 'teacher', releaseRule: 'manual',
@@ -24,13 +25,17 @@ class FakeApi {
   generate(id: string, body: { requestId: string; revision: number }) { this.ids.push(id); this.generations.push(body); return this.generateResult(); }
 }
 
+/** The banner's credits; an AI draft asks it to refresh. */
+const accountState = { refreshCredits: jasmine.createSpy('refreshCredits') };
+
 describe('WritingModelEditor (one per submission)', () => {
   let fixture: ComponentFixture<WritingModelEditor>, api: FakeApi, registry: UnsavedWorkRegistry;
+  beforeEach(() => accountState.refreshCredits.calls.reset());
   const dom = () => fixture.nativeElement as HTMLElement;
   async function settle() { for (let i = 0; i < 4; i++) { await fixture.whenStable(); fixture.detectChanges(); await Promise.resolve(); } }
   async function create(current: WritingModelSnapshot | null = snap()) {
     api = new FakeApi(); api.current = current;
-    await TestBed.configureTestingModule({ imports: [WritingModelEditor], providers: [{ provide: WritingModelApiService, useValue: api }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [WritingModelEditor], providers: [{ provide: WritingModelApiService, useValue: api }, { provide: AccountStateService, useValue: accountState }] }).compileComponents();
     fixture = TestBed.createComponent(WritingModelEditor);
     fixture.componentRef.setInput('submissionId', 'sub-A');
     registry = TestBed.inject(UnsavedWorkRegistry);
@@ -160,6 +165,24 @@ describe('WritingModelEditor (one per submission)', () => {
     TestBed.resetTestingModule();
     await create(snap({ hasTranscript: false }));
     expect(dom().querySelector('[data-wm-ai-blocked]')!.textContent).toContain('needs this student\'s transcript');
+  });
+
+  it('refreshes the credits in the banner after an AI draft (also when it was refused for no credits), not after saving or submitting', async () => {
+    await create();
+    await click('[data-wm-generate]');
+    expect(accountState.refreshCredits).not.toHaveBeenCalled();
+    await click('[data-confirm-ok]');
+    expect(dom().textContent).toContain('1 credit was used');
+    expect(accountState.refreshCredits).toHaveBeenCalledTimes(1);
+    api.generateResult = async () => { throw new HttpErrorResponse({ status: 402, error: { code: 'INSUFFICIENT_ASSESSMENT_CREDITS' } }); };
+    await click('[data-wm-generate]'); await click('[data-confirm-ok]');
+    expect(dom().querySelector('[data-wm-error]')!.textContent).toContain('no credits left');
+    expect(accountState.refreshCredits).toHaveBeenCalledTimes(2);
+    type('A teacher version.');
+    await click('[data-wm-save-draft]');
+    await click('[data-wm-submit]');
+    expect(api.saves.length).toBeGreaterThan(0);
+    expect(accountState.refreshCredits).toHaveBeenCalledTimes(2);
   });
 
   it('a conflict reloads the latest version and keeps what was typed', async () => {
@@ -519,7 +542,7 @@ describe('WritingModelEditor (one per submission)', () => {
     });
     it('a failed load: "Status unavailable" with the error, never "Not submitted"', async () => {
       api = new FakeApi(); api.snapshot = async () => { throw new HttpErrorResponse({ status: 500 }); };
-      await TestBed.configureTestingModule({ imports: [WritingModelEditor], providers: [{ provide: WritingModelApiService, useValue: api }] }).compileComponents();
+      await TestBed.configureTestingModule({ imports: [WritingModelEditor], providers: [{ provide: WritingModelApiService, useValue: api }, { provide: AccountStateService, useValue: accountState }] }).compileComponents();
       fixture = TestBed.createComponent(WritingModelEditor); fixture.componentRef.setInput('submissionId', 'sub-A'); registry = TestBed.inject(UnsavedWorkRegistry);
       fixture.detectChanges(); await settle();
       expect(words('[data-submit-state]')).toBe('Status unavailable');

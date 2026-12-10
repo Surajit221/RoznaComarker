@@ -1,4 +1,3 @@
-import { policyPropagationMessage } from '../../../utils/policy-propagation-message.util';
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import {
@@ -37,7 +36,7 @@ export class MyProfilePages {
   private submissionApi = inject(SubmissionApiService);
   private feedbackApi = inject(FeedbackApiService);
 
-  activeTab: 'general' | 'ai-config' | 'classroom' | 'security' | 'settings' = 'general';
+  activeTab: 'general' | 'classroom' | 'security' | 'settings' = 'general';
 
   meName: string = '';
   meId: string = '';
@@ -53,34 +52,6 @@ export class MyProfilePages {
     if (!url) return 'img/default-img.png';
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     return `${environment.backendUrl}${url}`;
-  }
-
-  async onSaveAiConfig() {
-    if (this.aiConfigForm.invalid) {
-      this.aiConfigForm.markAllAsTouched();
-      return;
-    }
-    if (this.isSavingAiConfig) return;
-
-    this.isSavingAiConfig = true;
-    try {
-      const payload = this.aiConfigForm.getRawValue();
-      const updated = await this.auth.updateMeProfile({
-        aiConfig: {
-          strictness: payload.strictness,
-          checks: {
-            grammarSpelling: payload.grammarSpelling,
-            coherenceLogic: payload.coherenceLogic,
-            factChecking: payload.factChecking
-          }
-        }
-      });
-      this.alert.showToast(policyPropagationMessage(updated.evaluationPropagation));
-    } catch (err: any) {
-      this.alert.showError('Failed to update AI settings', err?.error?.message || err?.message || 'Please try again');
-    } finally {
-      this.isSavingAiConfig = false;
-    }
   }
 
   async onSaveClassroomDefaults() {
@@ -109,7 +80,6 @@ export class MyProfilePages {
   }
 
   isSavingProfile = false;
-  isSavingAiConfig = false;
   isSavingClassroomDefaults = false;
   isUpdatingPassword = false;
   isUploadingAvatar = false;
@@ -133,15 +103,6 @@ export class MyProfilePages {
     },
     { validators: [this.passwordMatchValidator] }
   );
-
-  aiConfigForm = this.fb.nonNullable.group({
-    strictness: this.fb.nonNullable.control<'friendly' | 'balanced' | 'strict'>('balanced', {
-      validators: [Validators.required]
-    }),
-    grammarSpelling: this.fb.nonNullable.control(true),
-    coherenceLogic: this.fb.nonNullable.control(true),
-    factChecking: this.fb.nonNullable.control(false)
-  });
 
   classroomDefaultsForm = this.fb.nonNullable.group({
     gradingScale: this.fb.nonNullable.control<'score_0_100' | 'grade_a_f' | 'pass_fail'>('score_0_100', {
@@ -177,16 +138,6 @@ export class MyProfilePages {
         bio: me.bio || '',
       });
       this.profileForm.controls.email.disable();
-
-      const strictness = (me.aiConfig?.strictness === 'friendly' || me.aiConfig?.strictness === 'balanced' || me.aiConfig?.strictness === 'strict')
-        ? me.aiConfig.strictness
-        : 'balanced';
-      this.aiConfigForm.patchValue({
-        strictness,
-        grammarSpelling: typeof me.aiConfig?.checks?.grammarSpelling === 'boolean' ? me.aiConfig.checks.grammarSpelling : true,
-        coherenceLogic: typeof me.aiConfig?.checks?.coherenceLogic === 'boolean' ? me.aiConfig.checks.coherenceLogic : true,
-        factChecking: typeof me.aiConfig?.checks?.factChecking === 'boolean' ? me.aiConfig.checks.factChecking : false
-      });
 
       const gradingScale = (me.classroomDefaults?.gradingScale === 'score_0_100' || me.classroomDefaults?.gradingScale === 'grade_a_f' || me.classroomDefaults?.gradingScale === 'pass_fail')
         ? me.classroomDefaults.gradingScale
