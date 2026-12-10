@@ -11,6 +11,11 @@
 //   3. The teacher PDF (the real route) for the long essay: a PDF with the overlap rule; its HTML rendered at A4 width and measured (badges
 //      before their words, every number present).
 //   4. The essay's student and its guest (percentage shown by the teacher) at 360 and 1280: no badge, highlight, source or overlap text.
+//   5. Phone widths: one passage (starting inside a paragraph) shared by 1, 3 and 12 sources, at 320, 360, 390 (touch) and 1280: every badge
+//      whole, inside the essay text and readable, none on another badge or a word, a group never split and no line of badges only unless
+//      the group is wider than the column, the label naming every number, a tap on a badge selecting the source; screenshots and the layout (geometry-*.json) for a
+//      before/after comparison. The PDF HTML of the three, measured badge by badge, with screenshots.
+// Badges are measured one by one: a group that wraps has a box spanning two lines, which says nothing about overlap.
 //   node scripts/qa-similarity-badges.cjs [outputDir]     (needs the backend next to this repo, and npm run build:prod)
 const fs = require('fs');
 const path = require('path');
@@ -87,6 +92,17 @@ function step(flow, name, ok, detail) { flow.steps.push({ name, ok: Boolean(ok),
   const longWords = await writeReport(longEssay._id, () => [[0, 300], [250, 420], [100, 160],
     ...Array.from({ length: 9 }, (_, k) => [450 + k * 50, 450 + k * 50 + 70]), [460, 470]]);
   report.notes.push(`short essay: ${shortWords} words, 1 source`, `long essay: ${longWords} words, 13 sources`);
+  // 5. one passage, starting inside the first paragraph ("They bought ..."), shared by 1, 3 or 12 sources
+  const groupText = 'The children walked to the old market by the river every Saturday morning. They bought bread, apples and cheese, then sat on the '
+    + 'wall to watch the boats. Later they walked home along the long road past the mill.\n\nThe next week it rained, so they stayed at home and '
+    + 'read books about boats and rivers. In the spring they planted beans in the garden. The beans grew tall and the children were proud of them.';
+  const groupEssays = [];
+  for (const count of [1, 3, 12]) {
+    const writer = await student(klass, `qa-badges-group-${count}`);
+    const sub = await essay({ klass, assignment, studentUser: writer.user, text: groupText });
+    await writeReport(sub._id, () => Array.from({ length: count }, () => [13, 38]));
+    groupEssays.push({ count, id: sub._id, studentId: writer.user._id });
+  }
 
   const frontend = express();
   frontend.use(express.static(build));
@@ -147,10 +163,12 @@ function step(flow, name, ok, detail) { flow.steps.push({ name, ok: Boolean(ok),
       for (const b of badges) { const cs = getComputedStyle(b); const r = ratio(rgb(cs.color), rgb(cs.backgroundColor)); if (r < 4.5) lowContrast.push(`${b.textContent}:${r.toFixed(2)}`); }
       const want = numbers[0] > 20 ? 'dotted' : numbers[0] > 10 ? 'dashed' : 'solid';
       if (getComputedStyle(m).borderBottomStyle !== want) underline.push(`${numbers[0]}:${getComputedStyle(m).borderBottomStyle}`);
-      const box = m.querySelector('.similarity-mark__numbers').getBoundingClientRect();
       const text = [...m.childNodes].find(n => n.nodeType === 3);
       const range = document.createRange(); range.selectNodeContents(text);
-      if ([...range.getClientRects()].some(t => box.left < t.right - 0.5 && box.right > t.left + 0.5 && box.top < t.bottom - 0.5 && box.bottom > t.top + 0.5)) covering.push(m.getAttribute('data-match'));
+      const words = [...range.getClientRects()];
+      for (const b of badges.map(x => x.getBoundingClientRect())) {
+        if (words.some(t => b.left < t.right - 0.5 && b.right > t.left + 0.5 && b.top < t.bottom - 0.5 && b.bottom > t.top + 0.5)) { covering.push(m.getAttribute('data-match')); break; }
+      }
     }
     const width = document.documentElement.clientWidth;
     const offenders = [...document.querySelectorAll('app-similarity-report *')].filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.right > width + 1 || r.left < -1); })
@@ -240,10 +258,11 @@ function step(flow, name, ok, detail) { flow.steps.push({ name, ok: Boolean(ok),
     await page.setContent(renderSimilarityHtml(await apiView(longEssay._id), { generatedAt: new Date() }));
     const pdf = await page.evaluate(() => {
       const marks = [...document.querySelectorAll('.essay mark')];
-      const covering = marks.filter(m => {
-        const box = m.querySelector('.nbs').getBoundingClientRect();
+      const covering = marks.filter(m => {   // badge by badge (a wrapped group's box spans two lines)
         const t = [...m.childNodes].find(n => n.nodeType === 3); const r = document.createRange(); r.selectNodeContents(t);
-        return [...r.getClientRects()].some(x => box.left < x.right - 0.5 && box.right > x.left + 0.5 && box.top < x.bottom - 0.5 && box.bottom > x.top + 0.5);
+        const words = [...r.getClientRects()];
+        return [...m.querySelectorAll('.nb')].map(b => b.getBoundingClientRect())
+          .some(box => words.some(x => box.left < x.right - 0.5 && box.right > x.left + 0.5 && box.top < x.bottom - 0.5 && box.bottom > x.top + 0.5));
       }).length;
       return { marks: marks.length, covering, numbers: [...new Set([...document.querySelectorAll('.essay .nb')].map(x => Number(x.textContent)))].sort((a, b) => a - b),
         dashed: [...document.querySelectorAll('.essay mark')].filter(m => m.style.borderBottomStyle === 'dashed').length };
@@ -271,11 +290,129 @@ function step(flow, name, ok, detail) { flow.steps.push({ name, ok: Boolean(ok),
     }
   }
 
+  // ---- 5. One passage with 1, 3 and 12 sources: phone widths (touch), 1280, and the PDF ----
+  /** The essay text column as a reader sees it: each badge and each word with its box (spaces that hang at a line end left out). */
+  const groupLayout = page => page.evaluate(() => {
+    const column = document.querySelector('app-similarity-report .similarity-text');
+    const col = column.getBoundingClientRect();
+    const items = [];
+    const walk = node => {
+      if (node.nodeType === 1 && node.classList.contains('similarity-badge')) { items.push({ name: `badge ${node.textContent.trim()}`, badge: true, rect: node.getBoundingClientRect().toJSON(), pieces: node.getClientRects().length, font: parseFloat(getComputedStyle(node).fontSize) }); return; }
+      if (node.nodeType === 3) {
+        for (const m of node.textContent.matchAll(/\S+/g)) {
+          const r = document.createRange(); r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length);
+          for (const rect of r.getClientRects()) items.push({ name: m[0], badge: false, rect: rect.toJSON() });
+        }
+        return;
+      }
+      node.childNodes.forEach(walk);
+    };
+    walk(column);
+    const hit = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+    const badges = items.filter(x => x.badge), words = items.filter(x => !x.badge);
+    const pitch = parseFloat(getComputedStyle(column).lineHeight);
+    const lineOf = r => Math.floor(((r.top + r.bottom) / 2 - col.top) / pitch);
+    const lines = new Map();
+    for (const x of items) lines.set(lineOf(x.rect), [...(lines.get(lineOf(x.rect)) || []), x]);
+    const marks = [...column.querySelectorAll('mark.similarity-mark')];
+    // per mark: its badges' group width, whether its last badge shares the line of its first word, its line box (the tap target)
+    const perMark = marks.map(m => {
+      const own = [...m.querySelectorAll('.similarity-badge')].map(b => b.getBoundingClientRect());
+      const t = [...m.childNodes].find(n => n.nodeType === 3);
+      const first = t.textContent.match(/\S+/);
+      const r = document.createRange(); r.setStart(t, first.index); r.setEnd(t, first.index + first[0].length);
+      const w = r.getClientRects()[0];
+      return { group: Math.round(own.reduce((s, b) => s + b.width + 2, 0)), withWords: lineOf(own[own.length - 1]) === lineOf(w), lines: new Set(own.map(lineOf)).size,
+        tap: [...m.getClientRects()].map(x => Math.round(x.height)), label: m.getAttribute('aria-label'), tab: m.getAttribute('tabindex'),
+        numbers: [...m.querySelectorAll('.similarity-badge')].map(b => b.textContent.trim()) };
+    });
+    return {
+      column: { width: Math.round(col.width) },
+      outside: items.filter(x => x.rect.left < col.left - 0.5 || x.rect.right > col.right + 0.5).map(x => x.name),
+      onBadge: badges.filter((b, i) => badges.some((o, j) => j > i && hit(b.rect, o.rect))).map(b => b.name),
+      onWord: badges.filter(b => words.some(w => hit(b.rect, w.rect))).map(b => b.name),
+      split: badges.filter(b => b.pieces !== 1).map(b => b.name),
+      minFont: Math.min(...badges.map(b => b.font)),
+      badgeOnlyLines: [...lines.values()].filter(l => l.every(x => x.badge)).map(l => l.map(x => x.name.replace('badge ', '')).join(',')),
+      perMark,
+      // the layout itself, relative to the column, for a before/after comparison
+      geometry: items.map(x => [x.name, Math.round(x.rect.left - col.left), Math.round(x.rect.top - col.top), Math.round(x.rect.width)])
+    };
+  });
+  const PHONES = [{ name: '320', width: 320, height: 640, hasTouch: true }, { name: '360', width: 360, height: 740, hasTouch: true },
+    { name: '390', width: 390, height: 844, hasTouch: true }, { name: '1280', width: 1280, height: 900 }];
+  for (const g of groupEssays) {
+    const url = `/teacher/my-classes/detail/student-submissions/${g.studentId}?classId=${C}&assignmentId=${A}&submissionId=${g.id}`;
+    const numbers = Array.from({ length: g.count }, (_, i) => String(i + 1));
+    for (const viewport of PHONES) {
+      const flow = { name: `group ${g.count} source(s) ${viewport.name}`, steps: [] }; report.flows.push(flow);
+      const { page, context, seen } = await open(viewport, teacherToken, url);
+      step(flow, 'the report is shown', await openView(page));
+      await sleep(400);
+      const m = await measure(page);
+      const l = await groupLayout(page);
+      fs.writeFileSync(path.join(out, `geometry-group-${g.count}-${viewport.name}.json`), JSON.stringify(l.geometry));
+      step(flow, `every badge of the passage is shown (${g.count}) on each of its pieces`, l.perMark.length > 0 && l.perMark.every(x => JSON.stringify(x.numbers) === JSON.stringify(numbers)), l.perMark.map(x => x.numbers.join(',')));
+      step(flow, 'no badge or word outside the essay text; no horizontal overflow', !l.outside.length && !m.overflow && !m.offenders.length, { outside: l.outside, offenders: m.offenders, column: l.column });
+      step(flow, 'each badge whole (never cut across lines), none on another badge or on a word', !l.split.length && !l.onBadge.length && !l.onWord.length, { split: l.split, onBadge: l.onBadge, onWord: l.onWord });
+      step(flow, 'badges readable: at least 10px text, contrast at least 4.5:1', l.minFont >= 10 && !m.lowContrast.length, { minFont: l.minFont, lowContrast: m.lowContrast });
+      const widest = Math.max(...l.perMark.map(x => x.group));
+      // up to 3 badges the group is never split (as before); a longer one runs into its words: a line of badges only only for the lines it
+      // fills when wider than the whole column
+      if (g.count <= 3) step(flow, 'a short group (1-3): never split across lines, never a line of badges only', l.perMark.every(x => x.lines === 1) && !l.badgeOnlyLines.length, { lines: l.perMark.map(x => x.lines), badgeOnlyLines: l.badgeOnlyLines });
+      else step(flow, 'a long group wraps inside the text; a line of badges only only where the group is wider than the column', l.badgeOnlyLines.length <= Math.floor(widest / l.column.width) * l.perMark.length, { badgeOnlyLines: l.badgeOnlyLines, group: widest, column: l.column.width });
+      step(flow, 'screen readers: each piece is labelled with every source number; the first piece is the tab stop',
+        l.perMark.every(x => numbers.every(n => new RegExp(`(source|sources|,| and) ${n}\\b`, 'i').test(x.label))) && l.perMark[0].tab === '0', l.perMark.map(x => [x.tab, x.label]));
+      const apart = l.perMark.filter(x => !x.withWords).length;
+      report.notes.push(`${flow.name}: column ${l.column.width}px, widest group ${widest}px, pieces ${l.perMark.length}, last badge on a line before its words: ${apart}, lines of badges only: ${l.badgeOnlyLines.length ? l.badgeOnlyLines.join(' | ') : 'none'}, tap target line heights ${[...new Set(l.perMark.flatMap(x => x.tap))].join('/')}px`);
+      await shoot(page, `group-${g.count}-sources-${viewport.name}`);
+      if (viewport.hasTouch) {
+        // tap the last badge of the first piece (on a wrapped group it may sit on a line of its own): the passage's source is selected
+        await page.evaluate(() => document.querySelector('ol.sources .source--selected')?.click());
+        await sleep(200);
+        await page.tap('mark.similarity-mark[data-match="0"] .similarity-badge:last-child');
+        await sleep(400);
+        const selected = await page.evaluate(() => document.querySelector('ol.sources .source--selected .source__number')?.textContent.trim() || null);
+        step(flow, 'a tap on a badge selects the passage\'s source', selected === '1', selected);
+      }
+      step(flow, 'no similarity console errors', !seen.console.some(x => /similarity/i.test(x)), seen.console);
+      step(flow, 'no failed similarity calls', !seen.calls.some(x => /similarity/.test(x)), seen.calls);
+      await context.close();
+    }
+    // the PDF of the same view, at the PDF's A4 text width, badge by badge
+    const flow = { name: `pdf group ${g.count} source(s)`, steps: [] }; report.flows.push(flow);
+    const page = await browser.newPage();
+    await page.setViewport({ width: 703, height: 1000 });
+    await page.emulateMediaType('print');
+    await page.setContent(renderSimilarityHtml(await apiView(g.id), { generatedAt: new Date() }));
+    const pdf = await page.evaluate(() => {
+      const hit = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+      const essayBox = document.querySelector('.essay').getBoundingClientRect();
+      const words = [];
+      const walk = node => {
+        if (node.nodeType === 1 && node.classList.contains('nbs')) return;
+        if (node.nodeType === 3) { for (const m of node.textContent.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(node, m.index); r.setEnd(node, m.index + m[0].length); words.push(...r.getClientRects()); } return; }
+        node.childNodes.forEach(walk);
+      };
+      walk(document.querySelector('.essay'));
+      const marks = [...document.querySelectorAll('.essay mark')].map(m => [...m.querySelectorAll('.nb')].map(b => ({ n: b.textContent, r: b.getBoundingClientRect(), pieces: b.getClientRects().length })));
+      const all = marks.flat();
+      return { numbers: marks.map(x => x.map(b => b.n).join(',')),
+        onBadge: all.filter((b, i) => all.some((o, j) => j > i && hit(b.r, o.r))).length, onWord: all.filter(b => words.some(w => hit(b.r, w))).length,
+        split: all.filter(b => b.pieces !== 1).length, outside: all.filter(b => b.r.left < essayBox.left - 0.5 || b.r.right > essayBox.right + 0.5).length };
+    });
+    step(flow, 'PDF: every number on every piece; no badge on a badge or a word; each whole and inside the essay',
+      pdf.numbers.length > 0 && pdf.numbers.every(x => x === numbers.join(',')) && !pdf.onBadge && !pdf.onWord && !pdf.split && !pdf.outside, pdf);
+    await page.screenshot({ path: path.join(out, `pdf-group-${g.count}-sources.png`), fullPage: true });
+    await page.close();
+  }
+
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
   await browser.close();
   apiServer.close(); site.close();
   await disconnectInMemoryMongo();
   fs.rmSync(uploadRoot, { recursive: true, force: true });
-  process.exitCode = report.failures.length ? 1 : 0;
+  // the in-memory database and the browser can leave handles open: exit with the result once everything is closed
+  process.exit(report.failures.length ? 1 : 0);
 })().catch(error => { console.error(`qa-similarity-badges failed: ${error?.stack || error}`); process.exit(1); });

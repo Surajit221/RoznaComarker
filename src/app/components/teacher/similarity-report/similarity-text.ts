@@ -65,7 +65,7 @@ export function buildSegments(raw: string, highlights: readonly SimilarityHighli
     [class.similarity-mark--current]="seg.match === currentMatch" [attr.data-match]="seg.match"
     [style.background]="color(seg.number)" [style.border-bottom-style]="underline(seg.number)" [attr.tabindex]="seg.part === 0 ? 0 : -1" role="button" [attr.aria-label]="seg.label" [attr.aria-pressed]="seg.sourceId === selectedSourceId"
     (click)="pick(seg)" (keydown.enter)="pick(seg)" (keydown.space)="$event.preventDefault(); pick(seg)"
-    (mouseenter)="hover(seg)" (mouseleave)="hover(null)" (focus)="hover(seg)" (blur)="hover(null)"><span class="similarity-mark__numbers" aria-hidden="true"><span class="similarity-badge" [style.background]="color(seg.number)">{{ seg.number }}</span>@for (a of seg.also; track a.sourceId) {<span class="similarity-badge similarity-badge--also" [style.background]="color(a.number)">{{ a.number }}</span>}</span>{{ seg.text }}</mark>} @else {<span>{{ seg.text }}</span>}}</div>`,
+    (mouseenter)="hover(seg)" (mouseleave)="hover(null)" (focus)="hover(seg)" (blur)="hover(null)"><span class="similarity-mark__numbers" [class.similarity-mark__numbers--many]="seg.also.length >= 3" aria-hidden="true"><span class="similarity-badge" [style.background]="color(seg.number)">{{ seg.number }}</span>@for (a of seg.also; track a.sourceId) {<span class="similarity-badge similarity-badge--also" [style.background]="color(a.number)">{{ a.number }}</span>}</span>{{ seg.text }}</mark>} @else {<span>{{ seg.text }}</span>}}</div>`,
   styles: [`
     :host { display: block; min-width: 0; }
     .similarity-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; font-size: 0.95rem; color: var(--color-text, #17233d); }
@@ -79,8 +79,12 @@ export function buildSegments(raw: string, highlights: readonly SimilarityHighli
     @keyframes similarity-pulse { 50% { box-shadow: 0 0 0 5px rgba(8, 127, 131, 0.45); } }
     @media (prefers-reduced-motion: reduce) { .similarity-mark--pulse { animation: none; } }
     /* the number badges are inline at the start of the passage: they take their own space and never cover a word. Dark text on every
-       colour of the palette (at least 7.9:1); the border sets each badge apart from the passage behind it. */
+       colour of the palette (at least 7.9:1); the border sets each badge apart from the passage behind it. Up to 3 badges (at most
+       about 60px, narrower than any phone column) the group is never split. From 4 badges (--many) it wraps between its badges (never
+       inside one, each is an inline block): it fills the rest of the line and runs into its first word, so every number stays inside the
+       text on a phone and a line holds badges only when the group is wider than the whole column. */
     .similarity-mark__numbers { position: static; margin-right: 3px; white-space: nowrap; }
+    .similarity-mark__numbers--many { white-space: normal; }
     .similarity-badge { display: inline-block; min-width: 1.35em; padding: 0 3px; margin-right: 2px; box-sizing: border-box; text-align: center;
       border: 1px solid #5f6f7a; border-radius: 4px; font-size: 0.68rem; font-weight: 700; line-height: 1.35; vertical-align: 0.1em; color: #17233d; }
     .similarity-badge:last-child { margin-right: 0; }
