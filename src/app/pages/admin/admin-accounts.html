@@ -1,0 +1,87 @@
+<main class="admin-page accounts">
+  <header class="admin-page-header">
+    <h2>Accounts</h2>
+    <p>Find an account by email or name and see its role. A student account can be changed to a teacher account.</p>
+  </header>
+
+  <section class="admin-card">
+    <form class="search-row" role="search" (submit)="$event.preventDefault(); search()">
+      <label class="admin-field" for="account-search">Search accounts by email or name
+        <input id="account-search" name="q" [(ngModel)]="query" placeholder="Email or name" autocomplete="off" maxlength="100">
+      </label>
+      <button type="submit" class="admin-btn admin-btn-primary" [disabled]="loading()">{{ loading() ? 'Searching…' : 'Search' }}</button>
+    </form>
+
+    @if (loadError()) {
+      <div class="admin-notice error" role="alert">{{ loadError() }}</div>
+    } @else if (loading() && !accounts().length) {
+      <div class="admin-loading" role="status">Loading accounts…</div>
+    } @else if (accounts().length) {
+      <ul class="account-list" aria-label="Accounts">
+        @for (account of accounts(); track account._id) {
+          <li class="account-row" [attr.data-account]="account.email">
+            <div class="account-who">
+              <strong>{{ account.displayName || 'No name' }}</strong>
+              <span class="account-email">{{ account.email }}</span>
+            </div>
+            <span class="role-badge" [attr.data-role]="account.role || 'none'">Role: {{ roleLabel(account.role) }}</span>
+            @if (!account.isActive) { <span class="role-badge inactive">Deactivated</span> }
+            <div class="account-action">
+              @if (account.role === 'student' && account.isActive) {
+                <button type="button" class="admin-btn admin-btn-secondary" data-change-to-teacher
+                  [disabled]="previewLoading()" (click)="openConfirm(account, $event)"
+                  [attr.aria-label]="'Change ' + name(account) + ' to teacher'">Change to teacher</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+      <footer class="directory-pages">
+        <span>{{ total() }} {{ total() === 1 ? 'account' : 'accounts' }}</span>
+        @if (pages() > 1) {
+          <div>
+            <button type="button" class="admin-btn admin-btn-secondary" [disabled]="page() <= 1 || loading()" (click)="load(page() - 1)">Previous</button>
+            <span>Page {{ page() }} of {{ pages() }}</span>
+            <button type="button" class="admin-btn admin-btn-secondary" [disabled]="page() >= pages() || loading()" (click)="load(page() + 1)">Next</button>
+          </div>
+        }
+      </footer>
+    } @else {
+      <div class="admin-empty">No matching accounts found.</div>
+    }
+  </section>
+</main>
+
+@if (confirming(); as preview) {
+  <div class="confirm-backdrop" (click)="closeConfirm()" aria-hidden="true"></div>
+  <section #confirmDialog class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="role-change-title" aria-describedby="role-change-what">
+    <h2 id="role-change-title">Change {{ name(preview.user) }} to a teacher?</h2>
+    <p class="confirm-email">{{ preview.user.email }} · now: {{ roleLabel(preview.user.role) }}</p>
+    @if (!preview.eligible) {
+      <p class="admin-notice error" role="alert">{{ blockText(preview.reason) }}</p>
+    } @else {
+      <div id="role-change-what">
+        <h3>What will happen</h3>
+        <ul class="confirm-list">
+          <li>The account keeps the same login, email and account ID.</li>
+          <li>{{ name(preview.user) }} is signed out on every device. After signing in again, they see the teacher pages.</li>
+          <li>A free plan and an Assessment Credits wallet are set up for them.</li>
+          <li>Their student work stays as it is: {{ count(preview.studentData.activeClasses, 'class joined', 'classes joined') }},
+            {{ count(preview.studentData.submissions, 'submission', 'submissions') }} and {{ count(preview.studentData.notifications, 'notification', 'notifications') }}.
+            Nothing is deleted and no grade changes. Their teachers still see the work; {{ name(preview.user) }} no longer sees it from a student view.</li>
+          <li>This cannot be undone from this screen.</li>
+        </ul>
+      </div>
+    }
+    @if (changeError()) { <p class="admin-notice error" role="alert" data-change-error>{{ changeError() }}</p> }
+    <div class="confirm-actions">
+      <button type="button" class="admin-btn admin-btn-secondary" data-cancel [disabled]="changing()" (click)="closeConfirm()">{{ preview.eligible ? 'Cancel' : 'Close' }}</button>
+      @if (preview.eligible) {
+        <button type="button" class="admin-btn admin-btn-primary" data-confirm [disabled]="changing()" (click)="confirmChange()">
+          {{ changing() ? 'Changing…' : 'Change to teacher' }}
+        </button>
+      }
+    </div>
+    <p class="sr-only" aria-live="polite">{{ changing() ? 'Changing the account to a teacher.' : '' }}</p>
+  </section>
+}

@@ -27,6 +27,7 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
   },
   { label: 'Retention Settings', description: 'Manage rewards, milestones, digests, and institution defaults.', icon: 'bx bxs-cog', route: '/admin/retention' },
   { label: 'Retention Operations', description: 'Review referrals, rewards, milestones, and institutions.', icon: 'bx bxs-report', route: '/admin/retention-operations' },
+  { label: 'Accounts', description: 'Find accounts and change a student account to a teacher.', icon: 'bx bxs-user-account', route: '/admin/accounts' },
 ];
 
 @Component({
