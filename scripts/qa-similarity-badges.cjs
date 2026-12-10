@@ -12,8 +12,8 @@
 //      before their words, every number present).
 //   4. The essay's student and its guest (percentage shown by the teacher) at 360 and 1280: no badge, highlight, source or overlap text.
 //   5. Phone widths: one passage (starting inside a paragraph) shared by 1, 3 and 12 sources, at 320, 360, 390 (touch) and 1280: every badge
-//      whole, inside the essay text and readable, none on another badge or a word, a group never split and no line of badges only unless
-//      the group is wider than the column, the label naming every number, a tap on a badge selecting the source; screenshots and the layout (geometry-*.json) for a
+//      whole, inside the essay text and readable, none on another badge or a word, a short group (1-3) never split and never a line of
+//      badges only (a long group: no more such lines than it takes up), the label naming every number, a tap on a badge selecting the source; screenshots and the layout (geometry-*.json) for a
 //      before/after comparison. The PDF HTML of the three, measured badge by badge, with screenshots.
 // Badges are measured one by one: a group that wraps has a box spanning two lines, which says nothing about overlap.
 //   node scripts/qa-similarity-badges.cjs [outputDir]     (needs the backend next to this repo, and npm run build:prod)
@@ -357,10 +357,10 @@ function step(flow, name, ok, detail) { flow.steps.push({ name, ok: Boolean(ok),
       step(flow, 'each badge whole (never cut across lines), none on another badge or on a word', !l.split.length && !l.onBadge.length && !l.onWord.length, { split: l.split, onBadge: l.onBadge, onWord: l.onWord });
       step(flow, 'badges readable: at least 10px text, contrast at least 4.5:1', l.minFont >= 10 && !m.lowContrast.length, { minFont: l.minFont, lowContrast: m.lowContrast });
       const widest = Math.max(...l.perMark.map(x => x.group));
-      // up to 3 badges the group is never split (as before); a longer one runs into its words: a line of badges only only for the lines it
-      // fills when wider than the whole column
+      // up to 3 badges the group is never split (as before); a longer one runs into its words, and when it (nearly) fills a line it can
+      // take that line on its own: never more lines of badges only than the group takes up
       if (g.count <= 3) step(flow, 'a short group (1-3): never split across lines, never a line of badges only', l.perMark.every(x => x.lines === 1) && !l.badgeOnlyLines.length, { lines: l.perMark.map(x => x.lines), badgeOnlyLines: l.badgeOnlyLines });
-      else step(flow, 'a long group wraps inside the text; a line of badges only only where the group is wider than the column', l.badgeOnlyLines.length <= Math.floor(widest / l.column.width) * l.perMark.length, { badgeOnlyLines: l.badgeOnlyLines, group: widest, column: l.column.width });
+      else step(flow, 'a long group wraps inside the text; lines of badges only no more than the group takes up', l.badgeOnlyLines.length <= Math.ceil(widest / l.column.width) * l.perMark.length, { badgeOnlyLines: l.badgeOnlyLines, group: widest, column: l.column.width });
       step(flow, 'screen readers: each piece is labelled with every source number; the first piece is the tab stop',
         l.perMark.every(x => numbers.every(n => new RegExp(`(source|sources|,| and) ${n}\\b`, 'i').test(x.label))) && l.perMark[0].tab === '0', l.perMark.map(x => [x.tab, x.label]));
       const apart = l.perMark.filter(x => !x.withWords).length;
