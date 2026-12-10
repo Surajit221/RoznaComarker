@@ -377,6 +377,14 @@ export class MySubmissionPage {
   assignment: BackendAssignment | null = null;
   hasAssignmentRubric = false;
 
+  /** The server withheld the marked errors and suggested corrections ("Hide error suggestions from students"). */
+  serverSuggestionsHidden = false;
+
+  get suggestionsHidden(): boolean {
+    return this.serverSuggestionsHidden || this.assignment?.hideSuggestionsFromStudents === true
+      || (this.feedback as { suggestionsHidden?: boolean } | null)?.suggestionsHidden === true;
+  }
+
   get marksVisible(): boolean {
     if (this.feedback?.marksVisible === false) return false;
     return this.assignment?.showMarksToStudent !== false;
@@ -1257,6 +1265,7 @@ export class MySubmissionPage {
       }
 
       if (success && data) {
+        this.serverSuggestionsHidden = (data as { suggestionsHidden?: unknown }).suggestionsHidden === true;
         this.canonicalResultState = normalizeCanonicalResult(data, this.canonicalResultState);
         const corrections: any[] = Array.isArray((data as any).corrections) ? (data as any).corrections : [];
         this.canonicalWritingCorrections = corrections;

@@ -56,4 +56,22 @@ describe('SpeakingTranscript', () => {
     const keys = (fixture.componentInstance.legend?.groups ?? []).map(g => g.key);
     expect(keys).toEqual(['GRAMMAR', 'VOCABULARY']);
   });
+  it('"Hide error suggestions from students": a note replaces the statistics, the corrections and the legend (no misleading zero counts)', () => {
+    fixture.componentRef.setInput('result', result({ corrections: [], suggestionsHidden: true }));
+    fixture.detectChanges();
+    const note = root().querySelector('[data-suggestions-hidden]')!;
+    expect(note.getAttribute('role')).toBe('note');
+    expect(note.textContent).toContain('Error suggestions hidden by your teacher');
+    expect(note.textContent).toContain('Your score and feedback are not affected.');
+    expect(root().querySelector('[data-statistic]')).toBeNull();
+    expect(root().textContent).not.toContain('Correction Statistics');
+    expect(root().querySelector('[data-speaking-corrections]')).toBeNull();
+    expect(root().textContent).not.toContain('View correction legend');
+    expect(root().querySelector('[role=region]')).not.toBeNull();
+  });
+
+  it('without the setting there is no note', () => {
+    expect(root().querySelector('[data-suggestions-hidden]')).toBeNull();
+    expect(root().textContent).toContain('Correction Statistics');
+  });
 });

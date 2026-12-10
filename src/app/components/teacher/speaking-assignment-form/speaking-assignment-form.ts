@@ -56,6 +56,7 @@ export class SpeakingAssignmentForm implements OnInit, OnDestroy {
     description: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(500)]],
     maxMinutes: [this.config.maxMinutes()],
     showMarksToStudent: [true],
+    hideSuggestionsFromStudents: [false],
     allowGuestSubmission: [false],
     aiGrading: aiGradingGroup(this.fb)
   });
@@ -74,7 +75,8 @@ export class SpeakingAssignmentForm implements OnInit, OnDestroy {
       this.form.patchValue({ title: this.assignment.title || '', description: this.assignment.instructions || '',
         deadline: this.assignment.deadline ? String(this.assignment.deadline).slice(0, 10) : '',
         maxMinutes: seconds ? Math.min(maxMinutes, Math.max(1, Math.round(seconds / 60))) : maxMinutes,
-        showMarksToStudent: this.assignment.showMarksToStudent !== false, allowGuestSubmission: this.assignment.allowGuestSubmission === true,
+        showMarksToStudent: this.assignment.showMarksToStudent !== false,
+        hideSuggestionsFromStudents: this.assignment.hideSuggestionsFromStudents === true, allowGuestSubmission: this.assignment.allowGuestSubmission === true,
         aiGrading: aiGradingFormValue(this.assignment.aiGrading) });
     }
     this.baseline = this.snapshot();
@@ -113,6 +115,7 @@ export class SpeakingAssignmentForm implements OnInit, OnDestroy {
     const guest = this.guestDecision(await this.guestFeature.settled());
     if (guest.block) { this.errorMessage.set("Couldn't check whether guest submission is available. Please try again."); return; }
     const fields = { title: value.title.trim(), instructions: value.description.trim(), deadline: value.deadline, showMarksToStudent: value.showMarksToStudent,
+      hideSuggestionsFromStudents: value.hideSuggestionsFromStudents,
       maxRecordingSeconds: Number(value.maxMinutes) * 60, ...(guest.send !== undefined ? { allowGuestSubmission: guest.send } : {}) };
     // A new assignment always stores its AI grading settings; an edit sends them only when they changed (an unchanged edit never depends
     // on the plan check).

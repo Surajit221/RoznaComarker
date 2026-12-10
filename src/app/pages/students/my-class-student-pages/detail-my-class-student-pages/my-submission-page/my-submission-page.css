@@ -330,6 +330,7 @@
 .marks-hidden-notice > i { flex: 0 0 auto; color: #008081; font-size: 1.75rem; }
 .marks-hidden-notice strong { display: block; color: #1f2937; }
 .marks-hidden-notice p { margin-top: .25rem; font-size: .82rem; line-height: 1.45; }
+.suggestions-hidden-notice { min-height: 0; justify-content: flex-start; margin: 0 0 1.5rem; padding: 1rem 1.25rem; border: 1px solid #dbe3e9; border-radius: 1rem; background: #fff; }
 
 .evaluation-marks-hidden-banner {
   display: flex;
