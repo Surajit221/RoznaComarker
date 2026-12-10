@@ -250,7 +250,7 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     const bad = [];
     const marks = [...document.querySelectorAll('app-similarity-report mark.similarity-mark')];
     for (const m of marks) {
-      const sup = m.querySelector('sup');
+      const sup = m.querySelector('.similarity-mark__numbers');
       const textNode = [...m.childNodes].find(n => n.nodeType === 3);
       if (!sup || !textNode || m.firstElementChild !== sup) { bad.push('badge not first'); continue; }
       const s = sup.getBoundingClientRect();
@@ -310,7 +310,7 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     step(flow, 'overall shown equals the server\'s', shown === `${api.overallPercent}%` || (api.overallPercent === 0 && shown === '<1%'), { shown, server: api.overallPercent });
     const numbered = await page.evaluate(() => [...document.querySelectorAll('ol.sources .source__number')].map(n => n.textContent.trim()));
     step(flow, 'numbered sources 1..n', numbered.length > 0 && numbered.every((n, i) => n === String(i + 1)), numbered);
-    const marks = await page.evaluate(() => [...document.querySelectorAll('mark.similarity-mark')].map(m => ({ n: m.querySelector('sup')?.textContent, label: m.getAttribute('aria-label'), tab: m.getAttribute('tabindex') })));
+    const marks = await page.evaluate(() => [...document.querySelectorAll('mark.similarity-mark')].map(m => ({ n: m.querySelector('.similarity-badge')?.textContent, label: m.getAttribute('aria-label'), tab: m.getAttribute('tabindex') })));
     step(flow, 'every highlight has its number as text, a label and keyboard focus', marks.length > 0 && marks.every(m => m.n && m.label && m.tab === '0'), marks.length);
     const otherSource = api.sources.find(s => s.kind === 'internal' && !s.open);
     step(flow, 'another teacher\'s source carries no passages or link', !otherSource || (!otherSource.spans && !otherSource.open), otherSource ? 'present' : 'not found');
@@ -475,7 +475,7 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     await page.select('#sim-sort', 'essay');
     await sleep(200);
     const firstRow = await page.evaluate(() => document.querySelector('ol.sources .source__number').textContent.trim());
-    const firstMarkNumber = await page.evaluate(() => document.querySelector('mark.similarity-mark sup').textContent.trim());
+    const firstMarkNumber = await page.evaluate(() => document.querySelector('mark.similarity-mark .similarity-badge').textContent.trim());
     step(flow, 'sort by order in the essay: the first source is the first highlight\'s', firstRow === firstMarkNumber, { firstRow, firstMarkNumber });
     await page.select('#sim-sort', 'percent');
     // settings: raise the shortest match counted, then back (opening Settings closes Sort)
@@ -572,7 +572,7 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
       const bad = [];
       const marks = [...document.querySelectorAll('.essay mark')];
       for (const m of marks) {
-        const sup = m.querySelector('sup').getBoundingClientRect();
+        const sup = m.querySelector('.nbs').getBoundingClientRect();
         const t = [...m.childNodes].find(n => n.nodeType === 3);
         const r = document.createRange(); r.selectNodeContents(t);
         if ([...r.getClientRects()].some(x => sup.left < x.right - 0.5 && sup.right > x.left + 0.5 && sup.top < x.bottom - 0.5 && sup.bottom > x.top + 0.5)) bad.push(m.className);

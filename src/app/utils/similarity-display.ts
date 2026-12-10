@@ -2,9 +2,42 @@
 // and the fixed English texts for states and reasons.
 import type { SimilarityOrigin, SimilaritySource } from '../api/similarity-api.service';
 
-export const SIMILARITY_COLORS: readonly string[] = ['#f8c9c9', '#c9dff8', '#cdeccf', '#f8e2c0', '#e3d1f5', '#c8eeee', '#f5d0e6', '#e6e6b8'];
+// Ten light hues, each at least 7.9:1 with the dark text (#17233d) on it. From source 11 they repeat: the number tells the sources apart,
+// and the underline changes (solid for 1-10, dashed for 11-20, dotted after). The same list as the teacher PDF (backend pdfHtml.js COLORS).
+export const SIMILARITY_COLORS: readonly string[] = ['#f5b8b8', '#f5d6b8', '#f1ea9d', '#ccf5b8', '#b8f5d1', '#b8f5f5', '#b8d6f5', '#bdb8f5', '#e0b8f5', '#f5b8e0'];
 export const colorFor = (number: number | null | undefined): string =>
   number ? SIMILARITY_COLORS[(number - 1) % SIMILARITY_COLORS.length] : '#e5e7eb';
+export const underlineFor = (number: number | null | undefined): 'solid' | 'dashed' | 'dotted' =>
+  (['solid', 'dashed', 'dotted'] as const)[Math.min(2, Math.floor((Math.max(1, number || 1) - 1) / SIMILARITY_COLORS.length))];
+/**
+ * A passage cut at its sentence and paragraph ends, so that every piece starts with its source numbers (a long match never shows colour
+ * alone): [[start, end], ...] on the same text, the spaces between pieces left out. A sentence ends at . ! or ? (and any closing quote or
+ * bracket) before a space; a paragraph at a line break. The same rule as the PDF (backend pdfHtml.js passagePieces).
+ */
+export function passagePieces(text: string, start: number, end: number): [number, number][] {
+  const out: [number, number][] = [];
+  let from = start;
+  for (let i = start; i < end; i++) {
+    let stop = -1;
+    if (text[i] === '\n') stop = i;
+    else if ('.!?'.includes(text[i])) {
+      let k = i + 1;
+      while (k < end && '"\'\u2019\u201d)]'.includes(text[k])) k++;
+      if (k < end && /\s/.test(text[k])) stop = k;
+    }
+    if (stop < 0) continue;
+    if (text.slice(from, stop).trim()) out.push([from, stop]);
+    let j = stop;
+    while (j < end && /\s/.test(text[j])) j++;
+    from = j;
+    i = j - 1;
+  }
+  if (from < end && text.slice(from, end).trim()) out.push([from, end]);
+  return out.length ? out : [[start, end]];
+}
+/** How overlapping matches are shown (the same rule as the PDF). */
+export const OVERLAP_RULE_TEXT = 'Each passage starts with the number of its source. Where sources overlap, the passage takes the colour of the source with '
+  + 'the most matching words, and the numbers after it are the other sources with the same words.';
 
 /** "20%", "<1%" for a source with words that rounds to 0, "" when there is no percentage (excluded, not compared). */
 export function percentText(source: Pick<SimilaritySource, 'percent' | 'words'>): string {
