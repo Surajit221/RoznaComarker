@@ -57,7 +57,9 @@ describe('SpeakingAssignmentForm', () => {
     component.created.subscribe((value: BackendAssignment) => created.push(value));
     await component.submit();
     expect(api.createSpeakingAssignment).toHaveBeenCalledOnceWith({ classId: 'class-1', title: 'Describe your town', instructions: 'Speak about your town for two minutes.',
-      deadline: '2099-08-11', showMarksToStudent: true, maxRecordingSeconds: 180, rubricRef: null });
+      deadline: '2099-08-11', showMarksToStudent: true, maxRecordingSeconds: 180, rubricRef: null,
+      // A new speaking assignment stores the default AI grading settings (speaking-assignment-form.ai-grading.spec.ts covers the section).
+      aiGrading: { strictness: 'balanced', checks: { grammarSpelling: true, coherenceLogic: true, factChecking: false } } });
     expect(created.map(a => a._id)).toEqual(['a1']);
   });
 

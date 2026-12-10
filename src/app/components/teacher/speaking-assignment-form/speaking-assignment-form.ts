@@ -13,6 +13,8 @@ import { RubricLibrarySelector } from '../rubric-library-selector/rubric-library
 import { speakingErrorMessage } from '../../../utils/speaking-messages';
 import { AlertService } from '../../../services/alert.service';
 import { GuestSubmissionFeature, type GuestFeatureState } from '../../../services/guest-submission-feature.service';
+import { AiGradingSettings, aiGradingGroup } from '../ai-grading-settings/ai-grading-settings';
+import { aiGradingErrorMessage, aiGradingFormValue, aiGradingPayload } from '../../../utils/ai-grading';
 
 const UNSAVED_KEY = 'speaking-assignment-form';
 
@@ -24,7 +26,7 @@ const UNSAVED_KEY = 'speaking-assignment-form';
 @Component({
   selector: 'app-speaking-assignment-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RubricLibrarySelector],
+  imports: [CommonModule, ReactiveFormsModule, RubricLibrarySelector, AiGradingSettings],
   templateUrl: './speaking-assignment-form.html',
   styleUrl: './speaking-assignment-form.css'
 })
@@ -54,7 +56,8 @@ export class SpeakingAssignmentForm implements OnInit, OnDestroy {
     description: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(500)]],
     maxMinutes: [this.config.maxMinutes()],
     showMarksToStudent: [true],
-    allowGuestSubmission: [false]
+    allowGuestSubmission: [false],
+    aiGrading: aiGradingGroup(this.fb)
   });
   readonly rubric = signal<{ id: string; name: string } | null>(null);
   readonly errorMessage = signal<string | null>(null);
@@ -71,7 +74,8 @@ export class SpeakingAssignmentForm implements OnInit, OnDestroy {
       this.form.patchValue({ title: this.assignment.title || '', description: this.assignment.instructions || '',
         deadline: this.assignment.deadline ? String(this.assignment.deadline).slice(0, 10) : '',
         maxMinutes: seconds ? Math.min(maxMinutes, Math.max(1, Math.round(seconds / 60))) : maxMinutes,
-        showMarksToStudent: this.assignment.showMarksToStudent !== false, allowGuestSubmission: this.assignment.allowGuestSubmission === true });
+        showMarksToStudent: this.assignment.showMarksToStudent !== false, allowGuestSubmission: this.assignment.allowGuestSubmission === true,
+        aiGrading: aiGradingFormValue(this.assignment.aiGrading) });
     }
     this.baseline = this.snapshot();
     // form.events reports every value change (typing, selects, checkboxes); the registry follows the real difference from the baseline.
@@ -110,21 +114,25 @@ export class SpeakingAssignmentForm implements OnInit, OnDestroy {
     if (guest.block) { this.errorMessage.set("Couldn't check whether guest submission is available. Please try again."); return; }
     const fields = { title: value.title.trim(), instructions: value.description.trim(), deadline: value.deadline, showMarksToStudent: value.showMarksToStudent,
       maxRecordingSeconds: Number(value.maxMinutes) * 60, ...(guest.send !== undefined ? { allowGuestSubmission: guest.send } : {}) };
+    // A new assignment always stores its AI grading settings; an edit sends them only when they changed (an unchanged edit never depends
+    // on the plan check).
+    const aiGrading = aiGradingPayload(value.aiGrading);
+    const aiGradingChanged = JSON.stringify(aiGrading) !== JSON.stringify(aiGradingPayload(aiGradingFormValue(this.assignment?.aiGrading)));
     this.submitting.set(true); this.facade?.busy.set(true);
     try {
       if (this.assignment?._id) {
-        const saved = await this.api.updateSpeakingAssignment(this.assignment._id, fields);
+        const saved = await this.api.updateSpeakingAssignment(this.assignment._id, { ...fields, ...(aiGradingChanged ? { aiGrading } : {}) });
         this.unsaved.clear(UNSAVED_KEY);
         if (guest.warn) this.showGuestOffWarning();
         this.updated.emit(saved);
       } else {
-        const saved = await this.api.createSpeakingAssignment({ classId: this.classId || '', ...fields, rubricRef: this.rubric()?.id ?? null });
+        const saved = await this.api.createSpeakingAssignment({ classId: this.classId || '', ...fields, rubricRef: this.rubric()?.id ?? null, aiGrading });
         this.unsaved.clear(UNSAVED_KEY);
         if (guest.warn) this.showGuestOffWarning();
         this.created.emit(saved);
       }
     } catch (error) {
-      this.errorMessage.set(speakingErrorMessage(error));
+      this.errorMessage.set(aiGradingErrorMessage(error) ?? speakingErrorMessage(error));
     } finally {
       this.submitting.set(false); this.facade?.busy.set(false);
     }

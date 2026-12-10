@@ -24,6 +24,8 @@ import { DraftLimitFeature } from '../../../../../services/draft-limit-feature.s
 import { RUBRIC_DRAFT_TIMEOUT_MESSAGE, ReferenceFilesField, type ReferenceUploadSummary } from '../../../../../components/teacher/reference-files-field/reference-files-field';
 import { UnsavedWorkRegistry } from '../../../../../core/app-update/unsaved-work';
 import { Subscription } from 'rxjs';
+import { AiGradingSettings, aiGradingGroup } from '../../../../../components/teacher/ai-grading-settings/ai-grading-settings';
+import { aiGradingErrorMessage, aiGradingFormValue, aiGradingPayload } from '../../../../../utils/ai-grading';
 
 /** Notes for one popup, in order, skipping empty ones. */
 const joinNotes = (...notes: string[]) => notes.filter(Boolean).join(' ');
@@ -32,7 +34,7 @@ let nextFormId = 0;
 
 @Component({
   selector: 'app-assignment-form',
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RubricDesignerModal, RubricLibrarySelector, ModalDialog, ReferenceFilesField],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RubricDesignerModal, RubricLibrarySelector, ModalDialog, ReferenceFilesField, AiGradingSettings],
   templateUrl: './assignment-form.html',
   styleUrl: './assignment-form.css',
 })
@@ -72,6 +74,8 @@ export class AssignmentForm implements OnDestroy {
   private unsaved = inject(UnsavedWorkRegistry);
   /** The page has two of these forms (modal and bottom sheet), so each registers under its own key. */
   private readonly unsavedKey = `assignment-form-${++nextFormId}`;
+  /** Element ids of the AI Grading section (the page holds two of these forms). */
+  readonly aiGradingIdPrefix = `${this.unsavedKey}-ai`;
   /** The form's values and the rubric when the form opened (or the rubric last loaded from the server); changes are differences from them. */
   private formBaseline = '';
   private rubricBaseline = '';
@@ -189,7 +193,8 @@ export class AssignmentForm implements OnDestroy {
         allowResubmission: a.allowResubmission === true,
         requireAdaptiveBeforeResubmission:
           a.allowResubmission === true && a.requireAdaptiveBeforeResubmission === true,
-        maxDrafts: a.maxDrafts ?? null
+        maxDrafts: a.maxDrafts ?? null,
+        aiGrading: aiGradingFormValue(a.aiGrading)
       });
       this.applyMaxDrafts();
       
@@ -208,7 +213,8 @@ export class AssignmentForm implements OnDestroy {
       showMarksToStudent: true,
       allowResubmission: false,
       requireAdaptiveBeforeResubmission: false,
-      maxDrafts: null
+      maxDrafts: null,
+      aiGrading: aiGradingFormValue(null)
     });
     this.applyMaxDrafts();
     
@@ -231,6 +237,7 @@ export class AssignmentForm implements OnDestroy {
         allowResubmission: [false],
         requireAdaptiveBeforeResubmission: [false],
         maxDrafts: [null as number | null],
+        aiGrading: aiGradingGroup(this.fb),
       }
     );
   }
@@ -297,6 +304,13 @@ export class AssignmentForm implements OnDestroy {
       if (this.capabilities.requireAdaptiveBeforeResubmission) payload.requireAdaptiveBeforeResubmission =
         this.classForm.value.allowResubmission === true && this.classForm.value.requireAdaptiveBeforeResubmission === true;
       if (this.showMaxDrafts) payload.maxDrafts = Number(this.classForm.value.maxDrafts);
+      // Writing only. A new assignment always stores its settings; an edit sends them only when they changed, so an unchanged edit never
+      // depends on the plan check.
+      if (!this.isResourceAssignment) {
+        const aiGrading = aiGradingPayload(this.classForm.getRawValue().aiGrading);
+        const opened = aiGradingPayload(aiGradingFormValue(this.assignment?.aiGrading));
+        if (!this.assignment?._id || JSON.stringify(aiGrading) !== JSON.stringify(opened)) payload.aiGrading = aiGrading;
+      }
       let guestWarning = false;
       if (guestState) {
         payload.writingType = writingType;
@@ -365,7 +379,7 @@ export class AssignmentForm implements OnDestroy {
       this.created.emit(created);
       this.closeDialog();
     } catch (err: any) {
-      const message = err?.error?.message || err?.message || 'Please try again';
+      const message = aiGradingErrorMessage(err) || err?.error?.message || err?.message || 'Please try again';
       this.alert.showError(this.assignment?._id ? 'Failed to update assignment' : 'Failed to create assignment', message);
     } finally {
       this.isSubmitting = false;

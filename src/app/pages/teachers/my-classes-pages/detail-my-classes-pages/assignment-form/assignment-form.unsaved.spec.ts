@@ -7,7 +7,7 @@ import { ReferenceFilesApiService } from '../../../../../api/reference-files-api
 import type { BackendAssignment } from '../../../../../api/assignment-api.service';
 import { UnsavedWorkRegistry } from '../../../../../core/app-update/unsaved-work';
 import { ReferenceFilesField } from '../../../../../components/teacher/reference-files-field/reference-files-field';
-import { httpTestingProviders, routedComponentProviders, verifyHttpRequestsAfterEach } from '../../../../../../testing/standalone-test-providers';
+import { aiGradingAccessProviders, httpTestingProviders, routedComponentProviders, verifyHttpRequestsAfterEach } from '../../../../../../testing/standalone-test-providers';
 
 // Unsaved changes of the writing form (the same rule as the speaking form): compared with what the form opened with, plus a reference
 // file chosen but not uploaded yet. The form registers with UnsavedWork while it has changes; Cancel only asks the page to close.
@@ -33,7 +33,7 @@ describe('AssignmentForm unsaved changes', () => {
       imports: [AssignmentForm],
       providers: [{ provide: GuestSubmissionFeature, useValue: { enabled: () => true, state: () => 'enabled', load: () => Promise.resolve(true), settled: () => Promise.resolve('enabled') } },
         { provide: DraftLimitFeature, useValue: { config: draftConfig, load: () => draftLoaded.then(() => draftConfig()) } },
-        { provide: ReferenceFilesApiService, useValue: refApi }, ...routedComponentProviders(), ...httpTestingProviders]
+        { provide: ReferenceFilesApiService, useValue: refApi }, ...aiGradingAccessProviders(), ...routedComponentProviders(), ...httpTestingProviders]
     }).compileComponents();
     unsaved = TestBed.inject(UnsavedWorkRegistry);
     fixture = TestBed.createComponent(AssignmentForm);
