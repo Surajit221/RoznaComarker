@@ -1,5 +1,6 @@
 import { SourceFidelityComponent } from '../../../../../components/source-fidelity/source-fidelity';
 import { GuestStudentAccess } from '../../../../../services/guest-student-access.service';
+import { RecoveryPortalService } from '../../../../../services/recovery-portal.service';
 import { STUDENT_RESULT_PREVIEW } from '../../../../../services/student-result-preview';
 import { SubmissionPageReview } from '../../../../../components/submission-page-review/submission-page-review';
 import { Component, inject } from '@angular/core';
@@ -69,7 +70,12 @@ export class MySubmissionPage {
   private readonly guestAccess = inject(GuestStudentAccess, { optional: true });
   /** Set when a teacher previews this page: same rendering, on the supplied student payload. */
   readonly preview = inject(STUDENT_RESULT_PREVIEW, { optional: true });
-  get backNavigationLabel(): string { return this.guestAccess ? 'Back To Assignment' : 'Back To Student Profile'; }
+  private readonly recoveryPortal = inject(RecoveryPortalService);
+  /** A guest result opened from the recovery portal list (remembered in this tab, so also after a refresh). */
+  get openedFromPortal(): boolean { return Boolean(this.guestAccess) && this.recoveryPortal.openedFromPortal(this.guestAccess?.submissionId || ''); }
+  get backNavigationLabel(): string {
+    return this.guestAccess ? (this.openedFromPortal ? 'Back to my submissions' : 'Back To Assignment') : 'Back To Student Profile';
+  }
   canonicalResultState: CanonicalResultViewState | null = null;
   get canonicalDetailedFeedback() { return this.canonicalResultState?.detailedFeedback || null; }
   get detailedFeedbackDisplay() { return buildDetailedFeedbackDisplayModel(this.canonicalResultState, this.feedback); }
@@ -2121,6 +2127,8 @@ export class MySubmissionPage {
 
   toBack() {
     if (this.guestAccess) {
+      // From the portal: back to the list while its session is valid, otherwise to /recover to ask for a new link.
+      if (this.openedFromPortal) { void this.router.navigateByUrl(this.recoveryPortal.backTarget()); return; }
       const qrToken = this.assignment?.qrToken;
       if (qrToken) void this.router.navigate(['/student/assignments/qr', qrToken]);
       return;

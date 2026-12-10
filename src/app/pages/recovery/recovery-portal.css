@@ -11,3 +11,6 @@
 a.portal-item{text-decoration:none}
 .portal-status.sign-in{background:#fff7df;color:#8a5300}
 .portal-note{margin-top:12px;font-size:13px}
+div.portal-item.closed{cursor:default;background:#f9fafb}
+div.portal-item.closed:hover{background:#f9fafb;border-color:var(--color-border)}
+.portal-status.closed{background:#eef0f3;color:#3f4a55}

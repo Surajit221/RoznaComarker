@@ -10,13 +10,16 @@ export interface RecoveredAssignment {
   submittedAt: string | null;
   /** Guest work only (it opens from the list). */
   status?: 'ready' | 'processing' | 'failed';
-  /** 'signIn': work saved on the student account with this address; it opens only after signing in (no status, no results). */
-  access?: 'signIn';
+  /** 'signIn': work saved on the student account with this address; it opens only after signing in (no status, no results).
+   *  'closed': guest work the teacher closed (guest submission turned off or class archived); title, class and date only, never opens. */
+  access?: 'signIn' | 'closed';
   /** 'speaking': a recording (stage 10); it opens the guest speaking page. Absent for essays. */
   kind?: 'speaking';
 }
 
 const SESSION_KEY = 'comarker:recovery-session';
+const OPENED_KEY = 'comarker:recovery-opened';
+const MAX_OPENED = 200;
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
 /**
@@ -29,9 +32,32 @@ export class RecoveryPortalService {
   private readonly base = `${environment.apiUrl}/recovery`;
   // Fallback when the browser blocks sessionStorage (some private modes): the session then lives only in this page.
   private memory: { session: string; until: number } | null = null;
+  private readonly openedMemory = new Set<string>();
 
   static isToken(value: unknown): value is string {
     return typeof value === 'string' && TOKEN_SHAPE.test(value);
+  }
+
+  /**
+   * Remembers (this tab only) that a submission was opened from the portal list, so its result page offers "Back to my submissions",
+   * also after a refresh. Only submission ids are kept: no token, session or email.
+   */
+  rememberOpened(id: string): void {
+    if (!id) return;
+    this.openedMemory.add(id);
+    try {
+      const ids = this.openedIds();
+      if (!ids.includes(id)) sessionStorage.setItem(OPENED_KEY, JSON.stringify([...ids, id].slice(-MAX_OPENED)));
+    } catch { /* the memory copy above still works until a refresh */ }
+  }
+
+  openedFromPortal(id: string): boolean {
+    return Boolean(id) && (this.openedMemory.has(id) || this.openedIds().includes(id));
+  }
+
+  /** Where "Back to my submissions" goes: the list while the portal session is valid, otherwise the page that asks for a new link. */
+  backTarget(): '/recover/portal' | '/recover' {
+    return this.session() ? '/recover/portal' : '/recover';
   }
 
   /** The server's generic answer and its fixed cool-down (the same for every address). */
@@ -75,6 +101,13 @@ export class RecoveryPortalService {
   headers(): HttpHeaders {
     const session = this.session();
     return session ? new HttpHeaders({ 'X-Recovery-Session': session }) : new HttpHeaders();
+  }
+
+  private openedIds(): string[] {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(OPENED_KEY) || '[]') as unknown;
+      return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : [];
+    } catch { return []; }
   }
 
   private store(session: string, until: number): void {

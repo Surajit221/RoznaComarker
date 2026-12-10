@@ -25,6 +25,7 @@
   <main class="guest-page" aria-labelledby="assignment-title">
     <div class="guest-shell">
       <app-public-brand />
+      @if (viewingResults) { <app-back-to-submissions [submissionId]="submissionId" /> }
 
       <header class="assignment-card card">
         <span class="guest-badge">Guest Submission</span>

@@ -1,0 +1,18 @@
+@if (feature.enabled()) {
+  <section class="guest-records" aria-labelledby="guest-records-title" data-guest-records-banner>
+    <h2 id="guest-records-title" class="guest-records-title">Submitted work without an account?</h2>
+    <p class="guest-records-text">Get a private link to all your submissions. We email it to you, so only you can open it.</p>
+    <form class="guest-records-form" (ngSubmit)="requestLink()" novalidate>
+      <label class="guest-records-label" for="guest-records-email">Your submission email</label>
+      <div class="guest-records-row">
+        <input id="guest-records-email" class="guest-records-input" name="email" type="email" [(ngModel)]="email" required maxlength="254"
+          autocomplete="email" inputmode="email" placeholder="name@example.com"
+          [attr.aria-invalid]="error === invalidMessage ? true : null" aria-describedby="guest-records-status" />
+        <button type="submit" class="guest-records-button" [disabled]="requesting || cooldown.active">{{ buttonLabel }}</button>
+      </div>
+      <p id="guest-records-status" class="guest-records-status" role="status" aria-live="polite" [class.is-error]="!!error">
+        @if (error) { <span class="sr-only">Error: </span> }{{ error || message }}
+      </p>
+    </form>
+  </section>
+}

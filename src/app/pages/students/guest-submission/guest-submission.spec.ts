@@ -476,6 +476,19 @@ describe('guest assignment page presentation', () => {
     expect(fixture.nativeElement.querySelector('#guest-files')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-assignment-qr-redirect')).toBeNull();
   });
+  it('a result opened from the portal list shows "Back to my submissions" (to /recover once the session has expired); others do not', () => {
+    Object.assign(page, { submissionId: 'submission-a', linkProblem: 'missing' }); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-back-to-submissions]')).toBeNull();
+    sessionStorage.setItem('comarker:recovery-opened', JSON.stringify(['submission-a']));
+    fixture.detectChanges();
+    const back = fixture.nativeElement.querySelector('[data-back-to-submissions]') as HTMLAnchorElement;
+    expect(back.textContent).toContain('Back to my submissions');
+    expect(back.getAttribute('href')).toBe('/recover');
+    sessionStorage.setItem('comarker:recovery-session', JSON.stringify({ session: 'S'.repeat(43), until: Date.now() + 600000 }));
+    fixture.detectChanges();
+    expect(back.getAttribute('href')).toBe('/recover/portal');
+    sessionStorage.removeItem('comarker:recovery-opened'); sessionStorage.removeItem('comarker:recovery-session');
+  });
   it('mounts the normal result component rather than a second guest renderer', () => {
     spyOn(MySubmissionPage.prototype, 'ngOnInit').and.resolveTo();
     page.result = { title: 'Essay' }; fixture.detectChanges();
