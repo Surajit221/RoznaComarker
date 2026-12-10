@@ -117,6 +117,8 @@ function leaks(body, at = '$', found = []) {
         try { seen.bodies.push({ route, body: await res.json() }); } catch { /* a body that is not read here (redirect, stream) */ }
       }
     });
+    // Headless Chrome draws frames only for the page in front; the sheets finish their step changes on a frame.
+    await page.bringToFront();
     await page.goto(`${base}${url}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     return { page, context, seen };
   }
@@ -143,8 +145,15 @@ function leaks(body, at = '$', found = []) {
         await sleep(750);
         return choiceOpen();
       });
-      await page.evaluate(k => [...document.querySelectorAll(`[data-choice="${k}"]`)].find(e => e.offsetParent !== null)?.click(), kind);
       const host = kind === 'speaking' ? 'app-speaking-assignment-form' : 'app-assignment-form:not(.hidden)';
+      // The type choice can take a moment to accept clicks: click again until the form is shown.
+      const formShown = () => page.evaluate(h => Boolean([...document.querySelectorAll(`${h} fieldset.assignment-settings`)].find(e => e.offsetParent !== null)), host);
+      await waitFor(async () => {
+        if (await formShown()) return true;
+        await page.evaluate(k => [...document.querySelectorAll(`[data-choice="${k}"]`)].find(e => e.offsetParent !== null)?.click(), kind);
+        await sleep(750);
+        return formShown();
+      });
       const sel = `${host} fieldset.assignment-settings input[formcontrolname="hideSuggestionsFromStudents"]`;
       const found = await waitFor(() => page.evaluate(s => Boolean([...document.querySelectorAll(s)].find(e => e.offsetParent !== null)), sel), 20000);
       step(flow, 'the setting is in the Student access area', found);
