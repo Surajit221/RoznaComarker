@@ -111,7 +111,7 @@
 
 <ng-container>
   @if (device.isTablet() || device.isMobile()) {
-  <form [formGroup]="classForm" (ngSubmit)="onSubmit()" class="flex flex-col gap-4 max-h-[450px] overflow-y-auto">
+  <form [formGroup]="classForm" (ngSubmit)="onSubmit()" class="flex flex-col gap-4">
     <div class="flex flex-col gap-1">
       <label for="role" class="text-sm font-bold pl-2">Class Name</label>
       <div class="w-full">
@@ -204,7 +204,8 @@
 
     <app-reference-files-field scope="class" [targetId]="mode === 'edit' ? classId : null"></app-reference-files-field>
 
-    <div class="grid grid-cols-1 justify-center items-center gap-3 mb-3">
+    <!-- Pinned to the bottom of the sheet or dialog that scrolls around the form (BottomsheetDialog keeps the focused field above it). -->
+    <div data-sheet-actions class="sheet-actions grid grid-cols-2 items-center gap-3">
       <button type="submit" class="btn-primary-sm" [disabled]="classForm.invalid || isSubmitting">
         {{ isSubmitting ? 'Saving...' : 'Submit' }}
       </button>

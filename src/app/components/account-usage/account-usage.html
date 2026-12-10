@@ -1,4 +1,4 @@
-<div class="storage-compact" data-testid="account-storage-indicator" [attr.aria-label]="ariaLabel">
+<div class="account-usage">
   <span class="storage-ring-badge" [class.danger]="ringIsDanger" aria-hidden="true">
     <svg class="storage-ring" [class.unavailable]="ringUsagePercent === null" viewBox="0 0 24 24" focusable="false">
       <circle class="storage-ring-track" cx="12" cy="12" [attr.r]="ringRadius"></circle>
@@ -8,5 +8,17 @@
     </svg>
     <span class="ring-percent">{{ ringUsagePercent === null ? '—' : ringUsagePercent + '%' }}</span>
   </span>
-  <span><strong>Storage</strong><small>{{ storageLabel }}</small></span>
+  <div class="usage-lines">
+    <div class="storage-compact" data-testid="account-storage-indicator" [attr.aria-label]="ariaLabel">
+      <strong>Storage</strong><small>{{ storageLabel }}</small>
+    </div>
+    <button type="button" class="credits-compact" data-testid="account-credits" title="Add credits"
+      [class.is-empty]="personalCredits === 0" [attr.aria-label]="creditsAriaLabel" (click)="addCredits.emit()">
+      <strong>Credits</strong>
+      <small data-testid="personal-credits" [class.is-empty]="personalCredits === 0">{{ personalCreditsLabel }}</small>
+      @if (institution) {
+        <small data-testid="school-credits" [class.is-empty]="schoolCredits === 0">{{ schoolCreditsLabel }}</small>
+      }
+    </button>
+  </div>
 </div>

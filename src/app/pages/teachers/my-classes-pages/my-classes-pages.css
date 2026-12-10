@@ -13,3 +13,7 @@
 .semester-copy__actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: .7rem; padding-top: .7rem; background: #fff; }
 .semester-copy__error { color: #b42318 !important; font-weight: 700; }
 @media (max-width: 480px) { .semester-copy__fields { grid-template-columns: 1fr; } .semester-copy__actions { display: grid; grid-template-columns: 1fr; } }
+/* Phone and tablet Create button: 1rem above the bottom navigation (DashboardLayout measures its height into --mobile-bottom-nav-height),
+ above it and the header (z-index 40), below the bottom sheet and dialogs (50 and up). The list leaves room for it below the last class. */
+.mobile-fab { position: fixed; right: 1.5rem; bottom: calc(var(--mobile-bottom-nav-height, 4.5rem) + 1rem); z-index: 45; }
+.mobile-fab-clearance { padding-bottom: 4.5rem; }

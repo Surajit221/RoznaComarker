@@ -3,6 +3,7 @@ import { DatePipe, formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, LOCALE_ID, OnChanges, OnDestroy, SimpleChanges, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { WritingModelApiService, WritingModelSaveBody, WritingModelSnapshot } from '../../../api/writing-model-api.service';
 import { UnsavedWorkRegistry } from '../../../core/app-update/unsaved-work';
+import { AccountStateService } from '../../../services/account-state.service';
 import { newRequestId } from '../annotation-controls/annotation-editor.logic';
 import { ConfirmDialog } from '../annotation-controls/confirm-dialog';
 import { SubmitStatus, type SubmitStatusLine } from '../submit-status/submit-status';
@@ -46,6 +47,7 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
   readonly submissionId = input<string | null>(null);
   private readonly api = inject(WritingModelApiService);
   private readonly unsaved = inject(UnsavedWorkRegistry);
+  private readonly accountState = inject(AccountStateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly locale = inject(LOCALE_ID);
@@ -226,8 +228,9 @@ export class WritingModelEditor implements OnChanges, OnDestroy {
     this.confirmGenerate.set(false);
     const s = this.snapshot(), id = this.submissionId();
     if (!s || !id || this.locked()) return;
+    // A draft may have used a credit (or found none left): the banner asks the server again once the attempt ends.
     void this.run('generating', () => this.api.generate(id, { requestId: newRequestId(), revision: s.revision }),
-      'AI draft ready. 1 credit was used. This student does not see it until you submit it.');
+      'AI draft ready. 1 credit was used. This student does not see it until you submit it.').finally(() => void this.accountState.refreshCredits());
   }
 
   /**
