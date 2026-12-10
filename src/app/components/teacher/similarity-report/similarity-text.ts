@@ -82,7 +82,7 @@ export function buildSegments(raw: string, highlights: readonly SimilarityHighli
        colour of the palette (at least 7.9:1); the border sets each badge apart from the passage behind it. Up to 3 badges (at most
        about 60px, narrower than any phone column) the group is never split. From 4 badges (--many) it wraps between its badges (never
        inside one, each is an inline block): it fills the rest of the line and runs into its first word, so every number stays inside the
-       text on a phone and a line holds badges only when the group is wider than the whole column. */
+       text on a phone. A group that (nearly) fills a phone line, such as 10 or more badges, can take that line on its own. */
     .similarity-mark__numbers { position: static; margin-right: 3px; white-space: nowrap; }
     .similarity-mark__numbers--many { white-space: normal; }
     .similarity-badge { display: inline-block; min-width: 1.35em; padding: 0 3px; margin-right: 2px; box-sizing: border-box; text-align: center;

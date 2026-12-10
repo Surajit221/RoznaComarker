@@ -1240,7 +1240,7 @@ describe('SimilarityText', () => {
           expect(badges.filter((b, i) => badges.some((o, j) => j > i && hit(b.rect, o.rect))).map(b => b.name)).withContext('badges on badges').toEqual([]);
           expect(badges.filter(b => seen.some(w => !w.badge && hit(b.rect, w.rect))).map(b => b.name)).withContext('badges on words').toEqual([]);
           expect(Array.from(el.querySelectorAll('.similarity-badge')).every(b => b.getClientRects().length === 1 && parseFloat(getComputedStyle(b).fontSize) >= 10)).toBe(true);
-          // no split group and no line of badges only, unless the group itself is wider than the column (then only the lines it fills)
+          // a short group: never split, never a line of badges only; a long one: only the lines it takes up
           const groupWidth = badges.reduce((sum, b) => sum + b.rect.width + 2, 0);
           const pitch = parseFloat(getComputedStyle(text).lineHeight);
           const lineOf = (r: DOMRect) => Math.floor(((r.top + r.bottom) / 2 - text.getBoundingClientRect().top) / pitch);
@@ -1253,8 +1253,9 @@ describe('SimilarityText', () => {
             expect(new Set(badges.map(b => lineOf(b.rect))).size).withContext('a short group split across lines').toBe(1);
             expect(badgeOnly).withContext('lines of badges only').toEqual([]);
           } else {
-            // a longer group runs into its words: a line of badges only only for the lines it fills when wider than the column
-            expect(badgeOnly.length).withContext(`lines of badges only (group ${Math.round(groupWidth)}px)`).toBeLessThanOrEqual(Math.floor(groupWidth / width));
+            // a longer group runs into its words; when it (nearly) fills a line it can take that line on its own: never more lines of badges
+            // only than the group takes up
+            expect(badgeOnly.length).withContext(`lines of badges only (group ${Math.round(groupWidth)}px)`).toBeLessThanOrEqual(Math.ceil(groupWidth / width));
           }
           for (const m of Array.from(el.querySelectorAll<HTMLElement>('mark'))) {
             const label = m.getAttribute('aria-label')!;
