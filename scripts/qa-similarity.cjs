@@ -229,9 +229,21 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     if (Math.abs(after.pageMax - before.pageMax) > 1 && !retried) { await sleep(800); return wheelCase(page, which, panelAt, dy, true); }
     const panelCan = dy > 0 ? before.panel < before.panelMax - 1 : before.panel > 1;
     const pageCan = dy > 0 ? before.page < before.pageMax - 1 : before.page > 1;
-    const panelMoved = Math.abs(after.panel - before.panel) > 1, pageMoved = Math.abs(after.page - before.page) > 1;
+    let panelMoved = Math.abs(after.panel - before.panel) > 1, pageMoved = Math.abs(after.page - before.page) > 1;
+    // a panel at its end: depending on the essay's height alone (sub-pixel), Chrome can spend one notch on the panel's last fraction of a
+    // pixel (nothing visibly moves); the next notch scrolls the page. Seen with the old badges too (an essay one line longer); noted, not hidden.
+    let swallowed = false;
+    if (!panelCan && pageCan && !panelMoved && !pageMoved) {
+      swallowed = true;
+      await page.mouse.wheel({ deltaY: dy });
+      await sleep(450);
+      const again = await page.evaluate(w => { const sc = (() => { const m = document.querySelector('main.dashboard-main'); return m && m.scrollHeight > m.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(m).overflowY) ? m : document.scrollingElement; })(); return { page: sc.scrollTop, panel: document.querySelector(`[data-sim-scroller="${w}"]`).scrollTop }; }, which);
+      Object.assign(after, again);
+      panelMoved = Math.abs(after.panel - before.panel) > 1; pageMoved = Math.abs(after.page - before.page) > 1;
+      report.notes.push(`wheel: at the ${panelAt} of the ${which} panel the first notch moved nothing (sub-pixel end); the second ${pageMoved ? 'scrolled the page' : 'did not either'}`);
+    }
     const ok = panelCan ? panelMoved && !pageMoved : (!panelMoved && (pageMoved || !pageCan));
-    return { ok, expected: panelCan ? 'panel' : pageCan ? 'page' : 'nothing (page at its end)', panel: `${before.panel}->${after.panel}/${before.panelMax}`, page: `${before.page}->${after.page}/${before.pageMax}`, scroller: before.scroller, ...(retried ? { retried: 'page height changed during the first try' } : {}) };
+    return { ok, expected: panelCan ? 'panel' : pageCan ? 'page' : 'nothing (page at its end)', panel: `${before.panel}->${after.panel}/${before.panelMax}`, page: `${before.page}->${after.page}/${before.pageMax}`, scroller: before.scroller, ...(swallowed ? { swallowedFirstNotch: true } : {}), ...(retried ? { retried: 'page height changed during the first try' } : {}) };
   }
   /** PageDown, ArrowDown and Space in a focused panel scroller each move it down (keyboard scrolling keeps working). */
   async function keyScroll(page, which) {
@@ -253,9 +265,11 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
       const sup = m.querySelector('.similarity-mark__numbers');
       const textNode = [...m.childNodes].find(n => n.nodeType === 3);
       if (!sup || !textNode || m.firstElementChild !== sup) { bad.push('badge not first'); continue; }
-      const s = sup.getBoundingClientRect();
       const range = document.createRange(); range.selectNodeContents(textNode);
-      if ([...range.getClientRects()].some(t => s.left < t.right - 0.5 && s.right > t.left + 0.5 && s.top < t.bottom - 0.5 && s.bottom > t.top + 0.5)) bad.push(m.getAttribute('data-match'));
+      const words = [...range.getClientRects()];
+      // badge by badge: a group that wraps has a box spanning two lines, which says nothing about overlap
+      if ([...sup.querySelectorAll('.similarity-badge')].map(b => b.getBoundingClientRect())
+        .some(s => words.some(t => s.left < t.right - 0.5 && s.right > t.left + 0.5 && s.top < t.bottom - 0.5 && s.bottom > t.top + 0.5))) bad.push(m.getAttribute('data-match'));
     }
     return { marks: marks.length, overlapping: bad };
   });
@@ -310,8 +324,15 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     step(flow, 'overall shown equals the server\'s', shown === `${api.overallPercent}%` || (api.overallPercent === 0 && shown === '<1%'), { shown, server: api.overallPercent });
     const numbered = await page.evaluate(() => [...document.querySelectorAll('ol.sources .source__number')].map(n => n.textContent.trim()));
     step(flow, 'numbered sources 1..n', numbered.length > 0 && numbered.every((n, i) => n === String(i + 1)), numbered);
-    const marks = await page.evaluate(() => [...document.querySelectorAll('mark.similarity-mark')].map(m => ({ n: m.querySelector('.similarity-badge')?.textContent, label: m.getAttribute('aria-label'), tab: m.getAttribute('tabindex') })));
-    step(flow, 'every highlight has its number as text, a label and keyboard focus', marks.length > 0 && marks.every(m => m.n && m.label && m.tab === '0'), marks.length);
+    // keyboard: one tab stop per highlight (the first piece of a long passage; its other sentence pieces are -1, by design); screen readers:
+    // every piece's label names every source number its badges show
+    const marks = await page.evaluate(() => [...document.querySelectorAll('mark.similarity-mark')].map(m => ({ numbers: [...m.querySelectorAll('.similarity-badge')].map(b => b.textContent.trim()),
+      label: m.getAttribute('aria-label') || '', tab: m.getAttribute('tabindex'), match: m.getAttribute('data-match') })));
+    const firstPieces = marks.filter((m, i) => marks.findIndex(x => x.match === m.match) === i);
+    const unlabelled = marks.filter(m => !m.numbers.length || !m.numbers.every(n => new RegExp(`(source|sources|,| and) ${n}\\b`, 'i').test(m.label)));
+    step(flow, 'every highlight has its numbers as text and a label naming each of them; one tab stop per highlight (its first piece)',
+      marks.length > 0 && !unlabelled.length && firstPieces.every(m => m.tab === '0') && marks.filter(m => !firstPieces.includes(m)).every(m => m.tab === '-1'),
+      { pieces: marks.length, highlights: firstPieces.length, unlabelled: unlabelled.slice(0, 3) });
     const otherSource = api.sources.find(s => s.kind === 'internal' && !s.open);
     step(flow, 'another teacher\'s source carries no passages or link', !otherSource || (!otherSource.spans && !otherSource.open), otherSource ? 'present' : 'not found');
     {
@@ -571,11 +592,14 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
     const pdfBadges = await pdfPage.evaluate(() => {
       const bad = [];
       const marks = [...document.querySelectorAll('.essay mark')];
+      const hit = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
       for (const m of marks) {
-        const sup = m.querySelector('.nbs').getBoundingClientRect();
+        // badge by badge (the box of a wrapped group spans two lines): none on a word of its passage, none on another badge
+        const badges = [...m.querySelectorAll('.nb')].map(b => b.getBoundingClientRect());
         const t = [...m.childNodes].find(n => n.nodeType === 3);
         const r = document.createRange(); r.selectNodeContents(t);
-        if ([...r.getClientRects()].some(x => sup.left < x.right - 0.5 && sup.right > x.left + 0.5 && sup.top < x.bottom - 0.5 && sup.bottom > x.top + 0.5)) bad.push(m.className);
+        const words = [...r.getClientRects()];
+        if (badges.some((b, i) => words.some(x => hit(b, x)) || badges.some((o, j) => j > i && hit(b, o)))) bad.push(m.className);
       }
       return { marks: marks.length, overlapping: bad, types: [...document.querySelectorAll('.type')].map(x => x.textContent) };
     });
@@ -685,5 +709,6 @@ const KNOWN_CONSOLE = /ERR_FAILED|ERR_BLOCKED|net::|Failed to load resource|font
   apiServer.close(); site.close();
   await disconnectInMemoryMongo();
   fs.rmSync(uploadRoot, { recursive: true, force: true });
-  process.exitCode = report.failures.length ? 1 : 0;
+  // the in-memory database and the browser can leave handles open: exit with the result once everything is closed
+  process.exit(report.failures.length ? 1 : 0);
 })().catch(error => { console.error(`qa-similarity failed: ${error?.stack || error}`); process.exit(1); });

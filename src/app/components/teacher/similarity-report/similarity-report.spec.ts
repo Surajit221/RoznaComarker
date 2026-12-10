@@ -1215,7 +1215,76 @@ describe('SimilarityText', () => {
     expect(sup.getBoundingClientRect().right).toBeLessThanOrEqual(range.getBoundingClientRect().left + 0.5);
     (fixture.nativeElement as HTMLElement).remove();
   });
+  describe('phone widths: a passage with 1, 3 or 12 sources', () => {
+    const essay = 'The children walked to the old market by the river every Saturday morning. They bought bread, apples and cheese, ' +
+      'then sat on the wall to watch the boats. Later they walked home along the long road past the mill.';
+    const passage = { start: essay.indexOf('They bought'), end: essay.indexOf('Later') - 1 };
+    // the essay column of a 320-390px phone is narrower than the screen (panel padding): at 160 and 240 a 12-badge group is wider than a line
+    for (const count of [1, 3, 12]) {
+      for (const width of [160, 240, 320, 360, 390]) {
+        it(`${count} source(s) in a ${width}px column: badges inside the text, whole, readable, covering nothing, a short group never split, a long one runs into its words; the label names every number`, () => {
+          const host = document.createElement('div');
+          host.style.cssText = `width:${width}px;padding:0;margin:0`;
+          host.appendChild(fixture.nativeElement);
+          document.body.appendChild(host);
+          const sources = Array.from({ length: count }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1 }));
+          const el = render(essay, [{ ...passage, sourceId: 's1', alsoIn: sources.slice(1).map(s => s.sourceId) }], sources);
+          const text = el.querySelector('.similarity-text')!;
+          const seen = layout(text);
+          const badges = seen.filter(x => x.badge);
+          const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+          expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+          expect(seen.filter(x => x.rect.left < text.getBoundingClientRect().left - 0.5 || x.rect.right > text.getBoundingClientRect().right + 0.5).map(x => x.name))
+            .withContext('past the text').toEqual([]);
+          expect(badges.map(b => b.name)).toEqual(sources.map(s => `badge ${s.number}`));
+          expect(badges.filter((b, i) => badges.some((o, j) => j > i && hit(b.rect, o.rect))).map(b => b.name)).withContext('badges on badges').toEqual([]);
+          expect(badges.filter(b => seen.some(w => !w.badge && hit(b.rect, w.rect))).map(b => b.name)).withContext('badges on words').toEqual([]);
+          expect(Array.from(el.querySelectorAll('.similarity-badge')).every(b => b.getClientRects().length === 1 && parseFloat(getComputedStyle(b).fontSize) >= 10)).toBe(true);
+          // no split group and no line of badges only, unless the group itself is wider than the column (then only the lines it fills)
+          const groupWidth = badges.reduce((sum, b) => sum + b.rect.width + 2, 0);
+          const pitch = parseFloat(getComputedStyle(text).lineHeight);
+          const lineOf = (r: DOMRect) => Math.floor(((r.top + r.bottom) / 2 - text.getBoundingClientRect().top) / pitch);
+          const byLine = new Map<number, boolean[]>();
+          for (const x of seen) byLine.set(lineOf(x.rect), [...(byLine.get(lineOf(x.rect)) || []), x.badge]);
+          const badgeOnly = [...byLine.entries()].filter(([, kinds]) => kinds.every(Boolean)).map(([line]) => line);
+          expect(Array.from(el.querySelectorAll('.similarity-mark__numbers')).every(g => g.classList.contains('similarity-mark__numbers--many') === count >= 4)).toBe(true);
+          if (count <= 3) {
+            // up to 3 badges the group is never split (as before): all on one line, never a line of badges only
+            expect(new Set(badges.map(b => lineOf(b.rect))).size).withContext('a short group split across lines').toBe(1);
+            expect(badgeOnly).withContext('lines of badges only').toEqual([]);
+          } else {
+            // a longer group runs into its words: a line of badges only only for the lines it fills when wider than the column
+            expect(badgeOnly.length).withContext(`lines of badges only (group ${Math.round(groupWidth)}px)`).toBeLessThanOrEqual(Math.floor(groupWidth / width));
+          }
+          for (const m of Array.from(el.querySelectorAll<HTMLElement>('mark'))) {
+            const label = m.getAttribute('aria-label')!;
+            expect(sources.every(s => new RegExp(`(source|sources|,| and) ${s.number}\\b`, 'i').test(label))).withContext(label).toBe(true);
+          }
+          expect(Array.from(el.querySelectorAll('mark')).map(m => m.getAttribute('tabindex'))[0]).toBe('0');
+          host.remove();
+        });
+      }
+    }
+  });
 });
+
+/** Every badge (by number) and every word (by its text) of a block, with its box: what a reader sees, without the spaces a line end hides. */
+function layout(el: Element): { name: string; badge: boolean; rect: DOMRect }[] {
+  const out: { name: string; badge: boolean; rect: DOMRect }[] = [];
+  const walk = (node: Node) => {
+    if (node instanceof HTMLElement && node.classList.contains('similarity-badge')) { out.push({ name: `badge ${node.textContent}`, badge: true, rect: node.getBoundingClientRect() }); return; }
+    if (node.nodeType === Node.TEXT_NODE) {
+      for (const m of node.textContent!.matchAll(/\S+/g)) {
+        const r = document.createRange(); r.setStart(node, m.index!); r.setEnd(node, m.index! + m[0].length);
+        for (const rect of Array.from(r.getClientRects())) out.push({ name: m[0], badge: false, rect });
+      }
+      return;
+    }
+    node.childNodes.forEach(walk);
+  };
+  walk(el);
+  return out;
+}
 
 function toRgb(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
