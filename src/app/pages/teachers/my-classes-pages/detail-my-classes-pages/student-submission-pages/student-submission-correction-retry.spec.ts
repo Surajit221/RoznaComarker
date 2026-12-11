@@ -6,6 +6,7 @@ import { StudentSubmissionPages } from './student-submission-pages';
 import { authenticatedUserProviders, httpTestingProviders, routedComponentProviders, verifyHttpRequestsAfterEach } from '../../../../../../testing/standalone-test-providers';
 import { normalizeCanonicalResult } from '../../../../../utils/canonical-result-state.util';
 import { CanonicalSubmissionResultCoordinator } from '../../../../../services/canonical-submission-result-coordinator.service';
+import { AlertService } from '../../../../../services/alert.service';
 
 /** The private members these tests drive. */
 interface PageInternals {
@@ -63,6 +64,68 @@ describe('StudentSubmissionPages: correction-stage retry (Task 20)', () => {
     await component.reEvaluateCurrentSubmission();
     expect(only).not.toHaveBeenCalled();
     expect(regenerate).toHaveBeenCalledTimes(1);
+  });
+
+  describe('Re-evaluate when a full re-analysis is required (FULL_REANALYSIS_REQUIRED)', () => {
+    const current = { submissionId: 'submission-1', overallScore: 72, evaluationStatus: 'stale', detailedFeedbackStatus: 'completed',
+      correctionStatus: 'completed', semanticStatus: 'completed', processingActive: false, automaticPollingAllowed: false, terminal: true,
+      manualRetryAllowed: true };
+    const required = { status: 409, error: { success: false, code: 'FULL_REANALYSIS_REQUIRED', data: { reason: 'settings' },
+      message: 'The AI grading settings changed after this essay was marked, so its corrections must be made again. A full re-analysis uses 1 Assessment Credit, and its error marks may change.' } };
+    let alert: AlertService;
+
+    beforeEach(() => {
+      alert = (component as unknown as { alert: AlertService }).alert;
+      spyOn(alert, 'showToast'); spyOn(alert, 'showError');
+      component.canonicalResultState = normalizeCanonicalResult(current);
+    });
+
+    it('a plain re-score says the error marks stay the same', async () => {
+      const api = (component as unknown as Page).submissionApi;
+      const evaluationOnly = spyOn(api, 'retryCanonicalEvaluation').and.resolveTo();
+      const regenerate = spyOn(api, 'regenerateCanonicalCorrections').and.resolveTo();
+      spyOn(TestBed.inject(CanonicalSubmissionResultCoordinator), 'start');
+      await component.reEvaluateCurrentSubmission();
+      expect(evaluationOnly).toHaveBeenCalledOnceWith('submission-1');
+      expect(regenerate).not.toHaveBeenCalled();
+      expect(alert.showToast).toHaveBeenCalledOnceWith('Re-scoring started. Error marks stay the same.', 'success');
+    });
+
+    it('asks first, with the credit and error-mark warning, then starts the full re-analysis', async () => {
+      const api = (component as unknown as Page).submissionApi;
+      spyOn(api, 'retryCanonicalEvaluation').and.rejectWith(required);
+      const regenerate = spyOn(api, 'regenerateCanonicalCorrections').and.resolveTo();
+      const confirm = spyOn(alert, 'showConfirm').and.resolveTo(true);
+      const start = spyOn(TestBed.inject(CanonicalSubmissionResultCoordinator), 'start');
+      await component.reEvaluateCurrentSubmission();
+      expect(confirm).toHaveBeenCalledOnceWith('Full re-analysis needed', required.error.message, 'Start full re-analysis', 'Cancel');
+      expect(regenerate).toHaveBeenCalledOnceWith('submission-1');
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(component.canonicalResultState?.correctionStatus).toBe('processing');
+      expect(alert.showToast).toHaveBeenCalledOnceWith('Full re-analysis started. Error marks may change.', 'success');
+      expect(alert.showError).not.toHaveBeenCalled();
+    });
+
+    it('cancelling starts nothing and shows no success or error', async () => {
+      const api = (component as unknown as Page).submissionApi;
+      spyOn(api, 'retryCanonicalEvaluation').and.rejectWith(required);
+      const regenerate = spyOn(api, 'regenerateCanonicalCorrections').and.resolveTo();
+      spyOn(alert, 'showConfirm').and.resolveTo(false);
+      await component.reEvaluateCurrentSubmission();
+      expect(regenerate).not.toHaveBeenCalled();
+      expect(alert.showToast).not.toHaveBeenCalled();
+      expect(alert.showError).not.toHaveBeenCalled();
+      expect(component.isRetryingAnalysis).toBeFalse();
+    });
+
+    it('other refusals are still shown as errors, without a full re-analysis', async () => {
+      const api = (component as unknown as Page).submissionApi;
+      spyOn(api, 'retryCanonicalEvaluation').and.rejectWith({ status: 409, error: { message: 'Teacher-overridden evaluations cannot be re-evaluated' } });
+      const regenerate = spyOn(api, 'regenerateCanonicalCorrections').and.resolveTo();
+      await component.reEvaluateCurrentSubmission();
+      expect(regenerate).not.toHaveBeenCalled();
+      expect(alert.showError).toHaveBeenCalledOnceWith('Re-evaluation failed', 'Teacher-overridden evaluations cannot be re-evaluated');
+    });
   });
 
   it("Task 22: one message for a failed correction stage, and the draft's own date", () => {

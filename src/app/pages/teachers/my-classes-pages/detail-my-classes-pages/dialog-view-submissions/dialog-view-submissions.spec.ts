@@ -335,12 +335,63 @@ describe('DialogViewSubmissions loading states', () => {
 
     expect(alert.showConfirm).toHaveBeenCalledOnceWith(
       'Re-evaluate outdated submissions',
-      'Re-evaluate 12 submissions using the current rubric and grading settings? This may use AI processing credits.',
+      'Re-evaluate 12 submissions with the current rubric and grading settings? This uses up to 12 Assessment Credits, 1 per submission.'
+        + ' 12 will be re-scored on their existing corrections; error marks stay the same.'
+        + ' Submissions whose score you changed by hand are skipped.',
       'Re-evaluate submissions',
       'Cancel'
     );
-    expect(assignmentApi.retryStaleEvaluations).toHaveBeenCalledOnceWith('assignment-a');
-    expect(alert.showToast).toHaveBeenCalledWith('10 submissions queued', 'success');
+    expect(assignmentApi.retryStaleEvaluations).toHaveBeenCalledOnceWith('assignment-a', {});
+    expect(alert.showToast).toHaveBeenCalledWith(
+      '10 submissions queued, 1 skipped (score changed by hand), 1 already processing.', 'success');
+    // The result line stays under the button while outdated submissions remain.
+    component.staleEvaluationSummary = { ...component.staleEvaluationSummary!, eligibleCount: 2 };
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-bulk-result]').textContent)
+      .toContain('10 submissions queued, 1 skipped (score changed by hand), 1 already processing.');
+  });
+
+  it('names full re-analyses, their credits and that error marks may change, then confirms them', async () => {
+    component.modalState = 'loaded';
+    component.staleEvaluationSummary = {
+      assignmentId: 'assignment-a', eligibleCount: 3, rescoreCount: 1, fullCount: 2,
+      fullReasons: { settings: 2, context: 0 }, creditsNeeded: 3,
+      skippedOverrideCount: 0, skippedProcessingCount: 0, skippedNotReadyCount: 0
+    };
+    assignmentApi.retryStaleEvaluations.and.resolveTo({
+      ...component.staleEvaluationSummary, startedCount: 3, rescoreQueuedCount: 1, fullQueuedCount: 2,
+      needsConfirmationCount: 0, refusedNoCreditsCount: 0, submissionIds: ['s1', 's2', 's3']
+    });
+    api.getSubmissionsByAssignment.and.resolveTo([]);
+
+    await component.startBulkReEvaluation();
+
+    const text = alert.showConfirm.calls.mostRecent().args[1];
+    expect(text).toContain('This uses up to 3 Assessment Credits');
+    expect(text).toContain('1 will be re-scored on its existing corrections; error marks stay the same.');
+    expect(text).toContain('2 need a full re-analysis because the AI grading settings changed; their error marks may change.');
+    expect(assignmentApi.retryStaleEvaluations).toHaveBeenCalledOnceWith('assignment-a', { confirmFull: true });
+    expect(alert.showToast).toHaveBeenCalledWith(
+      '1 submission queued for re-scoring, 2 submissions queued for full re-analysis.', 'success');
+  });
+
+  it('reports refused submissions as a warning, not a success', async () => {
+    component.modalState = 'loaded';
+    component.staleEvaluationSummary = {
+      assignmentId: 'assignment-a', eligibleCount: 3, rescoreCount: 3, fullCount: 0,
+      fullReasons: { settings: 0, context: 0 }, creditsNeeded: 3,
+      skippedOverrideCount: 0, skippedProcessingCount: 0, skippedNotReadyCount: 0
+    };
+    assignmentApi.retryStaleEvaluations.and.resolveTo({
+      ...component.staleEvaluationSummary, startedCount: 1, rescoreQueuedCount: 1, fullQueuedCount: 0,
+      needsConfirmationCount: 0, refusedNoCreditsCount: 2, submissionIds: ['s1']
+    });
+    api.getSubmissionsByAssignment.and.resolveTo([]);
+
+    await component.startBulkReEvaluation();
+
+    expect(alert.showToast).toHaveBeenCalledWith(
+      '1 submission queued for re-scoring, 2 refused: not enough Assessment Credits.', 'warning');
   });
 
   it('does not call the bulk endpoint when confirmation is cancelled', async () => {
