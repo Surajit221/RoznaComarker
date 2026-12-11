@@ -442,6 +442,112 @@ describe('SimilarityReportPanel', () => {
       qa('mark')[0].click(); fixture.detectChanges();
       expect(into).not.toHaveBeenCalled();
     }));
+
+    // The essay scroller's focus ring (3px, drawn inside it: outline-offset -3px) and the outlines of passages must never cover a letter:
+    // every line keeps at least 4px between its first / last character and the scroller's visible edges, and the scroller never scrolls
+    // sideways. (With no inset the ring hid the stem of the first letter of every line on phones: "mpact", "echnology".)
+    const ESSAY = 'Social media has changed the way young people talk. Many students spend hours every day on their phones, and the impact of '
+      + 'technology on their sleep is noticeable. Some people think that social media helps students learn, because they can share notes.\n\n'
+      + 'In my opinion, technology is neither good nor bad. In conclusion, social media and technology are part of modern life.';
+    const withSources = (count: number) => report({ text: ESSAY, totalWords: 70, highlights: count ? [{ start: 52, end: 190, sourceId: 's1',
+      alsoIn: Array.from({ length: count - 1 }, (_, i) => `s${i + 2}`) }] : [],
+      sources: Array.from({ length: count }, (_, i) => src({ sourceId: `s${i + 1}`, number: i + 1, percent: 20 - i, spans: [{ start: 52, end: 190 }] })) });
+    /** Left / right edge of the first and last character of every line of the essay text (glyph boxes; whitespace and badges skipped). */
+    const lineEdges = (root: Element) => {
+      const lines: { y: number; left: number; right: number; first: string; last: string }[] = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement?.closest('.similarity-mark__numbers, .sr-only')) continue;   // badges: measured by the SimilarityText tests
+        const t = n.textContent || '';
+        for (let i = 0; i < t.length; i++) {
+          if (/\s/.test(t[i])) continue;
+          range.setStart(n, i); range.setEnd(n, i + 1);
+          const r = range.getBoundingClientRect();
+          if (!r.width) continue;
+          const y = (r.top + r.bottom) / 2;
+          let line = lines.find(l => Math.abs(l.y - y) < 6);
+          if (!line) { line = { y, left: r.left, right: r.right, first: t[i], last: t[i] }; lines.push(line); }
+          if (r.left < line.left) { line.left = r.left; line.first = t[i]; }
+          if (r.right > line.right) { line.right = r.right; line.last = t[i]; }
+        }
+      }
+      return lines;
+    };
+    for (const width of [320, 360, 390]) {
+      for (const count of [0, 3, 12]) {
+        it(`a ${width}px panel, ${count} source(s): every line of the essay keeps 4px inside the text scroller on both sides, no sideways scroll`, fakeAsync(() => {
+          attach(width);
+          load(withSources(count));
+          const box = q('[data-sim-scroller="text"]')!;
+          box.style.height = '3000px';   // every line visible, so every line is measured
+          expect(qa('[data-sim-scroller="text"] mark[tabindex="0"] .similarity-badge').length).toBe(count);   // the passage's first piece
+          const b = box.getBoundingClientRect();
+          const visLeft = b.left + box.clientLeft, visRight = visLeft + box.clientWidth;
+          const lines = lineEdges(q('[data-sim-scroller="text"] .similarity-text')!);
+          expect(lines.length).toBeGreaterThan(5);
+          expect(lines.filter(l => l.left < visLeft + 4).map(l => `${l.first} at ${(l.left - visLeft).toFixed(1)}px`)).withContext('left edge').toEqual([]);
+          expect(lines.filter(l => l.right > visRight - 4).map(l => `${l.last} at ${(visRight - l.right).toFixed(1)}px`)).withContext('right edge').toEqual([]);
+          expect(box.scrollWidth).withContext('sideways overflow').toBeLessThanOrEqual(box.clientWidth);
+          box.scrollLeft = 50;
+          expect(box.scrollLeft).withContext('sideways scroll').toBe(0);
+        }));
+      }
+    }
+
+    // Top and bottom: at the start and at the end of the essay, the first / last line (its letters, highlight box with its underline and
+    // badges) keeps 4px clear of the scroller's edge, so the focus ring (3px inside) covers none of it.
+    for (const width of [320, 390]) {
+      it(`a ${width}px panel: the first line at the top and the last line at the end of the essay stay 4px clear of the text scroller's edges`, fakeAsync(() => {
+        attach(width);
+        load(report({ text: ESSAY, totalWords: 70, highlights: [{ start: 0, end: ESSAY.length, sourceId: 's1' }],
+          sources: [src({ sourceId: 's1', number: 1, spans: [{ start: 0, end: ESSAY.length }] })] }));
+        const box = q('[data-sim-scroller="text"]')!;
+        box.style.height = '200px';
+        expect(box.scrollHeight).toBeGreaterThan(box.clientHeight);   // it scrolls
+        const boxes = () => {
+          const out: DOMRect[] = qa('[data-sim-scroller="text"] mark, [data-sim-scroller="text"] .similarity-badge').flatMap(e => Array.from(e.getClientRects()));
+          const range = document.createRange();
+          const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) { range.selectNodeContents(n); out.push(...Array.from(range.getClientRects())); }
+          return out.filter(r => r.width && r.height);
+        };
+        const vis = () => { const b = box.getBoundingClientRect(); return { top: b.top + box.clientTop, bottom: b.top + box.clientTop + box.clientHeight }; };
+        box.scrollTop = 0;
+        let v = vis();
+        const top = Math.min(...boxes().filter(r => r.bottom > v.top && r.top < v.bottom).map(r => r.top)) - v.top;
+        box.scrollTop = box.scrollHeight;
+        v = vis();
+        const bottom = v.bottom - Math.max(...boxes().filter(r => r.bottom > v.top && r.top < v.bottom).map(r => r.bottom));
+        expect(top).withContext('first line from the top edge').toBeGreaterThanOrEqual(4);
+        expect(bottom).withContext('last line from the bottom edge').toBeGreaterThanOrEqual(4);
+      }));
+    }
+
+    // The source list has the same focus ring (3px inside): no letter of either tab may sit under it (the "no matching text" message, and the
+    // percentage at the end of each row of All sources, were 2px from the edge).
+    for (const width of [320, 360, 390]) {
+      for (const [name, data] of [['no sources', () => report({ highlights: [], sources: [] })], ['sources', () => report()]] as const) {
+        it(`a ${width}px panel, ${name}: every line of the source list (overview and All sources) keeps 4px inside its scroller on both sides`, fakeAsync(() => {
+          attach(width);
+          load(data());
+          const box = q('[data-sim-scroller="sources"]')!;
+          box.style.height = '3000px';
+          const check = (tab: string) => {
+            const b = box.getBoundingClientRect();
+            const visLeft = b.left + box.clientLeft, visRight = visLeft + box.clientWidth;
+            const lines = lineEdges(box);
+            if (name === 'sources' || tab === 'overview') expect(lines.length).withContext(tab).toBeGreaterThan(0);
+            expect(lines.filter(l => l.left < visLeft + 4).map(l => `${l.first} at ${(l.left - visLeft).toFixed(1)}px`)).withContext(`${tab}: left edge`).toEqual([]);
+            expect(lines.filter(l => l.right > visRight - 4).map(l => `${l.last} at ${(visRight - l.right).toFixed(1)}px`)).withContext(`${tab}: right edge`).toEqual([]);
+            expect(box.scrollWidth).withContext(`${tab}: sideways overflow`).toBeLessThanOrEqual(box.clientWidth);
+          };
+          check('overview');
+          button('All sources')!.click(); fixture.detectChanges();
+          check('All sources');
+        }));
+      }
+    }
   });
 
   describe('source type, the link between the list and the essay, Previous / Next, sort', () => {
