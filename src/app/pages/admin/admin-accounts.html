@@ -1,15 +1,33 @@
 <main class="admin-page accounts">
   <header class="admin-page-header">
     <h2>Accounts</h2>
-    <p>Find an account by email or name and see its role. A student account can be changed to a teacher account.</p>
+    <p>Find an account by email or name and see its role and status. Change a role, suspend or remove an account, and see its history.</p>
   </header>
 
   <section class="admin-card">
     <form class="search-row" role="search" (submit)="$event.preventDefault(); search()">
-      <label class="admin-field" for="account-search">Search accounts by email or name
+      <label class="admin-field search-field" for="account-search">Search accounts by email or name
         <input id="account-search" name="q" [(ngModel)]="query" placeholder="Email or name" autocomplete="off" maxlength="100">
       </label>
-      <button type="submit" class="admin-btn admin-btn-primary" [disabled]="loading()">{{ loading() ? 'Searching…' : 'Search' }}</button>
+      <label class="admin-field filter-field" for="account-role">Role
+        <select id="account-role" name="role" [(ngModel)]="roleFilter" (ngModelChange)="search()" data-filter-role>
+          <option value="">All roles</option>
+          <option value="student">Student</option>
+          <option value="teacher">Teacher</option>
+          <option value="admin">Admin</option>
+        </select>
+      </label>
+      <label class="admin-field filter-field" for="account-status">Status
+        <select id="account-status" name="status" [(ngModel)]="statusFilter" (ngModelChange)="search()" data-filter-status>
+          <option value="">Active and suspended</option>
+          <option value="active">Active</option>
+          <option value="suspended">Suspended</option>
+          <option value="removed">Removed</option>
+        </select>
+      </label>
+      <button type="submit" class="icon-btn" data-search [disabled]="loading()" aria-label="Search accounts" data-tooltip="Search">
+        <i class="bx" [class.bx-search]="!loading()" [class.bx-loader-alt]="loading()" [class.bx-spin]="loading()" aria-hidden="true"></i>
+      </button>
     </form>
 
     @if (loadError()) {
@@ -24,14 +42,23 @@
               <strong>{{ account.displayName || 'No name' }}</strong>
               <span class="account-email">{{ account.email }}</span>
             </div>
-            <span class="role-badge" [attr.data-role]="account.role || 'none'">Role: {{ roleLabel(account.role) }}</span>
-            @if (!account.isActive) { <span class="role-badge inactive">Deactivated</span> }
+            <div class="account-badges">
+              <span class="role-badge" [attr.data-role]="account.role || 'none'">Role: {{ roleLabel(account.role) }}</span>
+              <span class="status-badge" [attr.data-status]="account.accountStatus">Status: {{ statusLabel(account.accountStatus) }}</span>
+            </div>
             <div class="account-action">
-              @if (account.role === 'student' && account.isActive) {
-                <button type="button" class="admin-btn admin-btn-secondary" data-change-to-teacher
-                  [disabled]="previewLoading()" (click)="openConfirm(account, $event)"
-                  [attr.aria-label]="'Change ' + name(account) + ' to teacher'">Change to teacher</button>
+              @for (kind of actionsFor(account); track kind) {
+                <button type="button" class="icon-btn" [class.danger]="actionMeta[kind].destructive" [attr.data-action]="kind"
+                  [attr.data-change-to-teacher]="kind === 'to-teacher' ? '' : null"
+                  [disabled]="previewLoading()" (click)="openAction(account, kind, $event)"
+                  [attr.aria-label]="actionMeta[kind].label(name(account))" [attr.data-tooltip]="actionMeta[kind].tooltip">
+                  <i class="bx" [ngClass]="actionMeta[kind].icon" aria-hidden="true"></i>
+                </button>
               }
+              <button type="button" class="icon-btn" data-action="history" [disabled]="previewLoading()" (click)="openHistory(account, $event)"
+                [attr.aria-label]="'Show the history of ' + name(account)" data-tooltip="History">
+                <i class="bx bx-history" aria-hidden="true"></i>
+              </button>
             </div>
           </li>
         }
@@ -40,9 +67,11 @@
         <span>{{ total() }} {{ total() === 1 ? 'account' : 'accounts' }}</span>
         @if (pages() > 1) {
           <div>
-            <button type="button" class="admin-btn admin-btn-secondary" [disabled]="page() <= 1 || loading()" (click)="load(page() - 1)">Previous</button>
+            <button type="button" class="icon-btn" data-page-previous aria-label="Previous page" data-tooltip="Previous page"
+              [disabled]="page() <= 1 || loading()" (click)="load(page() - 1)"><i class="bx bx-chevron-left" aria-hidden="true"></i></button>
             <span>Page {{ page() }} of {{ pages() }}</span>
-            <button type="button" class="admin-btn admin-btn-secondary" [disabled]="page() >= pages() || loading()" (click)="load(page() + 1)">Next</button>
+            <button type="button" class="icon-btn" data-page-next aria-label="Next page" data-tooltip="Next page"
+              [disabled]="page() >= pages() || loading()" (click)="load(page() + 1)"><i class="bx bx-chevron-right" aria-hidden="true"></i></button>
           </div>
         }
       </footer>
@@ -52,36 +81,125 @@
   </section>
 </main>
 
-@if (confirming(); as preview) {
+@if (confirming(); as c) {
   <div class="confirm-backdrop" (click)="closeConfirm()" aria-hidden="true"></div>
-  <section #confirmDialog class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="role-change-title" aria-describedby="role-change-what">
-    <h2 id="role-change-title">Change {{ name(preview.user) }} to a teacher?</h2>
-    <p class="confirm-email">{{ preview.user.email }} · now: {{ roleLabel(preview.user.role) }}</p>
-    @if (!preview.eligible) {
-      <p class="admin-notice error" role="alert">{{ blockText(preview.reason) }}</p>
+  <section #confirmDialog class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="account-action-title" aria-describedby="account-action-what"
+    [attr.data-dialog]="c.kind">
+    @switch (c.kind) {
+      @case ('to-teacher') { <h2 id="account-action-title">Change {{ name(c.account) }} to a teacher?</h2> }
+      @case ('to-student') { <h2 id="account-action-title">Change {{ name(c.account) }} to a student?</h2> }
+      @case ('suspend') { <h2 id="account-action-title">Suspend {{ name(c.account) }}?</h2> }
+      @case ('unsuspend') { <h2 id="account-action-title">Unsuspend {{ name(c.account) }}?</h2> }
+      @case ('remove') { <h2 id="account-action-title">Remove {{ name(c.account) }}?</h2> }
+      @case ('restore') { <h2 id="account-action-title">Restore {{ name(c.account) }}?</h2> }
+    }
+    <p class="confirm-email">{{ c.account.email }} · now: {{ roleLabel(c.account.role) }}, {{ statusLabel(c.account.accountStatus) }}</p>
+
+    @if (c.kind === 'to-teacher') {
+      @if (!c.preview.eligible) {
+        <p class="admin-notice error" role="alert">{{ blockText(c.preview.reason) }}</p>
+      } @else {
+        <div id="account-action-what">
+          <h3>What will happen</h3>
+          <ul class="confirm-list">
+            <li>The account keeps the same login, email and account ID.</li>
+            <li>{{ name(c.account) }} is signed out on every device. After signing in again, they see the teacher pages.</li>
+            <li>A free plan and an Assessment Credits wallet are set up for them.</li>
+            <li>Their student work stays as it is: {{ count(c.preview.studentData.activeClasses, 'class joined', 'classes joined') }},
+              {{ count(c.preview.studentData.submissions, 'submission', 'submissions') }} and {{ count(c.preview.studentData.notifications, 'notification', 'notifications') }}.
+              Nothing is deleted and no grade changes. Their teachers still see the work; {{ name(c.account) }} no longer sees it from a student view.</li>
+            <li>This cannot be undone from this screen.</li>
+          </ul>
+        </div>
+      }
+    } @else if (c.kind === 'to-student') {
+      @if (!c.preview.eligible) {
+        <div class="admin-notice error" role="alert" data-blocked>
+          <p>{{ studentBlockText(c.preview.reason) }}</p>
+          @if (c.preview.reason === 'TEACHER_HAS_DATA') {
+            <ul class="confirm-list">
+              <li>{{ count(c.preview.blockers.classes, 'class', 'classes') }}</li>
+              <li>{{ count(c.preview.blockers.assignmentsWithWork, 'assignment with student work', 'assignments with student work') }}</li>
+              <li>{{ count(c.preview.blockers.institutionRoles, 'institution role', 'institution roles') }}</li>
+            </ul>
+          }
+        </div>
+      } @else {
+        <div id="account-action-what">
+          <h3>What will happen</h3>
+          <ul class="confirm-list">
+            <li>The account keeps the same login, email and account ID.</li>
+            <li>{{ name(c.account) }} is signed out on every device. After signing in again, they see the student pages.</li>
+            <li>Their plan ({{ c.preview.keeps.plan || 'none' }}) and Assessment Credits ({{ c.preview.keeps.credits ?? 'none' }}) are kept.</li>
+            <li>This cannot be undone from this screen.</li>
+          </ul>
+        </div>
+      }
     } @else {
-      <div id="role-change-what">
+      <div id="account-action-what">
         <h3>What will happen</h3>
         <ul class="confirm-list">
-          <li>The account keeps the same login, email and account ID.</li>
-          <li>{{ name(preview.user) }} is signed out on every device. After signing in again, they see the teacher pages.</li>
-          <li>A free plan and an Assessment Credits wallet are set up for them.</li>
-          <li>Their student work stays as it is: {{ count(preview.studentData.activeClasses, 'class joined', 'classes joined') }},
-            {{ count(preview.studentData.submissions, 'submission', 'submissions') }} and {{ count(preview.studentData.notifications, 'notification', 'notifications') }}.
-            Nothing is deleted and no grade changes. Their teachers still see the work; {{ name(preview.user) }} no longer sees it from a student view.</li>
-          <li>This cannot be undone from this screen.</li>
+          @switch (c.kind) {
+            @case ('suspend') {
+              <li>{{ name(c.account) }} is signed out on every device at once and cannot sign in.</li>
+              <li>They see: “This account is suspended or removed. Contact your administrator.”</li>
+              @if (c.account.role === 'teacher') { <li>Their classes and links accept no new work or students. Their students can still read existing work.</li> }
+              <li>Nothing is deleted and no grade or score changes. You can unsuspend the account later.</li>
+            }
+            @case ('unsuspend') {
+              <li>{{ name(c.account) }} can sign in again. Sessions from before the suspension stay signed out.</li>
+            }
+            @case ('remove') {
+              <li>{{ name(c.account) }} is signed out on every device at once, cannot sign in, and is hidden from the normal account list.</li>
+              <li>Submissions, grades, classes and the audit log are kept. Nothing is deleted.</li>
+              <li>You can restore the account from the Removed filter.</li>
+            }
+            @case ('restore') {
+              <li>{{ name(c.account) }} can sign in again and is shown in the normal account list.</li>
+            }
+          }
         </ul>
       </div>
+      <label class="admin-field reason-field" for="account-action-reason">Reason (optional, kept in the account history)
+        <textarea id="account-action-reason" name="reason" rows="2" maxlength="500" [(ngModel)]="reason" [disabled]="changing()"></textarea>
+      </label>
     }
+
     @if (changeError()) { <p class="admin-notice error" role="alert" data-change-error>{{ changeError() }}</p> }
     <div class="confirm-actions">
-      <button type="button" class="admin-btn admin-btn-secondary" data-cancel [disabled]="changing()" (click)="closeConfirm()">{{ preview.eligible ? 'Cancel' : 'Close' }}</button>
-      @if (preview.eligible) {
-        <button type="button" class="admin-btn admin-btn-primary" data-confirm [disabled]="changing()" (click)="confirmChange()">
-          {{ changing() ? 'Changing…' : 'Change to teacher' }}
+      <button type="button" class="admin-btn admin-btn-secondary" data-cancel [disabled]="changing()" (click)="closeConfirm()">{{ canConfirm(c) ? 'Cancel' : 'Close' }}</button>
+      @if (canConfirm(c)) {
+        <button type="button" class="admin-btn" [class.admin-btn-primary]="!actionMeta[c.kind].destructive" [class.admin-btn-danger]="actionMeta[c.kind].destructive"
+          data-confirm [disabled]="changing()" (click)="confirmChange()">
+          {{ changing() ? 'Saving…' : actionMeta[c.kind].tooltip }}
         </button>
       }
     </div>
-    <p class="sr-only" aria-live="polite">{{ changing() ? 'Changing the account to a teacher.' : '' }}</p>
+    <p class="sr-only" aria-live="polite">{{ changing() ? 'Saving the change to the account.' : '' }}</p>
+  </section>
+}
+
+@if (history(); as h) {
+  <div class="confirm-backdrop" (click)="closeConfirm()" aria-hidden="true"></div>
+  <section #confirmDialog class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="account-history-title" data-dialog="history">
+    <h2 id="account-history-title">History of {{ name(h.account) }}</h2>
+    <p class="confirm-email">{{ h.account.email }}</p>
+    @if (h.entries.length) {
+      <ol class="history-list">
+        @for (entry of h.entries; track entry._id) {
+          <li>
+            <strong>{{ auditLabel(entry.action) }}</strong>
+            @if (auditChange(entry)) { <span>{{ auditChange(entry) }}</span> }
+            <span class="history-meta">{{ entry.at | date: 'medium' }} · by {{ entry.by?.displayName || entry.by?.email || 'an admin no longer listed' }}</span>
+            @if (entry.reason) { <span class="history-reason">Reason: {{ entry.reason }}</span> }
+          </li>
+        }
+      </ol>
+    } @else {
+      <p class="admin-empty">No admin changes recorded for this account.</p>
+    }
+    <div class="confirm-actions">
+      <button type="button" class="admin-btn admin-btn-secondary" data-cancel (click)="closeConfirm()">Close</button>
+    </div>
   </section>
 }

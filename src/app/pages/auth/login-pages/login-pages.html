@@ -12,6 +12,9 @@
 
         <!-- The login card: the original design (markup and classes as before the redesign). -->
         <div class="login-card bg-white rounded-[30px] border-4 border-[#E2E2E2] shadow-[0px_10px_0_#E2E2E2] p-6">
+          @if (accountBlocked) {
+            <p class="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800" role="alert" data-account-blocked>{{ accountBlockedMessage }}</p>
+          }
           <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="space-y-3">
             <button type="button" class="google-button" (click)="onGoogleLogin()"
               [disabled]="isLoading" [attr.aria-busy]="activeOperation === 'google'">

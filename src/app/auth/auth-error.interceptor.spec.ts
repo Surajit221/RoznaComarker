@@ -42,6 +42,17 @@ describe('AuthErrorInterceptor backend boundary', () => {
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
+  it('a suspended or removed account (403 ACCOUNT_INACTIVE on the current session): signs out and opens the login page that says why', async () => {
+    await reject(`${environment.backendUrl}/api/users/me`, 403, 'ACCOUNT_INACTIVE');
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledOnceWith(['/login'], { queryParams: { account: 'blocked' } });
+  });
+
+  it('403 ACCOUNT_INACTIVE from the sign-in endpoint itself is left to the login page', async () => {
+    await reject(`${environment.backendUrl}/api/auth/login`, 403, 'ACCOUNT_INACTIVE');
+    expect(logout).not.toHaveBeenCalled();
+  });
+
   it('ignores non-auth failures, external 401s, public assets, and AUTH_REQUIRED', async () => {
     for (const [url, status, code] of [
       [`${environment.backendUrl}/api/users/me`, 403, 'FORBIDDEN'],

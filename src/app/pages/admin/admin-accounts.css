@@ -1,18 +1,42 @@
 @import './admin-ui.css';
 
 .search-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin-bottom: 1rem; }
-.search-row .admin-field { flex: 1 1 16rem; }
+.search-row .search-field { flex: 1 1 16rem; }
+.search-row .filter-field { flex: 1 1 9rem; }
 .account-list { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
 .account-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; border: 1px solid var(--admin-border); border-radius: .8rem; padding: .8rem 1rem; }
 .account-who { display: grid; flex: 1 1 14rem; min-width: 0; }
 .account-who strong { color: var(--admin-navy); overflow-wrap: anywhere; }
 .account-email { color: #475569; font-size: .85rem; overflow-wrap: anywhere; }
-/* Text says the role (colour is never the only signal). */
-.role-badge { display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 999px; background: #f8fafc; padding: .25rem .65rem; color: #1e293b; font-size: .75rem; font-weight: 800; }
+.account-badges { display: flex; flex-wrap: wrap; gap: .4rem; }
+/* Text says the role and the status (colour is never the only signal). */
+.role-badge, .status-badge { display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 999px; background: #f8fafc; padding: .25rem .65rem; color: #1e293b; font-size: .75rem; font-weight: 800; }
 .role-badge[data-role='teacher'] { border-color: #99d5d0; background: #e9f7f6; color: #0b5f60; }
 .role-badge[data-role='admin'] { border-color: #c7d2fe; background: #eef2ff; color: #312e81; }
-.role-badge.inactive { border-color: #fecaca; background: #fff1f2; color: #9f1239; }
-.account-action { margin-left: auto; }
+.status-badge[data-status='active'] { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+.status-badge[data-status='suspended'] { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+.status-badge[data-status='removed'] { border-color: #fecaca; background: #fff1f2; color: #9f1239; }
+.account-action { display: flex; flex-wrap: wrap; gap: .35rem; margin-left: auto; }
+
+/* Icon buttons: a 44px target, a visible focus ring, and a tooltip on hover and keyboard focus (the aria-label names the account). */
+.icon-btn { position: relative; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem;
+  border: 1px solid #a8c4c4; border-radius: .65rem; background: #fff; color: #126d6e; font-size: 1.25rem; cursor: pointer; }
+.icon-btn:hover:not(:disabled) { background: #eef8f7; }
+.icon-btn:focus-visible { outline: 3px solid rgb(8 127 128 / 45%); outline-offset: 2px; }
+.icon-btn:disabled { cursor: not-allowed; opacity: .5; }
+.icon-btn.danger { border-color: #fca5a5; color: #b91c1c; }
+.icon-btn.danger:hover:not(:disabled) { background: #fef2f2; }
+.icon-btn.danger:focus-visible { outline-color: rgb(185 28 28 / 45%); }
+.icon-btn[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + .4rem); left: 50%; z-index: 5; transform: translateX(-50%);
+  border-radius: .4rem; background: #0f172a; padding: .3rem .5rem; color: #fff; font-size: .72rem; font-weight: 700; white-space: nowrap; pointer-events: none;
+  opacity: 0; visibility: hidden; transition: opacity .12s; }
+.icon-btn[data-tooltip]:hover::after, .icon-btn[data-tooltip]:focus-visible::after { opacity: 1; visibility: visible; }
+/* The last buttons of a row: the tooltip opens to the left, so it never leaves the screen. */
+.account-action .icon-btn:last-child::after, .directory-pages .icon-btn:last-child::after, .search-row .icon-btn::after { left: auto; right: 0; transform: none; }
+.admin-btn-danger { border-color: #b91c1c; background: #b91c1c; color: #fff; }
+.admin-btn-danger:hover:not(:disabled) { background: #991b1b; }
+.admin-btn-danger:focus-visible { outline-color: rgb(185 28 28 / 35%); }
+
 .directory-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; color: var(--admin-muted); font-size: .85rem; }
 .directory-pages div { display: flex; align-items: center; gap: .5rem; }
 
@@ -24,9 +48,18 @@
 .confirm-email { margin: .3rem 0 0; color: #475569; font-size: .85rem; overflow-wrap: anywhere; }
 .confirm-list { display: grid; gap: .45rem; margin: 0; padding-left: 1.2rem; font-size: .9rem; line-height: 1.45; list-style: disc; }
 .confirm-dialog .admin-notice { margin: 1rem 0 0; }
+.confirm-dialog .admin-notice p { margin: 0 0 .4rem; }
+.reason-field { margin-top: 1rem; }
+.reason-field textarea { width: 100%; min-width: 0; border: 1px solid #b8c8ca; border-radius: .65rem; padding: .55rem .7rem; font: inherit; font-weight: 500; resize: vertical; }
+.reason-field textarea:focus { border-color: var(--admin-teal); outline: 3px solid rgb(8 127 128 / 16%); outline-offset: 1px; }
+.history-list { display: grid; gap: .6rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.history-list li { display: grid; gap: .15rem; border: 1px solid var(--admin-border); border-radius: .65rem; padding: .6rem .75rem; font-size: .88rem; overflow-wrap: anywhere; }
+.history-list strong { color: var(--admin-navy); }
+.history-meta, .history-reason { color: #475569; font-size: .8rem; }
 .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-top: 1.25rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 480px) {
-  .account-action, .account-action .admin-btn, .search-row .admin-btn, .confirm-actions .admin-btn { width: 100%; }
+  .search-row .admin-field { flex-basis: 100%; }
+  .confirm-actions .admin-btn { width: 100%; }
   .account-action { margin-left: 0; }
 }
