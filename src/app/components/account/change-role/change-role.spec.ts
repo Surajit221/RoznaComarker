@@ -92,6 +92,7 @@ describe('ChangeRole', () => {
     expect(text(dialog()!.querySelector('[data-blocker="subscription"]'))).toBe('a paid subscription that still renews');
     expect(dialog()!.querySelector('[data-blocker="owned"]')).toBeNull();
     expect(content).toContain('please contact an administrator');
+    expect(text(dialog()!.querySelector('h2'))).toBe('Change your role');
     expect(dialog()!.querySelector('[data-change-role-confirm]')).toBeNull();
   });
 

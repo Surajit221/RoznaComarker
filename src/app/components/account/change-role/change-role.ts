@@ -119,7 +119,7 @@ export class ChangeRole {
   private url(): string { return `${environment.apiUrl}/users/me/role-change`; }
 
   heading(): string {
-    return this.to() ? `Change your role to ${this.to()}?` : 'Change your role';
+    return this.to() && this.state() !== 'blocked' ? `Change your role to ${this.to()}?` : 'Change your role';
   }
 
   blockerLines(): { key: string; text: string }[] {
