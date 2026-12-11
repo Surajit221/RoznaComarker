@@ -413,6 +413,18 @@
         <button type="button" (click)="onLogout()" class="w-full bg-white border-2 border-[#EE4E4E] text-[#EE4E4E] font-bold py-3 rounded-xl">
           Sign Out
         </button>
+
+        <div class="bg-[#FFE5E5] p-4 rounded-xl border border-[#EE4E4E] flex flex-col gap-2">
+          <h4 class="font-bold text-[#EE4E4E] flex items-center gap-2">
+            <i class='bx bxs-trash' aria-hidden="true"></i> Danger Zone
+          </h4>
+          <p class="text-xs text-[#B42318]">
+            Deleting your account turns it off and signs you out. Your classes, assignments and your students' work are kept.
+            Archive your classes and cancel your subscription first.
+          </p>
+          <app-delete-account
+            buttonClass="w-full bg-white border border-[#EE4E4E] text-[#B42318] font-bold py-2 rounded-lg text-sm" />
+        </div>
       </form>
       }
 
