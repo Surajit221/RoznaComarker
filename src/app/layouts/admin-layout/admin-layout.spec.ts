@@ -1,5 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AdminLayout, ADMIN_NAV_ITEMS } from './admin-layout';
 import { AuthService } from '../../auth/auth.service';
@@ -15,7 +17,7 @@ describe('AdminLayout', () => {
     logout = jasmine.createSpy('logout').and.resolveTo();
     await TestBed.configureTestingModule({
       imports: [AdminLayout],
-      providers: [{ provide: AuthService, useValue: { logout } }, provideRouter([
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthService, useValue: { logout } }, provideRouter([
         { path: 'login', component: RouteStub },
         { path: 'admin/billing', component: RouteStub, canActivate: [AdminGuard] },
         { path: 'admin/credits', component: RouteStub },

@@ -69,13 +69,27 @@ export type BackendFlashcardAssignmentSubmission = {
 export interface StaleEvaluationSummary {
   assignmentId: string;
   eligibleCount: number;
+  /** Re-scored with the current rubric on the existing corrections: error marks stay. */
+  rescoreCount?: number;
+  /** Need a full re-analysis (AI grading settings, title or instructions changed): error marks may change. */
+  fullCount?: number;
+  fullReasons?: { settings: number; context: number };
+  /** 1 Assessment Credit per submission. */
+  creditsNeeded?: number;
   skippedOverrideCount: number;
   skippedProcessingCount: number;
   skippedNotReadyCount: number;
 }
 
 export interface BulkEvaluationStartResult extends StaleEvaluationSummary {
+  /** Everything queued: re-scores plus full re-analyses. */
   startedCount: number;
+  rescoreQueuedCount?: number;
+  fullQueuedCount?: number;
+  /** Full re-analyses not started because the teacher did not confirm them. */
+  needsConfirmationCount?: number;
+  /** Not started: not enough Assessment Credits. */
+  refusedNoCreditsCount?: number;
   submissionIds: string[];
 }
 
@@ -277,11 +291,12 @@ export class AssignmentApiService {
     return resp.data;
   }
 
-  async retryStaleEvaluations(assignmentId: string): Promise<BulkEvaluationStartResult> {
+  /** confirmFull: the teacher confirmed the full re-analyses (their error marks may change); without it those are not started. */
+  async retryStaleEvaluations(assignmentId: string, options: { confirmFull?: boolean } = {}): Promise<BulkEvaluationStartResult> {
     const apiBaseUrl = this.getApiBaseUrl();
     const resp = await firstValueFrom(this.http.post<BackendResponse<BulkEvaluationStartResult>>(
       `${apiBaseUrl}/assignments/${encodeURIComponent(assignmentId)}/evaluations/retry-stale`,
-      {}
+      options.confirmFull ? { confirmFull: true } : {}
     ));
     return resp.data;
   }

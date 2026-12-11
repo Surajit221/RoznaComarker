@@ -29,12 +29,7 @@
             (click)="startBulkReEvaluation()">{{ isBulkStarting || isBulkRunActive ? 'Re-evaluation in progress…' : 'Re-evaluate outdated submissions' }}</button>
         }
         @if (bulkStartResult) {
-          <p class="text-sm text-gray-600 mt-2">
-            {{ bulkStartResult.startedCount }} queued,
-            {{ bulkStartResult.skippedOverrideCount }} teacher overrides skipped,
-            {{ bulkStartResult.skippedProcessingCount }} already processing,
-            {{ bulkStartResult.skippedNotReadyCount }} not ready.
-          </p>
+          <p class="text-sm text-gray-600 mt-2" data-bulk-result>{{ bulkResultText }}</p>
         }
         @if (bulkFailedCount > 0) {
           <p class="text-sm text-red-700 mt-2">{{ bulkFailedCount }} queued submission{{ bulkFailedCount === 1 ? '' : 's' }} could not be completed.</p>

@@ -134,6 +134,12 @@ describe('GuestEmailEdit', () => {
       expect(text(el('[data-email-notice]'))).toBe(message);
     });
   }
+  it('the new link failed because email sending is down (EMAIL_SERVICE_UNAVAILABLE): the note says so and that the work is safe', async () => {
+    await open();
+    (await confirm()).flush({ success: true, data: { ...DONE, newLink: 'failed', newLinkCode: 'EMAIL_SERVICE_UNAVAILABLE' } }); await settle();
+    expect(text(el('[data-email-notice]'))).toBe('Email address changed, but email sending is not working on our side right now, so no new link was sent. '
+      + 'The student\'s work is safe. Use Send recovery link later.');
+  });
   it('a guest in another assignment of the class uses the address: the note says so', async () => {
     await open();
     (await confirm()).flush({ success: true, data: { ...DONE, usedElsewhereInClass: true } }); await settle();

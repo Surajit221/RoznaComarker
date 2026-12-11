@@ -28,13 +28,16 @@ const NEW_LINK: Readonly<Record<string, string>> = Object.freeze({
   throttled: 'Email address changed, but the new link was not sent because of the sending limit. Use Send recovery link later.'
 });
 const LINK_FAILED = 'Email address changed, but the new link could not be sent. Use Send recovery link to try again.';
+/** The new link failed because the server cannot send email at all (a mail setup problem): trying again at once would not help. */
+const MAIL_DOWN = 'Email address changed, but email sending is not working on our side right now, so no new link was sent. '
+  + 'The student\'s work is safe. Use Send recovery link later.';
 const newRequestId = () => `email-${crypto.randomUUID()}`;
 let sequence = 0;
 
 function resultText(result: GuestEmailResult): string {
   if (!result.changed) return 'This is already the address. Nothing was changed.';
   const text = result.newLink === 'sent' ? `Email address changed. A new link was sent to ${result.emailMasked ?? 'the new address'}.`
-    : NEW_LINK[result.newLink ?? ''] ?? LINK_FAILED;
+    : result.newLinkCode === 'EMAIL_SERVICE_UNAVAILABLE' ? MAIL_DOWN : NEW_LINK[result.newLink ?? ''] ?? LINK_FAILED;
   return result.usedElsewhereInClass ? `${text} Another guest submission in this class also uses this address.` : text;
 }
 

@@ -60,12 +60,22 @@ describe('AssignmentApiService stale evaluation workflow', () => {
       `${environment.apiUrl}/assignments/assignment-1/evaluations/retry-stale`
     );
     expect(startRequest.request.method).toBe('POST');
+    expect(startRequest.request.body).toEqual({});
     startRequest.flush({ success: true, data: {
       assignmentId: 'assignment-1', eligibleCount: 2, startedCount: 2,
       skippedOverrideCount: 1, skippedProcessingCount: 0, skippedNotReadyCount: 0,
       submissionIds: ['submission-1', 'submission-2']
     } });
     expect((await startPromise).startedCount).toBe(2);
+  });
+
+  it('sends confirmFull only when the teacher confirmed full re-analyses', async () => {
+    const promise = service.retryStaleEvaluations('assignment-1', { confirmFull: true });
+    const req = http.expectOne(`${environment.apiUrl}/assignments/assignment-1/evaluations/retry-stale`);
+    expect(req.request.body).toEqual({ confirmFull: true });
+    req.flush({ success: true, data: { assignmentId: 'assignment-1', eligibleCount: 1, startedCount: 1, fullQueuedCount: 1,
+      skippedOverrideCount: 0, skippedProcessingCount: 0, skippedNotReadyCount: 0, submissionIds: ['submission-1'] } });
+    expect((await promise).fullQueuedCount).toBe(1);
   });
 
   it('posts only reviewed duplicate overrides once', async () => {

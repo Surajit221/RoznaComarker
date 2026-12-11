@@ -12,6 +12,7 @@ import { TeacherUploadApiService, friendlyError, type TeacherUploadItem } from '
 import { uploadCanRetry, uploadIsStopped, uploadStatusDescription, uploadStatusLabel } from '../../../../../components/teacher/upload-student-work/teacher-upload-status';
 import { SpeakingTeacherUploadApiService } from '../../../../../api/speaking-teacher-upload-api.service';
 import { speakingErrorMessage } from '../../../../../utils/speaking-messages';
+import { bulkReEvaluationConfirmText, bulkReEvaluationResultText } from './bulk-reevaluation-text';
 
 export type SubmissionModalState = 'idle' | 'loading' | 'loaded' | 'empty' | 'error';
 
@@ -55,6 +56,8 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
   private bulkRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   staleEvaluationSummary: StaleEvaluationSummary | null = null;
   bulkStartResult: BulkEvaluationStartResult | null = null;
+  /** What the last bulk start actually did (queued, skipped, refused), shown under the button. */
+  bulkResultText = '';
   isBulkStarting = false;
   bulkFailedCount = 0;
   removingSubmissionId: string | null = null;
@@ -280,19 +283,24 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
 
   async startBulkReEvaluation(): Promise<void> {
     const assignmentId = this.assignmentId;
-    const count = this.staleEvaluationSummary?.eligibleCount || 0;
-    if (!assignmentId || !count || this.isBulkStarting || this.isBulkRunActive) return;
+    const summary = this.staleEvaluationSummary;
+    const count = summary?.eligibleCount || 0;
+    if (!assignmentId || !summary || !count || this.isBulkStarting || this.isBulkRunActive) return;
     const confirmed = await this.alert.showConfirm(
       'Re-evaluate outdated submissions',
-      `Re-evaluate ${count} submissions using the current rubric and grading settings? This may use AI processing credits.`,
+      bulkReEvaluationConfirmText(summary),
       'Re-evaluate submissions',
       'Cancel'
     );
     if (!confirmed || this.destroyed || assignmentId !== this.assignmentId) return;
     this.isBulkStarting = true;
     try {
-      this.bulkStartResult = await this.assignmentApi.retryStaleEvaluations(assignmentId);
-      this.alert.showToast(`${this.bulkStartResult.startedCount} submissions queued`, 'success');
+      // The confirmation above named the full re-analyses (error marks may change), so they are confirmed too.
+      this.bulkStartResult = await this.assignmentApi.retryStaleEvaluations(assignmentId,
+        (summary.fullCount || 0) > 0 ? { confirmFull: true } : {});
+      const outcome = bulkReEvaluationResultText(this.bulkStartResult);
+      this.bulkResultText = outcome.text;
+      this.alert.showToast(outcome.text, outcome.icon);
       await this.refreshBulkProgress();
     } catch (error: any) {
       this.alert.showError('Bulk re-evaluation failed', error?.error?.message || error?.message || 'Please try again');

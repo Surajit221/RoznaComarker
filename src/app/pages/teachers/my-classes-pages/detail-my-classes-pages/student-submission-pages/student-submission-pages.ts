@@ -3248,10 +3248,25 @@ export class StudentSubmissionPages {
       }
       const evaluationOnly = this.canonicalResultState?.correctionStatus === 'completed'
         && this.canonicalResultState?.semanticStatus === 'completed';
-      if (evaluationOnly) await this.submissionApi.retryCanonicalEvaluation(submission._id);
-      else await this.submissionApi.regenerateCanonicalCorrections(submission._id);
+      // Re-score the existing corrections. When the AI grading settings, title or instructions changed since they were made, the server
+      // asks for a full re-analysis instead (1 credit, error marks may change): only after the teacher confirms it.
+      let scoreOnly = evaluationOnly;
+      if (evaluationOnly) {
+        try {
+          await this.submissionApi.retryCanonicalEvaluation(submission._id);
+        } catch (err: unknown) {
+          const refusal = (err as { error?: { code?: string; message?: string } } | null)?.error;
+          if (refusal?.code !== 'FULL_REANALYSIS_REQUIRED') throw err;
+          const confirmed = await this.alert.showConfirm('Full re-analysis needed',
+            refusal.message || 'This essay must be analysed again. A full re-analysis uses 1 Assessment Credit, and its error marks may change.',
+            'Start full re-analysis', 'Cancel');
+          if (!confirmed || this.currentSubmission?._id !== submission._id) return;
+          scoreOnly = false;
+        }
+      }
+      if (!scoreOnly) await this.submissionApi.regenerateCanonicalCorrections(submission._id);
       if (this.currentSubmission?._id !== submission._id) return;
-      this.canonicalResultState = normalizeCanonicalResult(evaluationOnly ? {
+      this.canonicalResultState = normalizeCanonicalResult(scoreOnly ? {
         correctionStatus: 'completed', correctionStage: 'complete', semanticStatus: 'completed',
         processingActive: true, automaticPollingAllowed: true, manualRetryAllowed: false, terminal: false,
         evaluationStatus: 'processing', detailedFeedbackStatus: 'processing'
@@ -3273,7 +3288,7 @@ export class StudentSubmissionPages {
 
 
 
-      this.alert.showToast('Re-evaluation started', 'success');
+      this.alert.showToast(scoreOnly ? 'Re-scoring started. Error marks stay the same.' : 'Full re-analysis started. Error marks may change.', 'success');
     } catch (err: any) {
       const noCredits = err?.error?.code === 'INSUFFICIENT_ASSESSMENT_CREDITS';
       this.alert.showError(noCredits ? 'Assessment Credits used' : 'Re-evaluation failed',
