@@ -224,3 +224,23 @@ describe('LoginPages after an admin suspended or removed the account', () => {
     expect(notice.textContent!.trim()).toBe('This account is suspended or removed. Contact your administrator.');
   });
 });
+
+describe('LoginPages after the person deleted their own account', () => {
+  it('says the account was deleted (?account=deleted, set by the delete-account dialog), and not that it was blocked', async () => {
+    const alerts = jasmine.createSpyObj<AlertService>('AlertService', ['showError', 'showSuccess']);
+    const queryParamMap = convertToParamMap({ account: 'deleted' });
+    await TestBed.configureTestingModule({ imports: [LoginPages], providers: [...routedComponentProviders(), ...signedOutUserProviders(),
+      { provide: ActivatedRoute, useValue: { snapshot: { params: {}, queryParams: { account: 'deleted' }, paramMap: convertToParamMap({}), queryParamMap },
+        queryParamMap: of(queryParamMap), paramMap: of(convertToParamMap({})) } },
+      { provide: AlertService, useValue: alerts }] }).compileComponents();
+    const fixture = TestBed.createComponent(LoginPages);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const notice = root.querySelector('[data-account-deleted]')!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent!.trim()).toBe('Your account has been deleted and you have been signed out. If this was a mistake, contact your administrator to restore it.');
+    expect(root.querySelector('[data-account-blocked]')).toBeNull();
+  });
+});

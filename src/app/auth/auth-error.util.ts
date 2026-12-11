@@ -2,6 +2,8 @@ export type AuthErrorContext = 'signup' | 'login' | 'verification' | 'forgot-pas
 
 /** An admin suspended or removed the account: Firebase says auth/user-disabled, the server ACCOUNT_INACTIVE (the same words). */
 export const ACCOUNT_BLOCKED_MESSAGE = 'This account is suspended or removed. Contact your administrator.';
+/** Shown on the login page after the person deleted their own account (delete-account component). */
+export const ACCOUNT_DELETED_MESSAGE = 'Your account has been deleted and you have been signed out. If this was a mistake, contact your administrator to restore it.';
 
 const messages: Record<string, string> = {
   'auth/email-already-in-use': 'An account already exists for this email. Try logging in instead.',

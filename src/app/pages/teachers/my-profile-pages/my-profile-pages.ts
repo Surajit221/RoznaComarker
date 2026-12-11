@@ -12,6 +12,7 @@ import { AuthService } from '../../../auth/auth.service';
 import { AlertService } from '../../../services/alert.service';
 import { Auth, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from '@angular/fire/auth';
 import { environment } from '../../../../environments/environment';
+import { DeleteAccount } from '../../../components/account/delete-account/delete-account';
 
 import { ClassApiService } from '../../../api/class-api.service';
 import { AssignmentApiService } from '../../../api/assignment-api.service';
@@ -20,7 +21,7 @@ import { FeedbackApiService } from '../../../api/feedback-api.service';
 
 @Component({
   selector: 'app-my-profile-pages',
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, DeleteAccount],
   templateUrl: './my-profile-pages.html',
   styleUrl: './my-profile-pages.css',
 })
