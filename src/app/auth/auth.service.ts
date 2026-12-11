@@ -164,6 +164,18 @@ export class AuthService {
     return { verificationRequired: true, email: cred.user.email || email, deliveryWarning } as VerificationRequired;
   }
 
+  /** Whether an email Firebase already has (sign-up said auth/email-already-in-use) belongs to a removed account. Never throws: any
+   *  failure answers false, so the page keeps its usual "An account already exists" message. */
+  async isRemovedAccountEmail(email: string): Promise<boolean> {
+    try {
+      const resp = await firstValueFrom(this.http.post<{ success?: boolean; data?: { removedAccount?: unknown } }>(
+        `${this.getApiBaseUrl()}/auth/signup-email-status`, { email }).pipe(timeout(10_000)));
+      return resp?.data?.removedAccount === true;
+    } catch {
+      return false;
+    }
+  }
+
   async requestPasswordReset(email: string): Promise<void> {
     await sendPasswordResetEmail(this.auth, email.trim().toLowerCase(), this.actionCodeSettings('/login'));
   }
