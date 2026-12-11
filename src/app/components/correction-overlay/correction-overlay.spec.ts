@@ -330,6 +330,30 @@ describe('CorrectionOverlay media loading', () => {
     expect(fixture.nativeElement.querySelector('.has-selection')).toBeNull();
   });
 
+  it('"Hide error suggestions": a correction without suggestedText opens with What to improve and Original, and no Suggested correction box', () => {
+    spyOn(TestBed.inject(DeviceService), 'isMobile').and.returnValue(false);
+    component.ocrWords = [{ id: 'w', text: 'park', bbox: { x: 15, y: 20, w: 8, h: 3 } }];
+    const open = (annotation: Partial<FeedbackAnnotation>) => {
+      const [button] = renderMarkers([{ _id: 'c1', symbol: 'WC', group: 'Vocabulary', wordIds: ['w'], page: 1,
+        message: 'Choose a more precise word.', quotedText: 'park', ...annotation } as FeedbackAnnotation]);
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+      const tooltip = fixture.nativeElement.querySelector('.correction-overlay__tooltip') as HTMLElement;
+      return { tooltip, labels: Array.from(tooltip.querySelectorAll('.correction-overlay__label')).map(l => l.textContent!.trim()) };
+    };
+    const hidden = open({});
+    expect(component.markers.length).toBe(1);
+    expect(hidden.labels).toEqual(['What to improve', 'Original']);
+    expect(hidden.tooltip.textContent).toContain('Choose a more precise word.');
+    expect(hidden.tooltip.textContent).toContain('park');
+    expect(hidden.tooltip.querySelector('.correction-overlay__suggestion')).toBeNull();
+    // No empty section is left behind.
+    expect(Array.from(hidden.tooltip.querySelectorAll('.correction-overlay__section p')).every(p => p.textContent!.trim().length > 0)).toBeTrue();
+    component.closeFromControl();
+    // Positive control (setting off): the same correction with its suggestion shows the box.
+    expect(open({ suggestedText: 'media' }).labels).toEqual(['What to improve', 'Original', 'Suggested correction']);
+  });
+
   it('keeps a hover preview open while the pointer enters its grouped details', fakeAsync(() => {
     spyOn(TestBed.inject(DeviceService), 'isMobile').and.returnValue(false);
     const [button] = renderMarkers([{ _id: 'c', symbol: 'SP', page: 1,

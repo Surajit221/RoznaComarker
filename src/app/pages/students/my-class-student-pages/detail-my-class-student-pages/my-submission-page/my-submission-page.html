@@ -50,8 +50,8 @@
       }
     </section>
 
-    <!-- "Hide error suggestions from students": above both views (uploaded file and transcribed text), which would otherwise show no marks without saying why. -->
-    @if (suggestionsHidden) { <div class="marks-hidden-notice suggestions-hidden-notice" role="note" data-suggestions-hidden><i class="bx bx-hide" aria-hidden="true"></i><div><strong>Error suggestions hidden by your teacher</strong><p>Your teacher has chosen not to show the marked errors and suggested corrections for this assignment. Your score and feedback are not affected.</p></div></div> }
+    <!-- "Hide error suggestions from students": above both views (uploaded file and transcribed text): the marks stay, and this says why no suggested correction is shown. -->
+    @if (suggestionsHidden) { <div class="marks-hidden-notice suggestions-hidden-notice" role="note" data-suggestions-hidden><i class="bx bx-hide" aria-hidden="true"></i><div><strong>Suggested corrections hidden by your teacher</strong><p>Your teacher has hidden the suggested corrections for this assignment. You can still see the marked errors and what to improve. Your score and feedback are not affected.</p></div></div> }
 
     @if(isUploadedFile) {
     <div class="w-full mb-4">
