@@ -6,6 +6,7 @@ import { AuthService } from '../../../auth/auth.service';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { AlertService } from '../../../services/alert.service';
+import { HttpErrorResponse } from '@angular/common/http';
 
 describe('LoginPages', () => {
   let component: LoginPages;
@@ -174,6 +175,63 @@ describe('LoginPages', () => {
       replaceUrl: true, state: { verificationDeliveryWarning: true }
     }));
     expect(showError).not.toHaveBeenCalled();
+  });
+
+  // Client request: sign-up with the email of a deleted (removed) account says so; any other "email in use" keeps the old message.
+  describe('sign-up with an email that is already in use', () => {
+    type AuthStub = Record<'signupWithEmail' | 'isRemovedAccountEmail', jasmine.Spy>;
+    const inUse = Object.assign(new Error('in use'), { code: 'auth/email-already-in-use' });
+    async function signUp(removed: boolean | 'not-asked', error: unknown = inUse) {
+      const auth = TestBed.inject(AuthService) as unknown as AuthStub;   // the signed-out test stub has no sign-up methods
+      auth.signupWithEmail = jasmine.createSpy().and.rejectWith(error);
+      auth.isRemovedAccountEmail = jasmine.createSpy().and.resolveTo(removed === true);
+      const showError = spyOn(TestBed.inject(AlertService), 'showError');
+      component.loginForm.patchValue({ email: 'Gone.Person@example.test', password: 'secret1' });
+      await component.onSignup();
+      return { auth, showError };
+    }
+
+    it('reproduction: the email of a deleted account says so and how to restore it', async () => {
+      const { auth, showError } = await signUp(true);
+      expect(auth.isRemovedAccountEmail).toHaveBeenCalledOnceWith('Gone.Person@example.test');
+      expect(showError).toHaveBeenCalledOnceWith('Signup failed', 'This email belongs to a deleted account. Contact your administrator to restore it.');
+      expect(component.isLoading).toBeFalse();
+    });
+
+    it('an active or suspended account (or a failed check) keeps "An account already exists"', async () => {
+      const { showError } = await signUp(false);
+      expect(showError).toHaveBeenCalledOnceWith('Signup failed', 'An account already exists for this email. Try logging in instead.');
+    });
+
+    it('other sign-up errors do not ask the server', async () => {
+      const { auth, showError } = await signUp('not-asked', Object.assign(new Error('weak'), { code: 'auth/weak-password' }));
+      expect(auth.isRemovedAccountEmail).not.toHaveBeenCalled();
+      expect(showError).toHaveBeenCalledOnceWith('Signup failed', 'Choose a stronger password with at least 6 characters.');
+    });
+  });
+
+  describe('Google sign-in error title', () => {
+    async function google(error: unknown) {
+      (TestBed.inject(AuthService) as unknown as Record<'loginWithGoogle', jasmine.Spy>).loginWithGoogle = jasmine.createSpy().and.rejectWith(error);
+      const showError = spyOn(TestBed.inject(AlertService), 'showError');
+      await component.onGoogleLogin();
+      return showError;
+    }
+
+    it('a suspended or removed account (Firebase disabled) is titled "Sign-in failed"', async () => {
+      expect(await google(Object.assign(new Error('disabled'), { code: 'auth/user-disabled' })))
+        .toHaveBeenCalledOnceWith('Sign-in failed', 'This account is suspended or removed. Contact your administrator.');
+    });
+
+    it('the server refusing the account (ACCOUNT_INACTIVE) is titled "Sign-in failed"', async () => {
+      const refused = new HttpErrorResponse({ status: 403, error: { success: false, code: 'ACCOUNT_INACTIVE', message: 'x' } });
+      expect(await google(refused)).toHaveBeenCalledOnceWith('Sign-in failed', 'This account is suspended or removed. Contact your administrator.');
+    });
+
+    it('other Google errors keep "Google sign-in failed"', async () => {
+      expect(await google(Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' })))
+        .toHaveBeenCalledOnceWith('Google sign-in failed', 'Google sign-in was cancelled.');
+    });
   });
 
   it('prevents duplicate login submissions while the full authentication chain is pending', async () => {

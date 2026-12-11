@@ -8,6 +8,16 @@ export const ACCOUNT_DELETED_MESSAGE = 'Your account has been deleted and you ha
 /** Shown on the login page after the person changed their own role (change-role component). */
 export const ROLE_CHANGED_MESSAGE = 'Your role has been changed and you have been signed out. Sign in again to continue with your new role.';
 
+/** Sign-up with the email of a removed account (deleted by its owner or removed by an admin): POST /auth/signup-email-status said so. */
+export const DELETED_ACCOUNT_EMAIL_MESSAGE = 'This email belongs to a deleted account. Contact your administrator to restore it.';
+
+/** The account is suspended or removed: Firebase disabled it (auth/user-disabled) or the server refused it (ACCOUNT_INACTIVE). */
+export function isAccountBlockedError(error: unknown): boolean {
+  const e = error as { code?: unknown; error?: { code?: unknown } } | null;
+  const code = String(e?.code || e?.error?.code || '');
+  return code === 'auth/user-disabled' || code === 'ACCOUNT_INACTIVE';
+}
+
 const messages: Record<string, string> = {
   'auth/email-already-in-use': 'An account already exists for this email. Try logging in instead.',
   'auth/weak-password': 'Choose a stronger password with at least 6 characters.',
