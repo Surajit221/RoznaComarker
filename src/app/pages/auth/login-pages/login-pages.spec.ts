@@ -243,4 +243,23 @@ describe('LoginPages after the person deleted their own account', () => {
     expect(notice.textContent!.trim()).toBe('Your account has been deleted and you have been signed out. If this was a mistake, contact your administrator to restore it.');
     expect(root.querySelector('[data-account-blocked]')).toBeNull();
   });
+
+  it('asks to sign in again after a role change (?account=role-changed, set by the change-role dialog)', async () => {
+    const alerts = jasmine.createSpyObj<AlertService>('AlertService', ['showError', 'showSuccess']);
+    const queryParamMap = convertToParamMap({ account: 'role-changed' });
+    await TestBed.configureTestingModule({ imports: [LoginPages], providers: [...routedComponentProviders(), ...signedOutUserProviders(),
+      { provide: ActivatedRoute, useValue: { snapshot: { params: {}, queryParams: { account: 'role-changed' }, paramMap: convertToParamMap({}), queryParamMap },
+        queryParamMap: of(queryParamMap), paramMap: of(convertToParamMap({})) } },
+      { provide: AlertService, useValue: alerts }] }).compileComponents();
+    const fixture = TestBed.createComponent(LoginPages);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const notice = root.querySelector('[data-role-changed]')!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent!.trim()).toBe('Your role has been changed and you have been signed out. Sign in again to continue with your new role.');
+    expect(root.querySelector('[data-account-deleted]')).toBeNull();
+    expect(root.querySelector('[data-account-blocked]')).toBeNull();
+  });
 });

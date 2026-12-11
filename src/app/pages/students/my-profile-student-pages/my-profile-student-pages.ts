@@ -13,10 +13,11 @@ import { AlertService } from '../../../services/alert.service';
 import { Auth, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from '@angular/fire/auth';
 import { environment } from '../../../../environments/environment';
 import { DeleteAccount } from '../../../components/account/delete-account/delete-account';
+import { ChangeRole } from '../../../components/account/change-role/change-role';
 
 @Component({
   selector: 'app-my-profile-student-pages',
-  imports: [CommonModule, ReactiveFormsModule, DeleteAccount],
+  imports: [CommonModule, ReactiveFormsModule, DeleteAccount, ChangeRole],
   templateUrl: './my-profile-student-pages.html',
   styleUrl: './my-profile-student-pages.css',
 })

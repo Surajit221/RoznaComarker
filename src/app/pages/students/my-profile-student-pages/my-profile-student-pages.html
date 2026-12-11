@@ -172,6 +172,15 @@
             </div>
 
             <div class="border-t-2 border-[#E7E7E7] pt-6 mt-4">
+              <div class="bg-[#F3F6FB] p-5 rounded-2xl border border-[#C9D3E6] flex flex-col gap-3" data-role-section>
+                <h4 class="font-bold text-[#203864] flex items-center gap-2"><i class='bx bx-transfer' aria-hidden="true"></i> Account type</h4>
+                <p class="text-sm text-[#374151]">You use Rozna as a student. You can switch between student and teacher yourself while your account has no classes or submissions.</p>
+                <app-change-role
+                  buttonClass="bg-white text-[#203864] border border-[#203864] px-4 py-2 rounded-lg font-bold w-fit hover:bg-blue-50" />
+              </div>
+            </div>
+
+            <div class="border-t-2 border-[#E7E7E7] pt-6 mt-4">
               <div class="bg-[#FFE5E5] p-5 rounded-2xl border border-[#EE4E4E] flex flex-col gap-3">
                 <h4 class="font-bold text-[#EE4E4E] flex items-center gap-2"><i class='bx bxs-error'></i> Danger Zone
                 </h4>
@@ -342,6 +351,17 @@
           <button class="btn-info w-full mt-2" type="submit" [disabled]="isUpdatingPassword">
             {{ isUpdatingPassword ? 'Updating...' : 'Update Password' }}
           </button>
+        </div>
+
+        <div class="bg-[#F3F6FB] p-4 rounded-xl border border-[#C9D3E6] flex flex-col gap-2" data-role-section>
+          <h4 class="font-bold text-[#203864] flex items-center gap-2">
+            <i class='bx bx-transfer' aria-hidden="true"></i> Account type
+          </h4>
+          <p class="text-xs text-[#374151]">
+            You use Rozna as a student. You can switch between student and teacher yourself while your account has no classes or submissions.
+          </p>
+          <app-change-role
+            buttonClass="w-full bg-white border border-[#203864] text-[#203864] font-bold py-2 rounded-lg text-sm" />
         </div>
 
         <div class="bg-[#FFE5E5] p-4 rounded-xl border border-[#EE4E4E] flex flex-col gap-2">
