@@ -11,6 +11,8 @@ export interface GuestEmailResult {
   emailMasked: string | null;
   revision: number;
   newLink?: 'sent' | 'skipped' | 'throttled' | 'refused' | 'failed';
+  /** Why the new link was not sent, when known (e.g. EMAIL_SERVICE_UNAVAILABLE: the server cannot send email right now). */
+  newLinkCode?: string;
   /** A guest in another assignment of this class has the same address (a note, not a problem). */
   usedElsewhereInClass?: boolean;
 }

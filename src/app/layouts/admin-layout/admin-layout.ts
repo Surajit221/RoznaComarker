@@ -3,6 +3,7 @@ import { Component, ElementRef, HostListener, Inject, OnDestroy, ViewChild, sign
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
+import { MailHealthBanner } from '../../components/admin/mail-health-banner/mail-health-banner';
 
 export interface AdminNavItem {
   label: string;
@@ -33,7 +34,7 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
 @Component({
   selector: 'app-admin-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MailHealthBanner],
   templateUrl: './admin-layout.html',
   styleUrl: './admin-layout.css',
 })
