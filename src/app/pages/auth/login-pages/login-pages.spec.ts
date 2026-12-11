@@ -3,7 +3,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LoginPages } from './login-pages';
 import { routedComponentProviders, signedOutUserProviders } from '../../../../testing/standalone-test-providers';
 import { AuthService } from '../../../auth/auth.service';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { of } from 'rxjs';
 import { AlertService } from '../../../services/alert.service';
 
 describe('LoginPages', () => {
@@ -23,6 +24,10 @@ describe('LoginPages', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('no account notice on a normal visit', () => {
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-account-blocked]')).toBeNull();
   });
 
   it('places the existing Google action before email and omits Apple', () => {
@@ -199,5 +204,43 @@ describe('LoginPages', () => {
     buttons = Array.from(fixture.nativeElement.querySelectorAll('.auth-button')) as HTMLButtonElement[];
     expect(fixture.nativeElement.textContent).toContain('Logging in...');
     expect(buttons.every(button => button.disabled)).toBeTrue();
+  });
+});
+
+describe('LoginPages after an admin suspended or removed the account', () => {
+  it('says why the user was signed out (?account=blocked, set by the auth error interceptor)', async () => {
+    const alerts = jasmine.createSpyObj<AlertService>('AlertService', ['showError', 'showSuccess']);
+    const queryParamMap = convertToParamMap({ account: 'blocked' });
+    await TestBed.configureTestingModule({ imports: [LoginPages], providers: [...routedComponentProviders(), ...signedOutUserProviders(),
+      { provide: ActivatedRoute, useValue: { snapshot: { params: {}, queryParams: { account: 'blocked' }, paramMap: convertToParamMap({}), queryParamMap },
+        queryParamMap: of(queryParamMap), paramMap: of(convertToParamMap({})) } },
+      { provide: AlertService, useValue: alerts }] }).compileComponents();
+    const fixture = TestBed.createComponent(LoginPages);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const notice = (fixture.nativeElement as HTMLElement).querySelector('[data-account-blocked]')!;
+    expect(notice.getAttribute('role')).toBe('alert');
+    expect(notice.textContent!.trim()).toBe('This account is suspended or removed. Contact your administrator.');
+  });
+});
+
+describe('LoginPages after the person deleted their own account', () => {
+  it('says the account was deleted (?account=deleted, set by the delete-account dialog), and not that it was blocked', async () => {
+    const alerts = jasmine.createSpyObj<AlertService>('AlertService', ['showError', 'showSuccess']);
+    const queryParamMap = convertToParamMap({ account: 'deleted' });
+    await TestBed.configureTestingModule({ imports: [LoginPages], providers: [...routedComponentProviders(), ...signedOutUserProviders(),
+      { provide: ActivatedRoute, useValue: { snapshot: { params: {}, queryParams: { account: 'deleted' }, paramMap: convertToParamMap({}), queryParamMap },
+        queryParamMap: of(queryParamMap), paramMap: of(convertToParamMap({})) } },
+      { provide: AlertService, useValue: alerts }] }).compileComponents();
+    const fixture = TestBed.createComponent(LoginPages);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const notice = root.querySelector('[data-account-deleted]')!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent!.trim()).toBe('Your account has been deleted and you have been signed out. If this was a mistake, contact your administrator to restore it.');
+    expect(root.querySelector('[data-account-blocked]')).toBeNull();
   });
 });

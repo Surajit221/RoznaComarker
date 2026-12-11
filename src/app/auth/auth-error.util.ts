@@ -1,5 +1,10 @@
 export type AuthErrorContext = 'signup' | 'login' | 'verification' | 'forgot-password' | 'google';
 
+/** An admin suspended or removed the account: Firebase says auth/user-disabled, the server ACCOUNT_INACTIVE (the same words). */
+export const ACCOUNT_BLOCKED_MESSAGE = 'This account is suspended or removed. Contact your administrator.';
+/** Shown on the login page after the person deleted their own account (delete-account component). */
+export const ACCOUNT_DELETED_MESSAGE = 'Your account has been deleted and you have been signed out. If this was a mistake, contact your administrator to restore it.';
+
 const messages: Record<string, string> = {
   'auth/email-already-in-use': 'An account already exists for this email. Try logging in instead.',
   'auth/weak-password': 'Choose a stronger password with at least 6 characters.',
@@ -7,7 +12,8 @@ const messages: Record<string, string> = {
   'auth/invalid-credential': 'The email or password is incorrect.',
   'auth/user-not-found': 'The email or password is incorrect.',
   'auth/wrong-password': 'The email or password is incorrect.',
-  'auth/user-disabled': 'This account has been disabled. Please contact support.',
+  'auth/user-disabled': ACCOUNT_BLOCKED_MESSAGE,
+  ACCOUNT_INACTIVE: ACCOUNT_BLOCKED_MESSAGE,
   'auth/too-many-requests': 'Too many attempts. Please wait a while and try again.',
   'auth/network-request-failed': 'We could not reach the server. Check your connection and try again.',
   'auth/popup-closed-by-user': 'Google sign-in was cancelled.',
