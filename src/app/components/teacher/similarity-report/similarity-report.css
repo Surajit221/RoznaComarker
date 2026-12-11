@@ -36,7 +36,10 @@ h2 { font-size: 1.25rem; font-weight: 700; }
 .overview__top, .text-tools, .text-footer, .overview__actions { flex: none; }
 .scroller { min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .scroller:focus-visible { outline: 3px solid #087f83; outline-offset: -3px; border-radius: 8px; }
-.scroller--text { height: clamp(240px, 55dvh, 520px); }
+/* The essay scroller reaches 6px into the card's padding on each side and pads its text back by the same 6px: the text keeps its place and
+   width (same line breaks), and the scroller's focus ring (drawn 3px inside it) and the passages' outlines (up to 5px outside a passage)
+   fall in that padding. With no inset the ring covered the first and last letter of every line on phones ("mpact", "echnology"). */
+.scroller--text { height: clamp(240px, 55dvh, 520px); margin-inline: -6px; padding-inline: 6px; }
 .scroller--sources { height: clamp(220px, 50dvh, 460px); padding: 2px; }
 .text-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-bottom: 8px; font-size: 0.85rem; }
 /* the overlap rule, above the essay (the same words as the PDF) */
