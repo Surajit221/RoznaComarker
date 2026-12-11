@@ -6,7 +6,7 @@ import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { AlertService } from '../../../services/alert.service';
 import { DeviceService } from '../../../services/device.service';
-import { ACCOUNT_BLOCKED_MESSAGE, ACCOUNT_DELETED_MESSAGE, AuthErrorContext, authErrorMessage } from '../../../auth/auth-error.util';
+import { ACCOUNT_BLOCKED_MESSAGE, ACCOUNT_DELETED_MESSAGE, ROLE_CHANGED_MESSAGE, AuthErrorContext, authErrorMessage } from '../../../auth/auth-error.util';
 import { isQrJoinUrl, safeInternalReturnUrl } from '../../../auth/safe-return-url';
 
 @Component({ selector: 'app-login-pages', imports: [CommonModule, ReactiveFormsModule],
@@ -39,12 +39,16 @@ export class LoginPages implements OnInit {
   /** Shown after the person deleted their own account (?account=deleted). */
   accountDeleted = false;
   readonly accountDeletedMessage = ACCOUNT_DELETED_MESSAGE;
+  /** Shown after the person changed their own role (?account=role-changed). */
+  roleChanged = false;
+  readonly roleChangedMessage = ROLE_CHANGED_MESSAGE;
 
   async ngOnInit(): Promise<void> {
     // Signed out because an admin suspended or removed the account (auth-error.interceptor.ts): said on the page itself, so a late error
     // alert from the page the person was on cannot hide it.
     this.accountBlocked = this.route.snapshot.queryParamMap.get('account') === 'blocked';
     this.accountDeleted = this.route.snapshot.queryParamMap.get('account') === 'deleted';
+    this.roleChanged = this.route.snapshot.queryParamMap.get('account') === 'role-changed';
     try {
       const qrReturn = this.returnUrl();
       if (isQrJoinUrl(qrReturn)) {

@@ -5,6 +5,9 @@ export const ACCOUNT_BLOCKED_MESSAGE = 'This account is suspended or removed. Co
 /** Shown on the login page after the person deleted their own account (delete-account component). */
 export const ACCOUNT_DELETED_MESSAGE = 'Your account has been deleted and you have been signed out. If this was a mistake, contact your administrator to restore it.';
 
+/** Shown on the login page after the person changed their own role (change-role component). */
+export const ROLE_CHANGED_MESSAGE = 'Your role has been changed and you have been signed out. Sign in again to continue with your new role.';
+
 const messages: Record<string, string> = {
   'auth/email-already-in-use': 'An account already exists for this email. Try logging in instead.',
   'auth/weak-password': 'Choose a stronger password with at least 6 characters.',
