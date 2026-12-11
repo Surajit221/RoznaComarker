@@ -6,7 +6,8 @@ import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { AlertService } from '../../../services/alert.service';
 import { DeviceService } from '../../../services/device.service';
-import { ACCOUNT_BLOCKED_MESSAGE, ACCOUNT_DELETED_MESSAGE, ROLE_CHANGED_MESSAGE, AuthErrorContext, authErrorMessage } from '../../../auth/auth-error.util';
+import { ACCOUNT_BLOCKED_MESSAGE, ACCOUNT_DELETED_MESSAGE, DELETED_ACCOUNT_EMAIL_MESSAGE, ROLE_CHANGED_MESSAGE, AuthErrorContext, authErrorMessage,
+  isAccountBlockedError } from '../../../auth/auth-error.util';
 import { isQrJoinUrl, safeInternalReturnUrl } from '../../../auth/safe-return-url';
 
 @Component({ selector: 'app-login-pages', imports: [CommonModule, ReactiveFormsModule],
@@ -140,6 +141,11 @@ export class LoginPages implements OnInit {
         : await this.auth.signupWithEmail(this.loginForm.value.email, this.loginForm.value.password);
       await this.finishAuthentication(response);
     } catch (err: any) {
+      // The email of a removed account: say so (only removed accounts; active and suspended keep "An account already exists").
+      if (String(err?.code || '') === 'auth/email-already-in-use' && await this.auth.isRemovedAccountEmail(this.loginForm.value.email)) {
+        this.alert.showError('Signup failed', DELETED_ACCOUNT_EMAIL_MESSAGE);
+        return;
+      }
       this.handleLoginError(err, 'Signup failed', 'signup');
     } finally { this.isLoading = false; this.activeOperation = null; }
   }
@@ -178,6 +184,8 @@ export class LoginPages implements OnInit {
   }
 
   private handleLoginError(err: any, title: string, context: AuthErrorContext): void {
-    this.alert.showError(title, authErrorMessage(err, context));
+    // A suspended or removed account is not a Google problem: the title says so.
+    const shown = context === 'google' && isAccountBlockedError(err) ? 'Sign-in failed' : title;
+    this.alert.showError(shown, authErrorMessage(err, context));
   }
 }
