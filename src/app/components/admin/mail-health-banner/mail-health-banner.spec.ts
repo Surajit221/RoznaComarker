@@ -43,6 +43,8 @@ describe('MailHealthBanner', () => {
     expect(text(banner)).toContain('SMTP_AUTH_FAILED');
     expect(text(banner)).toContain('The mail server refused the login (username or password).');
     expect(text(banner)).toContain('5 emails could not be sent');
+    // The sentence ends right after the date (no space before the full stop).
+    expect(text(banner)).toMatch(/5 emails could not be sent since \d{1,2} Dec, \d{2}:\d{2}\./);
     expect(text(banner)).toContain('Guest submission confirmations: 3');
     expect(text(banner)).toContain('Teacher recovery links: 1');
     expect(text(banner)).toContain('Teacher notifications of guest submissions: 1');

@@ -61,8 +61,8 @@ const REFRESH_MS = 5 * 60 * 1000;
           <div class="mail-health-body">
             <h2 id="mail-health-title">Email sending is failing</h2>
             <p><strong>Code: {{ code() }}.</strong> {{ meaning() }}</p>
-            <p>{{ h.consecutiveFailures }} email{{ h.consecutiveFailures === 1 ? '' : 's' }} could not be sent
-              @if (h.failingSince) { since {{ h.failingSince | date: 'd MMM, HH:mm' }} }.</p>
+            <p>{{ h.consecutiveFailures }} email{{ h.consecutiveFailures === 1 ? '' : 's' }} could not be sent{{
+              h.failingSince ? ' since ' + (h.failingSince | date: 'd MMM, HH:mm') : '' }}.</p>
             @if (counts().length) {
               <ul>
                 @for (item of counts(); track item.name) { <li>{{ item.name }}: {{ item.count }}</li> }
