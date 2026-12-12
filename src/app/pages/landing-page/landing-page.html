@@ -1,7 +1,10 @@
+<!-- Guests (no account) ask for one private emailed link to all of their submissions. Hidden when logged in, dismissed or guest submission is off. -->
+<app-guest-records-banner (dismissed)="heading.focus({ preventScroll: true })" />
+
 <section class="pt-10 pb-10 md:pb-20 scroll-mt-32" id="home">
   <div class="max-w-7xl mx-auto px-4">
     <div class="flex flex-col items-center gap-8 text-center">
-      <h1 class="max-w-4xl text-4xl md:text-6xl font-bold leading-none text-gray-800">
+      <h1 #heading tabindex="-1" class="max-w-4xl text-4xl md:text-6xl font-bold leading-none text-gray-800 outline-none">
         Automate Your
         <span class="text-[#377E80]">English Language</span>
         Feedback
@@ -11,9 +14,6 @@
         Rubrilo helps teachers save time, provide consistent feedback, and assess student
         performance with AI-powered analysis of writing and speaking tasks.
       </p>
-
-      <!-- Guests (no account) ask for one private emailed link to all of their submissions. Hidden while guest submission is off. -->
-      <app-guest-records-banner />
 
       <figure class="relative w-full">
         <picture>
