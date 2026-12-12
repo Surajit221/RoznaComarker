@@ -4,12 +4,15 @@ import { LandingPage } from './landing-page';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { environment } from '../../../environments/environment';
+import { DISMISSED_KEY } from '../../components/lp/guest-records-banner/guest-records-banner';
+import { removeStorage } from '../../auth/safe-browser-storage';
 
 describe('LandingPage', () => {
   let component: LandingPage;
   let fixture: ComponentFixture<LandingPage>;
 
   beforeEach(async () => {
+    localStorage.removeItem('backend_jwt'); removeStorage(DISMISSED_KEY);
     await TestBed.configureTestingModule({
       imports: [LandingPage],
       providers: [provideHttpClient(), provideHttpClientTesting()]
@@ -25,15 +28,19 @@ describe('LandingPage', () => {
     expect(component).toBeTruthy();
   });
 
-  it('shows the guest records banner under the hero text only while guest submission is on', async () => {
+  it('shows the guest records strip above the hero while guest submission is on; after the X the focus goes to the page heading', async () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(`${environment.apiUrl}/guest/status`).flush({ success: true, data: { enabled: true } });
     await fixture.whenStable(); fixture.detectChanges();
-    const banner = fixture.nativeElement.querySelector('#home [data-guest-records-banner]') as HTMLElement;
-    expect(banner.textContent).toContain('Submitted work without an account?');
-    // Under the hero text, above the dashboard picture.
-    expect(fixture.nativeElement.querySelector('#home p')!.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(banner.compareDocumentPosition(fixture.nativeElement.querySelector('#home figure')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const banner = fixture.nativeElement.querySelector('[data-guest-records-banner]') as HTMLElement;
+    const hero = fixture.nativeElement.querySelector('#home') as HTMLElement;
+    expect(hero.contains(banner)).toBeFalse();
+    expect(banner.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    (banner.querySelector('[data-dismiss]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-guest-records-banner]')).toBeNull();
+    expect(document.activeElement).toBe(hero.querySelector('h1'));
+    removeStorage(DISMISSED_KEY);
     http.verify();
   });
 
