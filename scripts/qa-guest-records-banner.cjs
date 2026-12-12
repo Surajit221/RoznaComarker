@@ -1,7 +1,8 @@
 'use strict';
 // Real-browser QA for feature/guest-records-banner, against the real backend code in-process with an in-memory database and synthetic data.
-// SMTP is replaced by an in-memory capture (nothing is ever sent). At 360 px and 1280 px, proves and screenshots:
-//   1. The landing page banner under the hero text (no horizontal overflow); hidden while guest submission is off.
+// SMTP is replaced by an in-memory capture (nothing is ever sent). At 360 px, 768 px and 1280 px, proves and screenshots:
+//   1. The landing page strip under the nav (no horizontal overflow, clear of the nav and the heading, also with a message); hidden while
+//      guest submission is off, for a logged-in visitor (never drawn, no status call), on other pages, and after the X (also on reload).
 //   2. Clear messages for an invalid address, a rate limit and a network error; the same answer for a known and an unknown address.
 //   3. The emailed link lists open work, "Closed by your teacher" rows (guest submission turned off, archived class: title, class and date
 //      only, not clickable) and leaves deleted and revoked work out; the server still refuses the closed ones.
@@ -29,6 +30,7 @@ for (const level of ['debug', 'info', 'warn', 'metric']) if (typeof quiet[level]
 const app = need('src/app');
 const { connectInMemoryMongo, disconnectInMemoryMongo } = need('tests/helpers/testServer');
 const { seedTestPlans } = need('tests/helpers/seedTestPlans');
+const { signTestJwt } = need('tests/helpers/auth');
 const { seedAnnotationFixture } = need('tests/helpers/annotationFixture');
 const { seedSpeaking, makeAudioSubmission } = need('tests/helpers/speakingFixtures');
 const [Submission, File, Assignment, Class, User, RecoveryEmailWindow] = ['Submission', 'File', 'assignment.model', 'class.model', 'user.model', 'RecoveryEmailWindow']
@@ -41,6 +43,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok: Boolean(ok), detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` -- ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`); };
 const EMAIL = 'guest.student@example.com';
+const DISMISSED_KEY = 'comarker:guest-strip-dismissed';
 const BANNER_STATUS = '#guest-records-status';
 
 (async () => {
@@ -84,10 +87,17 @@ const BANNER_STATUS = '#guest-records-status';
   const base = `http://localhost:${FRONT_PORT}`;
   const consoleErrors = [];
   // fault: 'rate' answers the recovery request with 429, 'network' aborts it.
-  async function open(url, viewport, label, { fault = null } = {}) {
+  async function open(url, viewport, label, { fault = null, jwt = null } = {}) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     await page.setViewport(viewport);
+    const statusCalls = [];
+    page.on('request', r => { if (r.url().endsWith('/api/guest/status') && r.method() === 'GET') statusCalls.push(1); });
+    // Notes whether the strip was ever in the page, even for one frame.
+    await page.evaluateOnNewDocument(token => {
+      if (token) localStorage.setItem('backend_jwt', token);
+      new MutationObserver(() => { if (document.querySelector('[data-guest-records-banner]')) window.__stripSeen = true; }).observe(document, { childList: true, subtree: true });
+    }, jwt);
     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(`${label}: ${msg.text().slice(0, 200)}`); });
     page.on('pageerror', e => consoleErrors.push(`${label}: pageerror ${String(e.message).slice(0, 200)}`));
     await page.setRequestInterception(true);
@@ -104,7 +114,7 @@ const BANNER_STATUS = '#guest-records-status';
       return req.abort();
     });
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    return { page, context };
+    return { page, context, statusCalls };
   }
   const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   const statusText = page => page.$eval(BANNER_STATUS, e => e.textContent.replace(/\s+/g, ' ').trim());
@@ -120,25 +130,33 @@ const BANNER_STATUS = '#guest-records-status';
   };
   let link = null;
 
-  for (const vp of [{ name: '360', width: 360, height: 780 }, { name: '1280', width: 1280, height: 900 }]) {
+  const geometry = page => page.evaluate(() => {
+    const box = s => document.querySelector(s).getBoundingClientRect();
+    const strip = box('[data-guest-records-banner]');
+    return { navBottom: box('nav > div').bottom, top: strip.top, bottom: strip.bottom, height: strip.height, left: strip.left, right: strip.right, heading: box('#home h1').top, width: document.documentElement.clientWidth };
+  });
+  for (const vp of [{ name: '360', width: 360, height: 780 }, { name: '768', width: 768, height: 1024 }, { name: '1280', width: 1280, height: 900 }]) {
     console.log(`\n== ${vp.name} px`);
     await RecoveryEmailWindow.deleteMany({});
     // 1. The banner on the landing page.
     let { page, context } = await open(`${base}/`, vp, `landing-${vp.name}`);
     await page.waitForSelector('[data-guest-records-banner]', { timeout: 60000 }); await sleep(800);
     const place = await page.evaluate(() => {
-      const banner = document.querySelector('[data-guest-records-banner]'), p = document.querySelector('#home p'), fig = document.querySelector('#home figure');
-      return { afterText: Boolean(p.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING), beforePicture: Boolean(banner.compareDocumentPosition(fig) & Node.DOCUMENT_POSITION_FOLLOWING),
-        text: banner.innerText.replace(/\s+/g, ' ').trim(), buttonHeight: banner.querySelector('button').getBoundingClientRect().height,
+      const banner = document.querySelector('[data-guest-records-banner]');
+      return { text: banner.innerText.replace(/\s+/g, ' ').trim(), buttonHeight: banner.querySelector('button').getBoundingClientRect().height,
         inputHeight: banner.querySelector('input').getBoundingClientRect().height, labelled: Boolean(document.querySelector('label[for="guest-records-email"]')) };
     });
-    check(`${vp.name}: banner under the hero text, above the picture`, place.afterText && place.beforePicture, place.text.slice(0, 120));
+    const at = await geometry(page);
+    check(`${vp.name}: slim full-width strip under the nav, above the heading, covering neither`, at.top >= at.navBottom && at.bottom <= at.heading && at.left === 0
+      && at.right === at.width && at.height <= (vp.width >= 1024 ? 64 : 112), { ...at, text: place.text });
     check(`${vp.name}: email field labelled, touch targets >= 44px`, place.labelled && place.buttonHeight >= 44 && place.inputHeight >= 44, { button: place.buttonHeight, input: place.inputHeight });
     check(`${vp.name}: landing page has no horizontal overflow`, !(await overflow(page)));
     await page.screenshot({ path: path.join(out, `01-landing-${vp.name}.png`) });
     // Keyboard: Tab reaches the field, then the button.
     await page.focus('#guest-records-email'); await page.keyboard.press('Tab');
-    check(`${vp.name}: keyboard reaches the button after the field`, await page.evaluate(() => document.activeElement?.closest('[data-guest-records-banner]') && document.activeElement.tagName === 'BUTTON'));
+    check(`${vp.name}: keyboard reaches the button after the field`, await page.evaluate(() => document.activeElement?.closest('[data-guest-records-banner]') && document.activeElement.type === 'submit'));
+    await page.keyboard.press('Tab');
+    check(`${vp.name}: then the X, with a visible focus ring`, await page.evaluate(() => document.activeElement?.hasAttribute('data-dismiss') && getComputedStyle(document.activeElement).outlineStyle === 'solid'));
 
     // 2. Invalid address: a clear message and no request.
     const before = mails.length;
@@ -161,6 +179,9 @@ const BANNER_STATUS = '#guest-records-status';
       answers[who] = { status: r.status(), body: await r.text(), shown: await statusText(page),
         button: (await page.$eval('[data-guest-records-banner] button', b => b.textContent.trim())).replace(/\d:\d\d/, 'm:ss') };
       await bannerShot(page, `03-answer-${who}-${vp.name}.png`);
+      const withMessage = await geometry(page);
+      check(`${vp.name}: the answer (${who}) fits above the heading, no horizontal overflow`, withMessage.bottom <= withMessage.heading && !(await overflow(page)), { bottom: withMessage.bottom, heading: withMessage.heading });
+      if (who === 'known') await page.screenshot({ path: path.join(out, `03-landing-answer-${vp.name}.png`) });
     }
     check(`${vp.name}: same HTTP answer, same text and same countdown for a known and an unknown address`,
       answers.known.status === answers.unknown.status && answers.known.body === answers.unknown.body && answers.known.shown === answers.unknown.shown
@@ -168,6 +189,15 @@ const BANNER_STATUS = '#guest-records-status';
     await sleep(500);
     const mail = mails.slice(before).find(m => String(m.to).includes(EMAIL));
     check(`${vp.name}: one email, only to the known address`, mail && mails.slice(before).every(m => String(m.to).includes(EMAIL)), mail?.subject);
+    // The X: hidden now and after a reload (no status call), only a date is stored, the focus goes to the heading; back after 7 days.
+    await page.click('[data-dismiss]'); await sleep(200);
+    const gone = await page.evaluate(key => ({ strip: Boolean(document.querySelector('[data-guest-records-banner]')), focus: document.activeElement?.tagName, saved: localStorage.getItem(key) }), DISMISSED_KEY);
+    check(`${vp.name}: the X hides the strip, focus on the heading, only a date stored`, !gone.strip && gone.focus === 'H1' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(gone.saved), gone);
+    await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('#home h1'); await sleep(1500);
+    check(`${vp.name}: still hidden after a reload, never drawn`, !(await page.evaluate(() => window.__stripSeen)));
+    await page.evaluate(key => localStorage.setItem(key, new Date(Date.now() - 8 * 86400000).toISOString()), DISMISSED_KEY);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    check(`${vp.name}: back after 7 days`, await page.waitForSelector('[data-guest-records-banner]:not(.is-checking)', { timeout: 15000 }).then(() => true, () => false));
     link = new URL(/href="([^"]*\/recover\/portal#[^"]+)"/.exec(mail.html)[1].replace(/&amp;/g, '&'));
     await context.close();
 
@@ -255,7 +285,27 @@ const BANNER_STATUS = '#guest-records-status';
   }
   check('one emailed link opens exactly 3 times', opens === 3, `opened ${opens} times`);
 
-  // 9. Guest submission off: no banner.
+  // 9. Logged in: never drawn, no status call; an expired session sees it. Other pages never have it.
+  for (const role of ['student', 'teacher']) {
+    const user = await User.create({ firebaseUid: `qa-in-${role}`, email: `in-${role}@example.com`, role });
+    const { page, context, statusCalls } = await open(`${base}/`, { width: 1280, height: 900 }, `landing-${role}`, { jwt: signTestJwt({ id: user._id, role, firebaseUid: user.firebaseUid }) });
+    await page.waitForSelector('#home h1', { timeout: 60000 }); await sleep(2000);
+    check(`logged in (${role}): the strip is never drawn and nothing is asked`, !(await page.evaluate(() => window.__stripSeen)) && !statusCalls.length);
+    if (role === 'student') await page.screenshot({ path: path.join(out, '09-landing-logged-in-1280.png') });
+    await context.close();
+  }
+  {
+    const expired = ['e30', Buffer.from(JSON.stringify({ id: 'x', role: 'student', exp: 1000 })).toString('base64url'), 'x'].join('.');
+    const { page, context } = await open(`${base}/`, { width: 1280, height: 900 }, 'landing-expired', { jwt: expired });
+    check('expired session: the strip shows', await page.waitForSelector('[data-guest-records-banner]:not(.is-checking)', { timeout: 15000 }).then(() => true, () => false));
+    for (const other of ['/pricing', '/login', '/term-and-condition', '/privacy-policy', '/recover']) {
+      await page.goto(`${base}${other}`, { waitUntil: 'domcontentloaded' }); await sleep(1500);
+      check(`${other}: no strip`, !(await page.evaluate(() => window.__stripSeen)));
+    }
+    await context.close();
+  }
+
+  // 10. Guest submission off: no strip.
   process.env.GUEST_SUBMISSION_ENABLED = 'false';
   const { page, context } = await open(`${base}/`, { width: 1280, height: 900 }, 'landing-off');
   await page.waitForFunction(() => document.body.innerText.length > 200, { timeout: 60000 }); await sleep(2500);
