@@ -7,24 +7,22 @@ import { AuthService } from '../../../auth/auth.service';
 import { ModalDialog } from '../../../shared/modal-dialog/modal-dialog';
 
 export interface RoleChangeBlockers {
-  ownedClasses: number;
-  joinedClasses: number;
-  submissions: number;
   institutionRoles: number;
   paidSubscription: boolean;
 }
-interface RoleChangeCheck { allowed: boolean; role: string | null; to: 'student' | 'teacher' | null; blockers: RoleChangeBlockers }
+interface RoleChangeCheck { allowed: boolean; role: string | null; to: 'student' | 'teacher' | null; blockers: RoleChangeBlockers;
+  /** Classes that stop accepting work when a teacher becomes a student. */
+  activeClasses?: number }
 type State = 'closed' | 'loading' | 'load-error' | 'blocked' | 'ready' | 'submitting' | 'submit-error';
 
-const NONE: RoleChangeBlockers = { ownedClasses: 0, joinedClasses: 0, submissions: 0, institutionRoles: 0, paidSubscription: false };
+const NONE: RoleChangeBlockers = { institutionRoles: 0, paidSubscription: false };
 const NOT_CHANGED = 'Your role could not be changed. Nothing was changed. Please try again.';
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * "Change my role" on the student and teacher profile pages (GET/POST /api/users/me/role-change). Allowed only for an account with no
- * classes, submissions, institution role or paid subscription; otherwise it shows the counts and asks the person to contact an
- * administrator. The same account (login, email) keeps working; on success it signs out and the login page asks the person to sign in
- * again with the new role. Text by interpolation only.
+ * "Change my role" on the student and teacher profile pages (GET/POST /api/users/me/role-change). Classes and submitted work do not stop
+ * it. Only a teacher with a renewing subscription or an institution role is refused, with what to do first. The text says what changes and
+ * makes no promise about data. The same account (login, email) keeps working; on success it signs out and the login page asks the person to
+ * sign in again with the new role. Text by interpolation only.
  */
 @Component({
   selector: 'app-change-role',
@@ -49,28 +47,23 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
             @if (!to()) {
               <p data-role-blocked>{{ role() === 'admin' ? 'Admin accounts cannot change their role here.' : 'Choose your role first.' }}</p>
             } @else {
-              <p data-role-blocked>You cannot change your role yourself, because your account already has:</p>
+              <p data-role-blocked>You cannot change your role to student yet:</p>
               <ul>
                 @for (item of blockerLines(); track item.key) { <li [attr.data-blocker]="item.key">{{ item.text }}</li> }
               </ul>
-              <p class="change-role-strong">To change your role, please contact an administrator.</p>
             }
             <div class="change-role-actions">
               <button type="button" class="change-role-secondary" (click)="closeDialog()">Close</button>
             </div>
           }
           @default {
-            <p>If you change your account from {{ role() }} to {{ to() }}:</p>
-            <ul>
-              <li>You keep the same account: the same email, sign-in and profile.</li>
-              @if (to() === 'teacher') {
-                <li>You can create classes and assignments. Your teacher account starts on the free plan, as when signing up as a teacher.</li>
-              } @else {
-                <li>You can join classes and submit work. Teacher tools are no longer available; your plan and credits are kept.</li>
-              }
-              <li>You are signed out now and sign in again to continue as a {{ to() }}.</li>
-              <li>You can change back later, as long as the account has no classes or submissions.</li>
-            </ul>
+            @if (to() === 'teacher') {
+              <p>You will see the teacher pages. Classes you joined and your submitted work are not shown while you are a teacher.</p>
+            } @else {
+              <p>You will see the student pages. You cannot open your classes or use your plan and credits while you are a student.
+                @if (activeClasses()) { <span>Your classes will not accept new work or new students.</span> }</p>
+            }
+            <p>You will be signed out. Sign in again to continue as a {{ to() }}.</p>
             @if (state() === 'submit-error') { <p id="change-role-error" role="alert" class="change-role-error">{{ error() }}</p> }
             <div class="change-role-actions">
               <button type="button" class="change-role-secondary" [disabled]="state() === 'submitting'" (click)="closeDialog()">Cancel</button>
@@ -89,7 +82,6 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
     .change-role p { margin: 0 0 8px; font-size: 15px; line-height: 22px; }
     .change-role ul { margin: 0 0 14px; padding-left: 20px; list-style: disc; font-size: 15px; line-height: 22px; }
     .change-role li { margin-bottom: 4px; }
-    .change-role-strong { font-weight: 700; }
     .change-role-error { color: #b42318; font-weight: 600; margin-top: 8px; }
     .change-role-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; margin-top: 16px; }
     .change-role-actions button { min-height: 44px; padding: 8px 16px; border-radius: 10px; font-weight: 700; }
@@ -111,6 +103,7 @@ export class ChangeRole {
   readonly role = signal<string | null>(null);
   readonly to = signal<'student' | 'teacher' | null>(null);
   readonly blockers = signal<RoleChangeBlockers>(NONE);
+  readonly activeClasses = signal(0);
   readonly error = signal('');
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
   private readonly title = viewChild<ElementRef<HTMLElement>>('title');
@@ -125,11 +118,8 @@ export class ChangeRole {
   blockerLines(): { key: string; text: string }[] {
     const b = this.blockers();
     const lines: { key: string; text: string }[] = [];
-    if (b.ownedClasses) lines.push({ key: 'owned', text: `${plural(b.ownedClasses, 'class', 'classes')} you created (archived classes count too)` });
-    if (b.joinedClasses) lines.push({ key: 'joined', text: `${plural(b.joinedClasses, 'class', 'classes')} you joined (classes you left count too)` });
-    if (b.submissions) lines.push({ key: 'submissions', text: plural(b.submissions, 'submission', 'submissions') });
-    if (b.institutionRoles) lines.push({ key: 'institution', text: plural(b.institutionRoles, 'institution role', 'institution roles') });
-    if (b.paidSubscription) lines.push({ key: 'subscription', text: 'a paid subscription that still renews' });
+    if (b.paidSubscription) lines.push({ key: 'subscription', text: 'Your paid subscription still renews. Turn off renewal first on the Account & Plan page.' });
+    if (b.institutionRoles) lines.push({ key: 'institution', text: 'You have a role in an institution. Ask your institution administrator to remove you first.' });
     return lines;
   }
 
@@ -147,6 +137,7 @@ export class ChangeRole {
       this.role.set(resp.data.role);
       this.to.set(resp.data.to);
       this.blockers.set(resp.data.blockers || NONE);
+      this.activeClasses.set(resp.data.activeClasses || 0);
       this.state.set(resp.data.allowed ? 'ready' : 'blocked');
     } catch {
       this.error.set('Your account could not be checked. Please try again.');

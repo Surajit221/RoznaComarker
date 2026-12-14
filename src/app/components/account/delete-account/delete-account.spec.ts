@@ -90,6 +90,11 @@ describe('DeleteAccount', () => {
     expect(dialog()!.querySelector('[data-delete-confirm]')).toBeNull();
   });
 
+  it('a former teacher who is a student now: says to change the role back first (My Classes is a teacher page)', async () => {
+    await open({ allowed: false, role: 'student', blockers: { activeClasses: 2, paidSubscription: false }, confirmWord: 'DELETE' });
+    expect(text(dialog()!.querySelector('[data-blocker="classes"]'))).toBe('You have 2 active classes. Change your role back to teacher and archive them on My Classes first.');
+  });
+
   it('one active class uses singular words', async () => {
     await open({ allowed: false, role: 'teacher', blockers: { activeClasses: 1, paidSubscription: false }, confirmWord: 'DELETE' });
     expect(text(dialog()!.querySelector('[data-blocker="classes"]'))).toBe('You have 1 active class. Archive it on My Classes first.');
