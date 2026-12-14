@@ -148,6 +148,94 @@ describe('AdaptiveWritingStudio', () => {
       'activity-mixed:q3': 'The students are preparing.' }));
   });
 
+  describe('after a failure', () => {
+    const RETRY = "We couldn't create your practice just now. Please wait a minute and try again.";
+    const REFUSED = "Practice couldn't be created right now. This is not caused by your writing. Please try again later.";
+    const STALE = 'Your teacher needs to update this assessment before practice can be created.';
+    const failed = (errorMessage: string) => ({ state: 'failed', session: { ...ready.session!, status: 'failed', activities: [],
+      generation: { errorMessage } }, adaptiveSkills: adaptiveAnalysis }) as AdaptivePracticeSessionResponse;
+    const generating = { state: 'generating', session: { ...ready.session!, status: 'generating', activities: [] }, adaptiveSkills: adaptiveAnalysis } as AdaptivePracticeSessionResponse;
+    const alertText = () => fixture.nativeElement.querySelector('.error-panel[role="alert"] p')?.textContent.trim();
+    const tryAgain = () => fixture.nativeElement.querySelector('.error-panel .secondary-button') as HTMLButtonElement | null;
+    const load = (id: string) => { component.submissionId = id; fixture.detectChanges(); };
+
+    for (const [name, message] of [['temporary', RETRY], ['refused', REFUSED]]) {
+      it(`${name}: the same sentence when pressed and after a reload, and Try Again creates practice`, () => {
+        api.generateSession.and.returnValue(throwError(() => ({ status: 502, error: { code: 'ANY', message } })));
+        component.startGeneration(); fixture.detectChanges();
+        expect(alertText()).toBe(message);
+        api.getSession.and.returnValue(of(failed(message)));
+        load('reloaded');
+        expect(alertText()).toBe(message);
+        tryAgain()!.click(); fixture.detectChanges();
+        expect(api.retryGeneration).toHaveBeenCalledOnceWith('reloaded');
+        expect(component.state).toBe('generated');
+      });
+    }
+    it('a press that gets no answer from the server (a gateway timeout) says the retry sentence', () => {
+      api.generateSession.and.returnValue(throwError(() => ({ status: 504, error: '<html></html>' })));
+      component.startGeneration(); fixture.detectChanges();
+      expect(alertText()).toBe(RETRY);
+      api.retryGeneration.and.returnValue(throwError(() => ({ status: 0 })));
+      tryAgain()!.click(); fixture.detectChanges();
+      expect(alertText()).toBe(RETRY);
+    });
+    it('a failed session without a message says the retry sentence', () => {
+      api.getSession.and.returnValue(of({ ...failed(''), session: null })); load('no-message');
+      expect(alertText()).toBe(RETRY);
+    });
+    it('stale assessment: the server answer and the page say the teacher must act, with no Try Again', () => {
+      api.getSession.and.returnValue(throwError(() => ({ status: 400, error: { code: 'STALE_EVALUATION', message: STALE } }))); load('server-stale');
+      expect(alertText()).toBe(STALE);
+      expect(tryAgain()).toBeNull();
+      const next = TestBed.createComponent(AdaptiveWritingStudio); api.getSession.calls.reset();
+      next.componentInstance.skills = skills;
+      next.componentInstance.canonicalResultState = { ...currentCanonical, evaluationStatus: 'stale', terminal: true } as CanonicalResultViewState;
+      next.componentInstance.submissionId = 'page-stale'; next.detectChanges();
+      expect(next.nativeElement.querySelector('.error-panel p').textContent.trim()).toBe(STALE);
+      expect(next.nativeElement.querySelector('.eligibility-message').textContent.trim()).toBe(STALE);
+      expect(next.nativeElement.querySelector('.error-panel .secondary-button')).toBeNull();
+      expect(api.getSession).not.toHaveBeenCalled();
+    });
+    it('an assessment that becomes stale while the page is open says the same', () => {
+      component.canonicalResultState = { ...currentCanonical, evaluationStatus: 'stale', terminal: true } as CanonicalResultViewState; fixture.detectChanges();
+      expect(component.eligibilityReason).toBe('STALE_EVALUATION');
+      expect(fixture.nativeElement.querySelector('.eligibility-message').textContent.trim()).toBe(STALE);
+    });
+    it('an assessment that ends stale while the page waits for it says the same', () => {
+      const next = TestBed.createComponent(AdaptiveWritingStudio);
+      next.componentInstance.skills = skills;
+      next.componentInstance.canonicalResultState = { ...currentCanonical, evaluationStatus: 'processing', processingActive: true, terminal: false } as CanonicalResultViewState;
+      next.componentInstance.submissionId = 'ends-stale'; next.detectChanges();
+      expect(next.componentInstance.state).toBe('waiting_for_analysis');
+      next.componentInstance.canonicalResultState = { ...currentCanonical, evaluationStatus: 'stale', terminal: true } as CanonicalResultViewState; next.detectChanges();
+      expect(next.nativeElement.querySelector('.error-panel p').textContent.trim()).toBe(STALE);
+    });
+    it('stuck: after polling stops the page shows Try Again, which polls again and then shows the practice', fakeAsync(() => {
+      api.getSession.and.returnValue(of(generating)); load('stuck');
+      expect(component.state).toBe('generating');
+      tick(24 * 2500); fixture.detectChanges();
+      expect(component.state).toBe('error');
+      expect(alertText()).toBe(RETRY);
+      const polled = api.getSession.calls.count();
+      tick(60000); expect(api.getSession.calls.count()).toBe(polled);   // polling has stopped
+      api.retryGeneration.and.returnValue(of(generating));
+      tryAgain()!.click(); fixture.detectChanges();
+      expect(api.retryGeneration).toHaveBeenCalledOnceWith('stuck');
+      expect(component.state).toBe('generating');                      // a full new waiting time, not an instant error
+      expect(tryAgain()).toBeNull();
+      tick(2500); expect(api.getSession.calls.count()).toBe(polled + 1);
+      api.getSession.and.returnValue(of(ready)); tick(2500); fixture.detectChanges();
+      expect(component.state).toBe('generated');
+    }));
+    it('stuck for more than 2 minutes: the server reports it as failed and Try Again is there at once', () => {
+      api.getSession.and.returnValue(of({ ...generating, state: 'failed', session: { ...generating.session!, generation: { errorMessage: RETRY } } } as AdaptivePracticeSessionResponse));
+      load('stuck-on-load');
+      expect(alertText()).toBe(RETRY);
+      expect(tryAgain()).not.toBeNull();
+    });
+  });
+
   it('keeps skill cards visible on API error and never falls back to fixtures', () => {
     api.generateSession.and.returnValue(throwError(() => ({ error: { message: 'Unavailable' } })));
     component.startGeneration();

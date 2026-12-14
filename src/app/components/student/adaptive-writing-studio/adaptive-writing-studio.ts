@@ -25,6 +25,10 @@ import {
 } from './adaptive-writing-studio.types';
 import type { CanonicalResultViewState } from '../../../utils/canonical-result-state.util';
 
+// The server sends the same two sentences; these are for answers that carry none (a gateway timeout, no connection) and for what the page sees itself.
+const GENERATION_FAILED_MESSAGE = "We couldn't create your practice just now. Please wait a minute and try again.";
+const STALE_ASSESSMENT_MESSAGE = 'Your teacher needs to update this assessment before practice can be created.';
+
 @Component({
   selector: 'app-adaptive-writing-studio',
   imports: [CommonModule],
@@ -124,7 +128,8 @@ export class AdaptiveWritingStudio {
       // The analysis ended without a result practice can use: say so instead of waiting for ever. A later usable result still loads practice.
       this.state = 'error';
       this.retryableFailure = false;
-      this.errorMessage = 'Adaptive practice is unavailable because the writing analysis did not finish. It becomes available when the analysis is complete.';
+      this.errorMessage = value.evaluationStatus === 'stale' ? STALE_ASSESSMENT_MESSAGE
+        : 'Adaptive practice is unavailable because the writing analysis did not finish. It becomes available when the analysis is complete.';
     }
     this.cdr.markForCheck();
   }
@@ -206,7 +211,7 @@ export class AdaptiveWritingStudio {
       NO_SUBMISSION: 'A submission is required before practice can be generated.',
       ANALYSIS_PROCESSING: 'Practice will be available after writing analysis completes.',
       SEMANTIC_FAILED: 'Practice is unavailable because semantic writing analysis failed.',
-      STALE_EVALUATION: 'Practice is unavailable until the evaluation matches the latest corrections.',
+      STALE_EVALUATION: STALE_ASSESSMENT_MESSAGE,
       NO_WEAK_SKILLS: this.assessedSkillCount
         ? (this.noWeaknessIsSuccess ? 'No weak skills currently require adaptive practice.'
           : 'Individual skill practice is not required at the current threshold; see the overall essay guidance below.')
@@ -245,11 +250,12 @@ export class AdaptiveWritingStudio {
     this.state = 'generating';
     this.retryableFailure = false;
     this.errorMessage = '';
+    this.pollAttempts = 0;
     const version = ++this.requestVersion;
     this.requestSubscription?.unsubscribe();
     this.requestSubscription = this.api.generateSession(this.submissionId).subscribe({
       next: (response) => this.acceptResponse(version, response),
-      error: (error: unknown) => this.acceptError(version, error)
+      error: (error: unknown) => this.acceptError(version, error, GENERATION_FAILED_MESSAGE)
     });
   }
 
@@ -258,11 +264,12 @@ export class AdaptiveWritingStudio {
     this.retryPractice.emit(this.submissionId);
     this.state = 'generating';
     this.retryableFailure = false;
+    this.pollAttempts = 0;
     const version = ++this.requestVersion;
     this.requestSubscription?.unsubscribe();
     this.requestSubscription = this.api.retryGeneration(this.submissionId).subscribe({
       next: (response) => this.acceptResponse(version, response),
-      error: (error: unknown) => this.acceptError(version, error)
+      error: (error: unknown) => this.acceptError(version, error, GENERATION_FAILED_MESSAGE)
     });
   }
 
@@ -345,7 +352,8 @@ export class AdaptiveWritingStudio {
       // correction generation degraded independently.
       if (['failed', 'blocked', 'stale'].includes(evaluationStatus)) {
         this.state = 'error';
-        this.errorMessage = 'Adaptive practice is unavailable because writing analysis failed. Please retry the analysis.';
+        this.errorMessage = evaluationStatus === 'stale' ? STALE_ASSESSMENT_MESSAGE
+          : 'Adaptive practice is unavailable because writing analysis failed. Please retry the analysis.';
         this.cdr.markForCheck();
         return;
       }
@@ -384,7 +392,7 @@ export class AdaptiveWritingStudio {
     } else if (response.state === 'failed') {
       this.state = 'error';
       this.retryableFailure = true;
-      this.errorMessage = response.session?.generation?.errorMessage || 'Adaptive practice could not be generated. Please try again.';
+      this.errorMessage = response.session?.generation?.errorMessage || GENERATION_FAILED_MESSAGE;
     } else if (response.state === 'no-weaknesses') {
       this.state = 'no-weaknesses';
     } else {
@@ -397,7 +405,9 @@ export class AdaptiveWritingStudio {
     this.clearTimer();
     if (++this.pollAttempts > 24) {
       this.state = 'error';
-      this.errorMessage = 'Practice generation is taking longer than expected. Please try again.';
+      // Try Again is safe: the server starts a new generation only when the old one has run out of time.
+      this.retryableFailure = true;
+      this.errorMessage = GENERATION_FAILED_MESSAGE;
       return;
     }
     this.timer = setTimeout(() => {
@@ -409,7 +419,7 @@ export class AdaptiveWritingStudio {
     }, 2500);
   }
 
-  private acceptError(version: number, error: unknown): void {
+  private acceptError(version: number, error: unknown, fallback = 'Adaptive practice is temporarily unavailable.'): void {
     if (version !== this.requestVersion) return;
     const value = error as { status?: number; code?: string; error?: { code?: string; message?: string } };
     const code = value?.code || value?.error?.code;
@@ -422,7 +432,7 @@ export class AdaptiveWritingStudio {
       this.errorMessage = '';
     } else {
       this.state = 'error';
-      this.errorMessage = value?.error?.message || 'Adaptive practice is temporarily unavailable.';
+      this.errorMessage = value?.error?.message || fallback;
       this.retryableFailure = value?.status === 429 || !value?.status || value.status >= 500;
       this.analysisRecoveryPending = this.retryableFailure && !this.isCanonicalUsable(this.canonicalResultState);
     }
