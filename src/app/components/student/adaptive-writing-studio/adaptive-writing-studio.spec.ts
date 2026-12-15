@@ -228,6 +228,16 @@ describe('AdaptiveWritingStudio', () => {
       api.getSession.and.returnValue(of(ready)); tick(2500); fixture.detectChanges();
       expect(component.state).toBe('generated');
     }));
+    it('a new generation gets a full waiting time, whatever was polled before it', fakeAsync(() => {
+      api.getSession.and.returnValues(...Array(10).fill(of(generating)), of(idle)); load('polled-before');
+      tick(10 * 2500); fixture.detectChanges();
+      expect(component.state).toBe('idle');
+      api.generateSession.and.returnValue(of(generating)); api.getSession.and.returnValue(of(generating));
+      component.startGeneration(); tick(20 * 2500);
+      expect(component.state).toBe('generating');
+      tick(5 * 2500);
+      expect(component.state).toBe('error');
+    }));
     it('stuck for more than 2 minutes: the server reports it as failed and Try Again is there at once', () => {
       api.getSession.and.returnValue(of({ ...generating, state: 'failed', session: { ...generating.session!, generation: { errorMessage: RETRY } } } as AdaptivePracticeSessionResponse));
       load('stuck-on-load');
