@@ -103,7 +103,21 @@ export function buildRows(snapshot: AnnotationSnapshot): CorrectionRow[] {
       fileId: String(place.fileId ?? ''), page: Number(place.page ?? 1), startChar: null, endChar: null, quotedText: place.quotedText ?? '',
       symbol: o.value?.symbol ?? '', symbolLabel: o.value?.symbol ?? '', category: o.value?.category ?? '', message: o.value?.message ?? '', suggestedText: o.value?.suggestedText ?? '' });
   }
-  return rows;
+  return inTextOrder(rows);
+}
+
+/**
+ * The list reads in text order: by where each correction sits in the transcript (startChar is global across files and pages), then by
+ * where it ends. At the same span the server's order decides: AI corrections first in their stored order, then the teacher's own,
+ * oldest first (the server appends them in the order they were added). Rows with no position go last in the order they arrived.
+ */
+function inTextOrder(rows: CorrectionRow[]): CorrectionRow[] {
+  const placed = (row: CorrectionRow) => Number.isFinite(row.startChar) && Number.isFinite(row.endChar);
+  return rows.map((row, index) => ({ row, index })).sort((a, b) => {
+    const ap = placed(a.row), bp = placed(b.row);
+    if (ap !== bp) return ap ? -1 : 1;
+    return (ap ? a.row.startChar! - b.row.startChar! || a.row.endChar! - b.row.endChar! : 0) || a.index - b.index;
+  }).map(({ row }) => row);
 }
 
 /** What the server's state machine allows for a row, read from the snapshot's own tables (nothing about the rules is hardcoded here). */
