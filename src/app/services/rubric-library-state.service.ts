@@ -1,9 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { RubricApiService, type SavedRubric } from '../api/rubric-api.service';
-import { decodeBackendJwt, readUsableBackendJwt } from '../auth/backend-token.util';
+import { backendAccountId } from '../auth/backend-token.util';
+import { AccountScope } from '../core/account-scope/account-scope';
 
 /** The signed-in user's id, or null. */
-const signedInUser = (): string | null => decodeBackendJwt(readUsableBackendJwt())?.sub ?? null;
+const signedInUser = (): string | null => backendAccountId();
 
 @Injectable({ providedIn: 'root' })
 export class RubricLibraryStateService {
@@ -15,10 +16,22 @@ export class RubricLibraryStateService {
   /** Who chose it: signing out does not reload the app, so another teacher may sign in with this state still here. */
   private chosenBy: string | null = null;
 
+  constructor() { inject(AccountScope).onReset(() => this.reset()); }
+
+  /** Another account signed in (or none): no saved rubrics or pending choice of the previous one. */
+  reset(): void {
+    this.rubrics.set([]); this.loading.set(false); this.error.set('');
+    this.pendingForAssignment.set(null); this.chosenBy = null;
+  }
+
   async load(search = ''): Promise<void> {
     this.loading.set(true); this.error.set('');
-    try { this.rubrics.set(await this.api.listSavedRubrics(search)); }
-    catch (error: any) { this.error.set(error?.error?.message || 'Unable to load saved rubrics.'); }
+    const account = signedInUser(); // an answer that arrives after the account changed is dropped
+    try {
+      const rubrics = await this.api.listSavedRubrics(search);
+      if (signedInUser() === account) this.rubrics.set(rubrics);
+    }
+    catch (error: any) { if (signedInUser() === account) this.error.set(error?.error?.message || 'Unable to load saved rubrics.'); }
     finally { this.loading.set(false); }
   }
 

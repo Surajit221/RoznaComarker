@@ -1,8 +1,9 @@
+import { TestBed } from '@angular/core/testing';
 import { TeacherDashboardStateService } from './teacher-dashboard-state.service';
 
 describe('TeacherDashboardStateService', () => {
   it('marks a submission reviewed exactly once without changing the score average', async () => {
-    const service = new TeacherDashboardStateService({
+    const service = TestBed.runInInjectionContext(() => new TeacherDashboardStateService({
       fetchDashboardData: async () => ({
         submissions: [
           { id: 'a', student: {}, class: {}, assignment: {}, score: 80, status: 'submitted', submittedAt: '' },
@@ -12,7 +13,7 @@ describe('TeacherDashboardStateService', () => {
         classCards: [],
         needsAttention: []
       })
-    } as any);
+    } as any));
     let latest: any;
     service.state$.subscribe((state) => latest = state);
     await service.refresh();

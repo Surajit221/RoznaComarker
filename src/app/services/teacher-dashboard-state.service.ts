@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Subject, distinctUntilChanged, map, shareReplay, type Observable } from 'rxjs';
 
 import type {
@@ -9,6 +9,8 @@ import type {
 } from '../models/dashboard-submission.model';
 import { TeacherDashboardDataService } from './teacher-dashboard-data.service';
 import { averageDashboardScore } from './teacher-dashboard-score.util';
+import { backendAccountId } from '../auth/backend-token.util';
+import { AccountScope } from '../core/account-scope/account-scope';
 
 type TeacherDashboardState = {
   submissions: DashboardSubmission[];
@@ -98,7 +100,15 @@ export class TeacherDashboardStateService {
 
   private inFlightRefresh: Promise<void> | null = null;
 
-  constructor(private data: TeacherDashboardDataService) {}
+  constructor(private data: TeacherDashboardDataService) {
+    inject(AccountScope).onReset(() => this.reset());
+  }
+
+  /** Another account signed in (or none): back to empty, and a load still running for the previous one is no longer reused. */
+  reset(): void {
+    this.inFlightRefresh = null;
+    this.stateSubject.next(initialState);
+  }
 
   ensureLoaded(): Promise<void> {
     const state = this.stateSubject.value;
@@ -109,9 +119,12 @@ export class TeacherDashboardStateService {
   refresh(): Promise<void> {
     if (this.inFlightRefresh) return this.inFlightRefresh;
 
-    this.inFlightRefresh = (async () => {
+    const account = backendAccountId(); // an answer that arrives after the account changed is dropped
+    let run: Promise<void> | null = null;
+    run = (async () => {
       try {
         const resp = await this.data.fetchDashboardData();
+        if (backendAccountId() !== account) return;
         const next: TeacherDashboardState = {
           submissions: Array.isArray(resp?.submissions) ? [...resp.submissions] : [],
           stats: resp?.stats || initialState.stats,
@@ -121,11 +134,12 @@ export class TeacherDashboardStateService {
         };
         this.stateSubject.next(next);
       } finally {
-        this.inFlightRefresh = null;
+        if (this.inFlightRefresh === run) this.inFlightRefresh = null;
       }
     })();
+    this.inFlightRefresh = run;
 
-    return this.inFlightRefresh;
+    return run;
   }
 
   invalidateEvaluationFreshness(assignmentId: string): void {

@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 
 import { AssignmentApiService, type BackendAssignment } from '../api/assignment-api.service';
 import { FeedbackApiService } from '../api/feedback-api.service';
@@ -7,6 +7,8 @@ import { SubmissionApiService, type BackendSubmission } from '../api/submission-
 import { AuthService, type BackendMe } from '../auth/auth.service';
 
 import type { SubmissionFeedback } from '../models/submission-feedback.model';
+import { backendAccountId } from '../auth/backend-token.util';
+import { AccountScope } from '../core/account-scope/account-scope';
 
 export type StudentDashboardData = {
   me: BackendMe | null;
@@ -27,7 +29,9 @@ export class StudentDashboardDataService {
     private assignmentApi: AssignmentApiService,
     private submissionApi: SubmissionApiService,
     private feedbackApi: FeedbackApiService
-  ) {}
+  ) {
+    inject(AccountScope).onReset(() => this.clearFeedbackCache());
+  }
 
   async fetchDashboardData(): Promise<StudentDashboardData> {
     const [me, memberships, assignments, submissions] = await Promise.all([
@@ -108,16 +112,18 @@ export class StudentDashboardDataService {
     const inFlight = this.feedbackInFlight.get(submissionId);
     if (inFlight) return inFlight;
 
-    const p = (async () => {
+    const account = backendAccountId(); // an answer that arrives after the account changed is not kept
+    let p: Promise<SubmissionFeedback | null> | null = null;
+    p = (async () => {
       try {
         const fb = await this.feedbackApi.getSubmissionFeedback(submissionId);
-        this.feedbackCache.set(submissionId, fb || null);
+        if (backendAccountId() === account) this.feedbackCache.set(submissionId, fb || null);
         return fb || null;
       } catch {
-        this.feedbackCache.set(submissionId, null);
+        if (backendAccountId() === account) this.feedbackCache.set(submissionId, null);
         return null;
       } finally {
-        this.feedbackInFlight.delete(submissionId);
+        if (this.feedbackInFlight.get(submissionId) === p) this.feedbackInFlight.delete(submissionId);
       }
     })();
 

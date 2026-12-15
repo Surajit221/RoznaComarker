@@ -49,7 +49,8 @@ export class MembershipApiService {
     const cacheKey = 'my-memberships';
     const qrOwned = context?.get(QR_JOIN_AUTH_RECOVERY) === true;
     if (qrOwned) this.cache.delete(cacheKey);
-    const cached = qrOwned ? null : this.cache.get<BackendMembership[]>(cacheKey);
+    const account = this.cache.account(); // the answer belongs to the account that asked, even if it arrives after a switch
+    const cached = qrOwned ? null : this.cache.get<BackendMembership[]>(cacheKey, account);
     if (cached && !refresh) {
       return cached;
     }
@@ -61,7 +62,7 @@ export class MembershipApiService {
     // Cache for 2 minutes
     // A QR read may finish after navigation/account changes. Do not publish
     // its result into the shared class-list cache.
-    if (!qrOwned) this.cache.set(cacheKey, data, 2 * 60 * 1000);
+    if (!qrOwned) this.cache.set(cacheKey, data, 2 * 60 * 1000, account);
     return data;
   }
 

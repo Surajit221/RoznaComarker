@@ -144,7 +144,8 @@ export class ClassApiService {
   async getMyTeacherClasses(status: 'active' | 'archived' = 'active'): Promise<BackendClass[]> {
     const apiBaseUrl = this.getApiBaseUrl();
     const cacheKey = `my-teacher-classes-${status}`;
-    const cached = this.cache.get<BackendClass[]>(cacheKey);
+    const account = this.cache.account(); // the answer belongs to the account that asked, even if it arrives after a switch
+    const cached = this.cache.get<BackendClass[]>(cacheKey, account);
     if (cached) {
       return cached;
     }
@@ -155,7 +156,7 @@ export class ClassApiService {
     const data = (resp?.data || []).map((c) => this.resolveBannerInClass(c));
     
     // Cache for 2 minutes
-    this.cache.set(cacheKey, data, 2 * 60 * 1000);
+    this.cache.set(cacheKey, data, 2 * 60 * 1000, account);
     return data;
   }
 
@@ -302,9 +303,10 @@ export class ClassApiService {
   ): Promise<BackendClassStudent[]> {
     const apiBaseUrl = this.getApiBaseUrl();
     const cacheKey = `class-students-${classId}`;
+    const account = this.cache.account();
 
     if (!options?.forceRefresh) {
-      const cached = this.cache.get<BackendClassStudent[]>(cacheKey);
+      const cached = this.cache.get<BackendClassStudent[]>(cacheKey, account);
       if (cached) {
         return cached;
       }
@@ -320,7 +322,7 @@ export class ClassApiService {
     const data = resp?.data || [];
 
     // Cache for 3 minutes
-    this.cache.set(cacheKey, data, 3 * 60 * 1000);
+    this.cache.set(cacheKey, data, 3 * 60 * 1000, account);
     return data;
   }
 
@@ -354,8 +356,9 @@ export class ClassApiService {
   async getClassSummary(classId: string, options?: { forceRefresh?: boolean }): Promise<BackendClassSummary> {
     const apiBaseUrl = this.getApiBaseUrl();
     const cacheKey = `class-summary-${classId}`;
+    const account = this.cache.account();
     if (!options?.forceRefresh) {
-      const cached = this.cache.get<BackendClassSummary>(cacheKey);
+      const cached = this.cache.get<BackendClassSummary>(cacheKey, account);
       if (cached) {
         return cached;
       }
@@ -371,7 +374,7 @@ export class ClassApiService {
     const data = this.resolveBannerInSummary(resp.data);
     
     // Cache for 1 minute (summary data changes frequently)
-    this.cache.set(cacheKey, data, 60 * 1000);
+    this.cache.set(cacheKey, data, 60 * 1000, account);
     return data;
   }
 
