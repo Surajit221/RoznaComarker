@@ -29,7 +29,8 @@ const ERROR_TEXT: Record<string, string> = { ...BLOCK_TEXT, ...STUDENT_BLOCK_TEX
   CANNOT_TARGET_SELF: 'You cannot change your own account here.', CANNOT_TARGET_ADMIN: 'Admin accounts cannot be changed here.',
   LAST_ADMIN: 'This is the last admin account. It cannot be changed.' };
 const AUDIT_LABELS: Record<string, string> = { USER_SUSPENDED: 'Suspended', USER_UNSUSPENDED: 'Unsuspended', USER_REMOVED: 'Removed',
-  USER_RESTORED: 'Restored', USER_ROLE_CHANGED: 'Role changed', USER_DEACTIVATED: 'Deactivated' };
+  USER_RESTORED: 'Restored', USER_ROLE_CHANGED: 'Role changed', USER_ROLE_CHANGED_SELF: 'Role changed by the account owner',
+  USER_DEACTIVATED: 'Deactivated' };
 
 export type AccountAction = 'to-teacher' | 'to-student' | StatusAction;
 interface ActionMeta { icon: string; tooltip: string; label: (name: string) => string; destructive: boolean; }

@@ -7,10 +7,11 @@ import { AuthService } from '../../../auth/auth.service';
 import { environment } from '../../../../environments/environment';
 
 // Client request: a person changes their own role between student and teacher. The dialog asks the server first, explains what
-// happens, shows the counts and "contact an administrator" when refused, and signs out to the login page's notice on success.
+// happens (no promise about data), shows what to fix first when refused (a teacher with a renewing subscription or an institution role),
+// and signs out to the login page's notice on success. Classes and submitted work no longer stop the change.
 describe('ChangeRole', () => {
   const URL = `${environment.apiUrl}/users/me/role-change`;
-  const NONE = { ownedClasses: 0, joinedClasses: 0, submissions: 0, institutionRoles: 0, paidSubscription: false };
+  const NONE = { institutionRoles: 0, paidSubscription: false };
   let fixture: ComponentFixture<ChangeRole>;
   let http: HttpTestingController;
   let auth: jasmine.SpyObj<Pick<AuthService, 'logout'>>;
@@ -44,15 +45,16 @@ describe('ChangeRole', () => {
     else req.flush({ success: true, data: answer });
     await settle();
   }
+  /** The sentences of the dialog, without the heading and the buttons. */
+  const sentences = () => [...dialog()!.querySelectorAll('p, li')].map(text);
   const confirmButton = () => dialog()!.querySelector('[data-change-role-confirm]') as HTMLButtonElement;
 
   it('student to teacher: explains what happens, posts once (a second click is ignored) and signs out to the notice', async () => {
-    await open({ allowed: true, role: 'student', to: 'teacher', blockers: NONE });
-    const content = text(dialog());
+    await open({ allowed: true, role: 'student', to: 'teacher', blockers: NONE, activeClasses: 0 });
     expect(text(dialog()!.querySelector('h2'))).toBe('Change your role to teacher?');
-    expect(content).toContain('You keep the same account: the same email, sign-in and profile.');
-    expect(content).toContain('starts on the free plan, as when signing up as a teacher');
-    expect(content).toContain('You are signed out now and sign in again to continue as a teacher.');
+    expect(sentences()).toEqual([
+      'You will see the teacher pages. Classes you joined and your submitted work are not shown while you are a teacher.',
+      'You will be signed out. Sign in again to continue as a teacher.']);
     expect(dialog()!.closest('[role="dialog"]')!.getAttribute('aria-labelledby')).toBe('change-role-title');
     expect(confirmButton().textContent!.trim()).toBe('Change to teacher');
     confirmButton().click();
@@ -72,9 +74,12 @@ describe('ChangeRole', () => {
     expect(router.navigate).toHaveBeenCalledOnceWith(['/login'], { queryParams: { account: 'role-changed' } });
   });
 
-  it('teacher to student: says teacher tools go away and the plan and credits are kept', async () => {
-    await open({ allowed: true, role: 'teacher', to: 'student', blockers: NONE });
-    expect(text(dialog())).toContain('Teacher tools are no longer available; your plan and credits are kept.');
+  it('teacher to student without active classes: says what cannot be used; nothing is sent when cancelled', async () => {
+    await open({ allowed: true, role: 'teacher', to: 'student', blockers: NONE, activeClasses: 0 });
+    expect(text(dialog()!.querySelector('h2'))).toBe('Change your role to student?');
+    expect(sentences()).toEqual([
+      'You will see the student pages. You cannot open your classes or use your plan and credits while you are a student.',
+      'You will be signed out. Sign in again to continue as a student.']);
     expect(confirmButton().textContent!.trim()).toBe('Change to student');
     (dialog()!.querySelector('.change-role-secondary') as HTMLButtonElement).click();
     await settle();
@@ -82,33 +87,44 @@ describe('ChangeRole', () => {
     http.expectNone(URL);
   });
 
-  it('refused: shows each count and asks to contact an administrator, with no change button', async () => {
-    await open({ allowed: false, role: 'student', to: 'teacher',
-      blockers: { ownedClasses: 0, joinedClasses: 2, submissions: 1, institutionRoles: 1, paidSubscription: true } });
-    const content = text(dialog());
-    expect(text(dialog()!.querySelector('[data-blocker="joined"]'))).toBe('2 classes you joined (classes you left count too)');
-    expect(text(dialog()!.querySelector('[data-blocker="submissions"]'))).toBe('1 submission');
-    expect(text(dialog()!.querySelector('[data-blocker="institution"]'))).toBe('1 institution role');
-    expect(text(dialog()!.querySelector('[data-blocker="subscription"]'))).toBe('a paid subscription that still renews');
-    expect(dialog()!.querySelector('[data-blocker="owned"]')).toBeNull();
-    expect(content).toContain('please contact an administrator');
+  it('teacher to student with active classes: also says that they will not accept new work or new students', async () => {
+    await open({ allowed: true, role: 'teacher', to: 'student', blockers: NONE, activeClasses: 2 });
+    expect(sentences()[0]).toBe('You will see the student pages. You cannot open your classes or use your plan and credits while you are a student. '
+      + 'Your classes will not accept new work or new students.');
+  });
+
+  it('no promise about data: none of the removed sentences is shown, in either direction', async () => {
+    for (const [role, to] of [['student', 'teacher'], ['teacher', 'student']]) {
+      await open({ allowed: true, role, to, blockers: NONE, activeClasses: 1 });
+      expect(text(dialog())).not.toMatch(/data|removed|deleted|kept|free plan|change back later|contact an administrator/i);
+      (dialog()!.querySelector('.change-role-secondary') as HTMLButtonElement).click();
+      await settle();
+    }
+  });
+
+  it('refused: a renewing subscription and an institution role, each with how to fix it, and no change button', async () => {
+    await open({ allowed: false, role: 'teacher', to: 'student', blockers: { institutionRoles: 1, paidSubscription: true }, activeClasses: 3 });
     expect(text(dialog()!.querySelector('h2'))).toBe('Change your role');
+    expect(sentences()).toEqual(['You cannot change your role to student yet:',
+      'Your paid subscription still renews. Turn off renewal first on the Account & Plan page.',
+      'You have a role in an institution. Ask your institution administrator to remove you first.']);
     expect(dialog()!.querySelector('[data-change-role-confirm]')).toBeNull();
   });
 
-  it('refused by the server after opening (data added meanwhile): switches to the counts', async () => {
-    await open({ allowed: true, role: 'teacher', to: 'student', blockers: NONE });
+  it('refused by the server after opening (renewal switched on meanwhile): switches to what to fix, and stays signed in', async () => {
+    await open({ allowed: true, role: 'teacher', to: 'student', blockers: NONE, activeClasses: 0 });
     confirmButton().click();
     await settle();
-    http.expectOne(URL).flush({ success: false, code: 'ROLE_CHANGE_BLOCKED', message: 'contact an administrator',
-      blockers: { ...NONE, ownedClasses: 1 } }, { status: 409, statusText: 'Conflict' });
+    http.expectOne(URL).flush({ success: false, code: 'ROLE_CHANGE_BLOCKED', message: 'Turn off renewal first',
+      blockers: { ...NONE, paidSubscription: true } }, { status: 409, statusText: 'Conflict' });
     await settle();
-    expect(text(dialog()!.querySelector('[data-blocker="owned"]'))).toBe('1 class you created (archived classes count too)');
+    expect(text(dialog()!.querySelector('[data-blocker="subscription"]'))).toContain('Turn off renewal first');
+    expect(dialog()!.querySelector('[data-blocker="institution"]')).toBeNull();
     expect(auth.logout).not.toHaveBeenCalled();
   });
 
   it('a server error keeps the dialog open with a retry; an admin account is told to use the Accounts tools', async () => {
-    await open({ allowed: true, role: 'student', to: 'teacher', blockers: NONE });
+    await open({ allowed: true, role: 'student', to: 'teacher', blockers: NONE, activeClasses: 0 });
     confirmButton().click();
     await settle();
     http.expectOne(URL).flush({ success: false }, { status: 500, statusText: 'Server Error' });
@@ -119,7 +135,7 @@ describe('ChangeRole', () => {
     expect(auth.logout).not.toHaveBeenCalled();
     (dialog()!.querySelector('.change-role-secondary') as HTMLButtonElement).click();
     await settle();
-    await open({ allowed: false, role: 'admin', to: null, blockers: NONE });
+    await open({ allowed: false, role: 'admin', to: null, blockers: NONE, activeClasses: 0 });
     expect(text(dialog()!.querySelector('[data-role-blocked]'))).toBe('Admin accounts cannot change their role here.');
   });
 
