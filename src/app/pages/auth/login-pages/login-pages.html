@@ -18,6 +18,9 @@
           @if (accountDeleted) {
             <p class="mb-3 rounded-xl border border-gray-300 bg-gray-50 p-3 text-sm font-semibold text-gray-800" role="status" data-account-deleted>{{ accountDeletedMessage }}</p>
           }
+          @if (sessionMessage) {
+            <p class="mb-3 rounded-xl border border-gray-300 bg-gray-50 p-3 text-sm font-semibold text-gray-800" role="status" data-session-message>{{ sessionMessage }}</p>
+          }
           @if (roleChanged) {
             <p class="mb-3 rounded-xl border border-gray-300 bg-gray-50 p-3 text-sm font-semibold text-gray-800" role="status" data-role-changed>{{ roleChangedMessage }}</p>
           }

@@ -76,7 +76,9 @@ export class AuthService {
     // Another tab signed in, out or as someone else (the event never fires in the tab that wrote): drop this tab's state of the
     // previous account at once, and let the notice offer a reload. The same account's refreshed token changes nothing.
     inject(DOCUMENT).defaultView?.addEventListener('storage', (event: StorageEvent) => {
-      if (event.key === this.backendJwtKey || event.key === null) this.syncAccount({ fromOtherTab: true });
+      if (event.key !== this.backendJwtKey && event.key !== null) return;
+      const exp = event.key ? decodeBackendJwt(event.oldValue)?.exp : undefined;
+      this.syncAccount({ fromOtherTab: true, expired: !event.newValue && typeof exp === 'number' && !isBackendJwtUsable(event.oldValue) });
     });
   }
 
@@ -383,7 +385,7 @@ export class AuthService {
   }
 
   /** The one place the per-account reset runs from (AccountScope.sync). */
-  private syncAccount(options?: { fromOtherTab?: boolean }): void {
+  private syncAccount(options?: { fromOtherTab?: boolean; expired?: boolean }): void {
     this.scope.sync(options);
   }
 

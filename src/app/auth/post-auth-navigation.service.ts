@@ -3,6 +3,8 @@ import { Router } from '@angular/router';
 import { AlertService } from '../services/alert.service';
 import { JoinIntentService } from '../services/join-intent.service';
 import { readStorage, removeStorage, writeStorage } from './safe-browser-storage';
+import { backendAccountId } from './backend-token.util';
+import { SESSION_RETURN_KEY } from '../core/account-scope/session-end';
 import { isQrJoinUrl, safeInternalReturnUrl } from './safe-return-url';
 
 export type FinalizedRole = 'teacher' | 'student' | 'admin';
@@ -21,12 +23,17 @@ export class PostAuthNavigationService {
 
   async navigate(user: { role?: unknown } | null | undefined, returnUrl?: string | null): Promise<boolean> {
     const role = user?.role;
+    // Where this tab's ended session was: the same account goes back there; any other account never follows it to that page.
+    const back = this.takeSessionReturn();
+    const sameAccount = !!back && back.account === backendAccountId();
     // URL intent wins over stale storage, including when Safari storage is denied.
-    const explicit = this.sanitizeReturnUrl(returnUrl);
+    let explicit = this.sanitizeReturnUrl(returnUrl);
+    if (back && !sameAccount && explicit === back.url) explicit = null;
     const intent = this.joinIntent.peek();
-    const redirect = explicit || (intent ? this.sanitizeReturnUrl(intent.returnUrl
+    const redirect = explicit || (sameAccount ? this.sanitizeReturnUrl(back.url) : null)
+      || (intent ? this.sanitizeReturnUrl(intent.returnUrl
       || '/student/join-class?joinCode=' + encodeURIComponent(intent.joinCode)) : null)
-      || this.sanitizeReturnUrl(readStorage('post_login_redirect'));
+      || (back && !sameAccount ? null : this.sanitizeReturnUrl(readStorage('post_login_redirect')));
     if (redirect && isQrJoinUrl(redirect)) this.joinIntent.captureUrl(redirect);
     if (!this.isFinalizedRole(role)) {
       if (redirect) writeStorage('post_login_redirect', redirect);
@@ -43,6 +50,15 @@ export class PostAuthNavigationService {
   }
 
   sanitizeReturnUrl(value: unknown): string | null { return safeInternalReturnUrl(value); }
+  private takeSessionReturn(): { account: string; url: string } | null {
+    const raw = readStorage(SESSION_RETURN_KEY, 'sessionStorage');
+    removeStorage(SESSION_RETURN_KEY, 'sessionStorage');
+    try {
+      const value: unknown = raw ? JSON.parse(raw) : null;
+      const { account, url } = (value || {}) as { account?: unknown; url?: unknown };
+      return typeof account === 'string' && typeof url === 'string' ? { account, url } : null;
+    } catch { return null; }
+  }
   private isAllowedForRole(url: string, role: FinalizedRole): boolean {
     if (/^\/teacher(?:[/?#]|$)/u.test(url)) return role === 'teacher';
     if (/^\/student(?:[/?#]|$)/u.test(url)) return role === 'student';
