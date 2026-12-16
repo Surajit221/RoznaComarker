@@ -1715,6 +1715,105 @@ describe('AnnotationControls', () => {
     });
   });
 
+  // Client report: a correction the teacher adds near the start of the essay showed as the last card. The list must read in text order:
+  // the server appends the teacher's own corrections after the AI ones, so the order is decided here, in buildRows. Made-up text only
+  // (TEXT: 'I goes to the park and ... it'; words at 0 'I', 2 'goes', 7 'to', 10 'the', 14 'park', 52 'it').
+  describe('Corrections list in text order', () => {
+    const at = (id: string, quotedText: string, startChar: number) => correction({ id, quotedText, startChar, endChar: startChar + quotedText.length });
+    const cards = () => [...dom().querySelectorAll<HTMLElement>('ul.rows [data-row-key]')].map(el => el.dataset['rowKey']);
+    const card = (index: number) => dom().querySelectorAll<HTMLElement>('ul.rows [data-row-key]')[index];
+
+    /** Adds a teacher correction on [start, end) through the form; the server answers with it appended after every AI correction. */
+    async function addOn(start: number, end: number, ai: SnapshotCorrection[]) {
+      await create({ desktop: true });
+      api.current = snapshot({ corrections: ai, effective: ai.map(c => ({ id: c.id })) });
+      await component.toggle(); await settle();
+      button('Add correction')!.click(); await settle(); setSelection(start, end); await settle();
+      component.chooseSymbol('ART'); component.patch({ message: 'Made-up note', suggestedText: 'x' }); await settle();
+      const saved = { ...component.form()!.value };
+      const after = snapshot({ revision: 4, corrections: [...ai, correction({ ...saved, id: 'teacher_new', source: 'Teacher', entryId: 'teacher_new' })],
+        effective: [...ai, { id: 'teacher_new' }].map(c => ({ id: c.id })) });
+      api.respond = async () => { api.current = after; return { revision: 4 }; };
+      component.saveForm(); await settle();
+      expect(api.calls).toEqual([jasmine.objectContaining({ action: 'add', value: jasmine.objectContaining({ startChar: start, endChar: end }) })]);
+      return after;
+    }
+    async function reopenWith(current: AnnotationSnapshot) {
+      TestBed.resetTestingModule();
+      await create(); api.current = current; await openEditor();
+    }
+
+    it("a word near the start that is the 2nd error in the text is the 2nd card, right after saving and after a reload", async () => {
+      const ai = [at('ai_goes', 'goes', 2), at('ai_the', 'the', 10), at('ai_park', 'park', 14), at('ai_it', 'it', 52)];
+      const after = await addOn(7, 9, ai);   // 'to'
+      expect(cards()).toEqual(['ai_goes', 'teacher_new', 'ai_the', 'ai_park', 'ai_it']);
+      expect(card(1).textContent).toContain('Made-up note');
+      await reopenWith(after);
+      expect(cards()).toEqual(['ai_goes', 'teacher_new', 'ai_the', 'ai_park', 'ai_it']);
+    });
+    it("a word near the start that is the 4th error in the text is the 4th card, right after saving and after a reload", async () => {
+      const ai = [at('ai_i', 'I', 0), at('ai_goes', 'goes', 2), at('ai_to', 'to', 7), at('ai_it', 'it', 52)];
+      const after = await addOn(10, 13, ai);   // 'the'
+      expect(cards()).toEqual(['ai_i', 'ai_goes', 'ai_to', 'teacher_new', 'ai_it']);
+      await reopenWith(after);
+      expect(cards()).toEqual(['ai_i', 'ai_goes', 'ai_to', 'teacher_new', 'ai_it']);
+    });
+
+    describe('after the reorder, every control still acts on its own correction', () => {
+      // Server order: AI first, the teacher's 'to' appended. On screen: goes, to (teacher), the, park.
+      const listed = () => snapshot({ corrections: [at('ai_goes', 'goes', 2), at('ai_the', 'the', 10), at('ai_park', 'park', 14),
+        correction({ id: 'teacher_to', source: 'Teacher', entryId: 'teacher_to', quotedText: 'to', startChar: 7, endChar: 9, symbol: 'ART', symbolLabel: 'Article', message: 'Made-up note' })],
+        effective: [{ id: 'ai_goes' }, { id: 'ai_the' }, { id: 'ai_park' }, { id: 'teacher_to' }] });
+      beforeEach(async () => { await create(); api.current = listed(); await openEditor(); });
+
+      it('the 2nd card is the teacher correction; selecting it marks that card Selected', async () => {
+        expect(cards()).toEqual(['ai_goes', 'teacher_to', 'ai_the', 'ai_park']);
+        component.selection.pin('teacher_to', 'list'); await settle();
+        expect(card(1).querySelector('[data-row-selected]')?.textContent).toBe('Selected');
+        expect(dom().querySelectorAll('[data-row-selected]').length).toBe(1);
+      });
+      it("the 2nd card's Hide hides the teacher correction, and the cards keep their order", async () => {
+        button('Hide', card(1))!.click(); await settle();
+        expect(api.calls).toEqual([jasmine.objectContaining({ action: 'hide', id: 'teacher_to' })]);
+        expect(cards()).toEqual(['ai_goes', 'teacher_to', 'ai_the', 'ai_park']);
+      });
+      it("the 3rd card's Remove asks about that correction", async () => {
+        button('Remove', card(2))!.click(); await settle();
+        expect(component.confirmRow()?.key).toBe('ai_the');
+        expect(api.calls).toEqual([]);
+      });
+      it("selecting the 2nd card's box bulk-hides exactly the teacher correction", async () => {
+        dom().querySelector<HTMLButtonElement>('[data-bulk-select-mode]')!.click(); await settle();
+        card(1).querySelector<HTMLInputElement>('[data-row-select]')!.click(); await settle();
+        dom().querySelector<HTMLButtonElement>('[data-bulk-hide-selected]')!.click(); await settle();
+        dom().querySelector<HTMLButtonElement>('[data-confirm-ok]')!.click(); await settle();
+        expect(api.bulkCalls).toEqual([jasmine.objectContaining({ action: 'hide', ids: ['teacher_to'] })]);
+      });
+      it('an edit that moves the 2nd card to the last word moves it to the end, and focus follows it', async () => {
+        button('Edit', card(1))!.click(); await settle();
+        fill('annotation-message', 'Made-up note, moved'); await settle();
+        const moved = listed();
+        moved.corrections = moved.corrections.map(c => c.id === 'teacher_to' ? { ...c, quotedText: 'it', startChar: 52, endChar: 54, message: 'Made-up note, moved' } : c);
+        api.respond = async () => { api.current = moved; return { revision: 4 }; };
+        dom().querySelector<HTMLButtonElement>('.workspace__editor [data-edit-save]')!.click(); await settle();
+        expect(api.calls).toEqual([jasmine.objectContaining({ action: 'edit', id: 'teacher_to' })]);
+        expect(cards()).toEqual(['ai_goes', 'ai_the', 'ai_park', 'teacher_to']);
+        expect(document.activeElement).toBe(card(3));
+      });
+      it('removing a card keeps it at its place under All and takes it out of Visible; nothing else moves', async () => {
+        const removed = listed();
+        removed.corrections = removed.corrections.map(c => c.id === 'teacher_to' ? { ...c, moderationStatus: 'archived' as const } : c);
+        api.respond = async () => { api.current = removed; return { revision: 4 }; };
+        button('Remove', card(1))!.click(); await settle();
+        dom().querySelector<HTMLButtonElement>('[data-confirm-ok]')!.click(); await settle();
+        expect(api.calls).toEqual([jasmine.objectContaining({ action: 'archive', id: 'teacher_to' })]);
+        expect(cards()).toEqual(['ai_goes', 'teacher_to', 'ai_the', 'ai_park']);
+        component.setFilter('visible'); await settle();
+        expect(cards()).toEqual(['ai_goes', 'ai_the', 'ai_park']);
+      });
+    });
+  });
+
   it('300 corrections: rendering is capped and stays fast; "Show more" extends it', async () => {
     await create();
     api.current = snapshot({ corrections: Array.from({ length: 300 }, (_, i) => correction({ id: `ai_${i}` })), effective: [] });

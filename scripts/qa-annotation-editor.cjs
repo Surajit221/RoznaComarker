@@ -3,12 +3,15 @@
 // Needs the backend checked out next to this repo on annotation-foundation, and a production build in dist/ (npm run build:prod).
 //   node scripts/qa-annotation-editor.cjs [outputDir]
 //   QA_LIMITS=1 node scripts/qa-annotation-editor.cjs [outputDir]     (offline retry, lost response, 429 with a low limit, 404)
+//   QA_TEXT_ORDER=1 node scripts/qa-annotation-editor.cjs [outputDir] (the Corrections list in text order; screenshots at 1280 and 360)
+//   QA_BUILD=<another build's dist/.../browser> serves that build instead (before/after comparisons)
 // Synthetic text only. Nothing here touches a real database. Writes report.json and screenshots to outputDir.
 const fs = require('fs');
 const path = require('path');
 const BACKEND = path.resolve(__dirname, '../../backend');
 const FRONT_PORT = 4398;
 const LIMITS = process.env.QA_LIMITS === '1';
+const TEXT_ORDER = process.env.QA_TEXT_ORDER === '1';
 Object.assign(process.env, { JWT_SECRET: 'annotation-editor-qa', NODE_ENV: 'test', GUEST_SUBMISSION_ENABLED: 'true', FRONTEND_URL: `http://localhost:${FRONT_PORT}`,
   UPLOAD_BASE_PATH: `uploads/annotation-editor-qa-${process.pid}`, SENSITIVE_RATE_LIMIT_MAX: '100000', AUTH_READ_RATE_LIMIT_MAX: '100000', AUTH_WRITE_RATE_LIMIT_MAX: '100000', ANNOTATION_RATE_LIMIT_MAX: LIMITS ? '3' : '100000', ...(LIMITS ? { ANNOTATION_RATE_LIMIT_WINDOW_MS: '20000' } : {}) });
 const need = name => require(path.join(BACKEND, name));
@@ -25,7 +28,7 @@ const Submission = need('src/models/Submission'), File = need('src/models/File')
 
 const out = path.resolve(process.argv[2] || path.join(__dirname, LIMITS ? '../../output/annotation-editor-qa-limits' : '../../output/annotation-editor-qa'));
 const uploadRoot = path.resolve(BACKEND, process.env.UPLOAD_BASE_PATH);
-const build = path.resolve(__dirname, '../dist/rozna-comarker-fe/browser');
+const build = path.resolve(process.env.QA_BUILD || path.join(__dirname, '../dist/rozna-comarker-fe/browser'));
 const report = { steps: [], failures: [], consoleErrors: {}, failedCalls: {}, timings: {} };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function check(name, ok, detail) { report.steps.push({ name, ok: Boolean(ok), ...(detail !== undefined ? { detail } : {}) }); if (!ok) report.failures.push(name); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== undefined && !ok ? `  -> ${JSON.stringify(detail)}` : ''}`); }
@@ -124,6 +127,83 @@ function check(name, ok, detail) { report.steps.push({ name, ok: Boolean(ok), ..
   const save = page => page.evaluate(sel => document.querySelector(`${sel} form button[type=submit]`).click(), editor);
 
   try {
+    if (TEXT_ORDER) {
+      // Client report: a correction the teacher adds near the start of the essay showed as the last card. The fixture's AI errors are on
+      // "goes" (word 2), "a" (10), "dont" (14), "goes" (18) and "realy" (23). A teacher correction on "park" (word 5) must be the 2nd card and
+      // one on "apple" (word 11) the 4th, right after saving and after a reload. The expected order comes from the server's own snapshot.
+      // Uses the current page (the "Review corrections" button and icon buttons named by aria-label). Made-up text only.
+      const t = await open('teacher-text-order', teacherJwt, teacherUrl('registered'), 'app-student-submission-pages', { width: 1280 });
+      const openReview = async () => {
+        const visibleTrigger = () => [...document.querySelectorAll('button')].find(b => b.textContent.includes('Review corrections') && !b.textContent.includes('Close') && b.getClientRects().length);
+        await t.page.waitForFunction(`(${visibleTrigger})() !== undefined`, { timeout: 60000 });
+        await t.page.evaluate(`(${visibleTrigger})().click()`);
+        await t.page.waitForSelector(`${editor} ul.rows [data-row-key]`, { timeout: 60000 });
+        await sleep(500);
+      };
+      const listed = () => t.page.$$eval(`${editor} ul.rows [data-row-key]`, rows => rows.map(r => r.getAttribute('data-row-key')));
+      const quoteOf = (key) => t.page.$eval(`${editor} ul.rows [data-row-key="${key}"] blockquote`, q => q.textContent.trim());
+      const byPosition = () => t.page.evaluate(async (id, token) => {
+        const data = (await (await fetch(`/api/submissions/${id}/teacher-annotations`, { headers: { Authorization: `Bearer ${token}` } })).json()).data;
+        return data.corrections.map((c, i) => ({ id: c.id, s: c.startChar, e: c.endChar, i })).filter(c => Number.isFinite(c.s) && Number.isFinite(c.e))
+          .sort((a, b) => a.s - b.s || a.e - b.e || a.i - b.i).map(c => c.id);
+      }, String(fixture.IDS.registered), teacherJwt);
+      const pressInEditor = (label) => t.page.evaluate((sel, l) => {
+        const b = [...document.querySelector(sel).querySelectorAll('button')].find(x => x.getClientRects().length && ((x.getAttribute('aria-label') || x.textContent || '').trim().startsWith(l)));
+        if (!b) return false; b.click(); return true;
+      }, editor, label);
+      async function addOn(word, message) {
+        check(`add on "${word}": the Add correction button`, await pressInEditor('Add correction'));
+        await sleep(600);
+        // Select the word in the transcript the way a teacher does (a mouse selection over the word), or in the text box where there is one.
+        const selected = await t.page.evaluate((sel, w) => {
+          const box = document.querySelector(`${sel} [data-source-text]`);
+          if (box) { const at = (' ' + box.value + ' ').indexOf(` ${w} `); box.focus(); box.setSelectionRange(at, at + w.length); box.dispatchEvent(new Event('select', { bubbles: true })); return 'textarea'; }
+          const source = document.querySelector(`${sel} [data-source-content]`);
+          const node = source && [...source.querySelectorAll('[data-word-id]')].find(el => el.textContent.trim() === w);
+          if (!node) return null;
+          const text = [...node.childNodes].find(n => n.nodeType === 3 && n.textContent.includes(w)) || node.firstChild;
+          const from = text.textContent.indexOf(w), range = document.createRange();
+          range.setStart(text, from); range.setEnd(text, from + w.length);
+          document.getSelection().removeAllRanges(); document.getSelection().addRange(range);
+          source.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+          return 'transcript';
+        }, editor, word);
+        check(`add on "${word}": the word is selected (${selected})`, Boolean(selected));
+        await t.page.waitForSelector(`${editor} #annotation-symbol`, { timeout: 20000 });
+        await fillForm(t.page, { symbol: 'WC', message, suggestion: 'made-up' });
+        await t.page.evaluate(sel => (document.querySelector(`${sel} [data-edit-save]`) || document.querySelector(`${sel} form button[type=submit]`)).click(), editor);
+        await waitNotice(t.page, 'Your correction is added.'); await sleep(500);
+      }
+      async function orderChecks(when, word, place) {
+        const [shown, expected] = [await listed(), await byPosition()];
+        const quotes = []; for (const key of shown.slice(0, 6)) quotes.push(await quoteOf(key));
+        check(`text order (${when}): the teacher's card on "${word}" is card ${place}`, quotes[place - 1] === word && (await t.page.$eval(`${editor} ul.rows [data-row-key="${shown[place - 1]}"]`, r => r.innerText)).includes('Teacher'), quotes);
+        check(`text order (${when}): every card with a position is in text order`, JSON.stringify(shown.slice(0, expected.length)) === JSON.stringify(expected), { shown, expected });
+      }
+      async function listShots(name) {
+        for (const [width, height] of [[1280, 1000], [360, 780]]) {
+          await t.page.setViewport({ width, height }); await sleep(700);
+          await t.page.evaluate(sel => document.querySelector(`${sel} [data-list-heading]`)?.scrollIntoView({ block: 'start' }), editor); await sleep(300);
+          await shot(t.page, `${name}-${width}`);
+        }
+        await t.page.setViewport({ width: 1280, height: 1000 }); await sleep(500);
+      }
+
+      await openReview();
+      await listShots('text-order-0-start');
+      await addOn('park', 'Made-up note on park.');
+      await orderChecks('right after saving', 'park', 2);
+      await listShots('text-order-1-park-added');
+      await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('app-student-submission-pages', { timeout: 60000 }); await openReview();
+      await orderChecks('after a reload', 'park', 2);
+      await addOn('apple', 'Made-up note on apple.');
+      await orderChecks('right after saving', 'apple', 4);
+      await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForSelector('app-student-submission-pages', { timeout: 60000 }); await openReview();
+      await orderChecks('after a reload', 'apple', 4);
+      await orderChecks('after a reload', 'park', 2);
+      await listShots('text-order-2-apple-added');
+      return;
+    }
     if (LIMITS) {
       const t = await open('teacher-limits', teacherJwt, teacherUrl('registered'), 'app-student-submission-pages');
       await openEditor(t.page);

@@ -1,5 +1,5 @@
 import {
-  AnnotationSnapshot, CorrectionRow, MESSAGE_MAX, Transitions, allowedActions, buildRows, describeFailure, filterCounts, historyQuote, historySummary, matchesFilter, newRequestId,
+  AnnotationSnapshot, CorrectionRow, MESSAGE_MAX, SnapshotCorrection, Transitions, allowedActions, buildRows, describeFailure, filterCounts, historyQuote, historySummary, matchesFilter, newRequestId,
   orphanReasonText, rowBadges, snapToWords, validateForm, wordSpans,
 } from './annotation-editor.logic';
 
@@ -68,6 +68,64 @@ describe('annotation editor logic', () => {
       expect(rows[0].orphanReason).toBe('AMBIGUOUS');
       expect(rows[0].targetId).toBe('ai_2');
     });
+  });
+
+  // The list reads in text order: where each error sits in the essay (global startChar, then endChar). The server sends AI corrections in
+  // their stored order and appends the teacher's own after them; at the same span the server's order decides (AI first, then the teacher's
+  // oldest first). Rows with no position at all (needs review, text gone) come last in the order they arrived.
+  describe('buildRows: text order', () => {
+    const snapshot = (patch: Partial<AnnotationSnapshot>): AnnotationSnapshot => ({ revision: 1, sourceHash: 'h', scoringReviewRequired: false, pages: [], corrections: [], orphans: [], effective: [], transitions: TRANSITIONS,
+      legend: { groups: [] }, scorePolicy: '', ...patch });
+    const ai = (id: string, startChar: number, endChar: number, patch: Partial<SnapshotCorrection> = {}): SnapshotCorrection =>
+      ({ id, moderationStatus: 'visible', source: 'AI', fileId: 'f1', page: 1, startChar, endChar, quotedText: 'w', symbol: 'ART', category: 'GRAMMAR', ...patch });
+    const mine = (id: string, startChar: number, endChar: number, patch: Partial<SnapshotCorrection> = {}) => ai(id, startChar, endChar, { source: 'Teacher', entryId: id, ...patch });
+    const order = (s: AnnotationSnapshot) => buildRows(s).map(r => r.key);
+    // Four AI errors in the essay; the server appends the teacher's correction after them, whatever its place.
+    const fourAi = [ai('ai_a', 2, 6), ai('ai_b', 10, 13), ai('ai_c', 14, 18), ai('ai_d', 30, 34)];
+
+    it("a teacher correction on the 2nd error in the text is the 2nd card", () =>
+      expect(order(snapshot({ corrections: [...fourAi, mine('teacher_x', 7, 9)] }))).toEqual(['ai_a', 'teacher_x', 'ai_b', 'ai_c', 'ai_d']));
+    it("a teacher correction on the 4th error in the text is the 4th card", () =>
+      expect(order(snapshot({ corrections: [...fourAi, mine('teacher_x', 19, 22)] }))).toEqual(['ai_a', 'ai_b', 'ai_c', 'teacher_x', 'ai_d']));
+    it('at the very start it is first; at the very end it is last', () => {
+      expect(order(snapshot({ corrections: [...fourAi, mine('teacher_x', 0, 1)] }))[0]).toBe('teacher_x');
+      expect(order(snapshot({ corrections: [mine('teacher_y', 40, 44), ...fourAi] })).at(-1)).toBe('teacher_y');
+    });
+    it('the same words twice: each card sits at its own occurrence', () =>
+      expect(order(snapshot({ corrections: [ai('ai_a', 2, 6), mine('teacher_late', 40, 43, { quotedText: 'the' }), mine('teacher_early', 10, 13, { quotedText: 'the' })] })))
+        .toEqual(['ai_a', 'teacher_early', 'teacher_late']));
+    it('overlapping spans: the earlier start first, then the shorter span', () =>
+      expect(order(snapshot({ corrections: [ai('ai_long', 10, 20), mine('teacher_inside', 12, 14), ai('ai_short', 10, 14)] })))
+        .toEqual(['ai_short', 'ai_long', 'teacher_inside']));
+    it('the same span: AI first in its own order, then the teacher\'s oldest first', () =>
+      expect(order(snapshot({ corrections: [ai('ai_later', 30, 34), ai('ai_same_1', 10, 14), ai('ai_same_2', 10, 14), mine('teacher_old', 10, 14), mine('teacher_new', 10, 14)] })))
+        .toEqual(['ai_same_1', 'ai_same_2', 'teacher_old', 'teacher_new', 'ai_later']));
+    it('rows without a position go last, in the order they arrived, and stay listed', () => {
+      const rows = buildRows(snapshot({
+        corrections: [ai('ai_unplaced', undefined as unknown as number, undefined as unknown as number), ai('ai_b', 20, 24), mine('teacher_x', 5, 8)],
+        orphans: [{ entryId: 'teacher_gone_2', kind: 'manual', status: 'visible', reason: 'TEXT_NOT_FOUND', value: { quotedText: 'gone' } },
+          { entryId: 'teacher_gone_1', kind: 'manual', status: 'visible', reason: 'AMBIGUOUS', value: { quotedText: 'twice' } }] }));
+      expect(rows.map(r => r.key)).toEqual(['teacher_x', 'ai_b', 'ai_unplaced', 'orphan:teacher_gone_2', 'orphan:teacher_gone_1']);
+      expect(filterCounts(rows).review).toBe(2);
+    });
+    it('an edit that moves a correction moves its card; nothing else changes order', () => {
+      const before = [ai('ai_a', 2, 6), ai('ai_b', 10, 13), mine('teacher_x', 14, 18), ai('ai_d', 30, 34)];
+      expect(order(snapshot({ corrections: before }))).toEqual(['ai_a', 'ai_b', 'teacher_x', 'ai_d']);
+      // The server keeps an edited AI correction in its old slot with its new span.
+      const edited = [ai('ai_a', 40, 44, { teacherEdited: true, entryId: 'ann_a' }), ai('ai_b', 10, 13), mine('teacher_x', 14, 18), ai('ai_d', 30, 34)];
+      expect(order(snapshot({ corrections: edited }))).toEqual(['ai_b', 'teacher_x', 'ai_d', 'ai_a']);
+    });
+    it('a removed card stays at its text position under All and leaves the Visible view; the rest keep their order', () => {
+      const rows = buildRows(snapshot({ corrections: [ai('ai_a', 2, 6), ai('ai_d', 30, 34), mine('teacher_x', 10, 13, { moderationStatus: 'archived' })] }));
+      expect(rows.map(r => r.key)).toEqual(['ai_a', 'teacher_x', 'ai_d']);
+      expect(rows.filter(r => matchesFilter(r, 'visible')).map(r => r.key)).toEqual(['ai_a', 'ai_d']);
+    });
+    it('several files and pages: the global position is the reading order (not page number first)', () =>
+      // file 1 has pages 1 and 2 (offsets 0-49, 50-99), file 2 has page 1 (offsets 100-149); the stored order put file 2 page 1 before file 1 page 2.
+      expect(order(snapshot({ corrections: [ai('f1p1', 10, 12), ai('f2p1', 110, 112, { fileId: 'f2', page: 1 }), ai('f1p2', 60, 62, { page: 2 })] })))
+        .toEqual(['f1p1', 'f1p2', 'f2p1']));
+    it('an AI list already in text order keeps exactly its order', () =>
+      expect(order(snapshot({ corrections: fourAi }))).toEqual(['ai_a', 'ai_b', 'ai_c', 'ai_d']));
   });
 
   it('filters and their counts', () => {
