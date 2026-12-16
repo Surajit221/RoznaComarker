@@ -5,6 +5,9 @@ import { QrScannerService } from './qr-scanner.service';
 import { CacheService } from './cache.service';
 import { ErrorHandlerService } from './error-handler.service';
 
+/** A made-up signed-in teacher: the cache serves only the account in the stored token. */
+const signedInToken = () => 'e30.' + btoa(JSON.stringify({ sub: 'teacher-1', role: 'teacher', exp: Math.floor(Date.now() / 1000) + 3600 })) + '.sig';
+
 describe('Class Management Services', () => {
   let qrGenerator: QrGeneratorService;
   let cache: CacheService;
@@ -56,6 +59,10 @@ describe('Class Management Services', () => {
   });
 
   describe('CacheService', () => {
+    // The cache holds user data per account and nothing without a token (account switch fix): these checks run signed in.
+    beforeEach(() => localStorage.setItem('backend_jwt', signedInToken()));
+    afterEach(() => localStorage.removeItem('backend_jwt'));
+
     it('should store and retrieve data', () => {
       const key = 'test-key';
       const data = { test: 'data' };
@@ -140,7 +147,7 @@ describe('Class Management Services', () => {
 describe('Integration Tests', () => {
   it('should handle complete QR scan workflow', () => {
     const qrGenerator = new QrGeneratorService();
-    const cache = new CacheService();
+    const cache = TestBed.runInInjectionContext(() => new CacheService());
     
     // Simulate QR scan workflow
     const joinCode = 'TEST123';
@@ -152,7 +159,8 @@ describe('Integration Tests', () => {
   });
 
   it('should handle search with caching', () => {
-    const cache = new CacheService();
+    localStorage.setItem('backend_jwt', signedInToken());
+    const cache = TestBed.runInInjectionContext(() => new CacheService());
     
     // Simulate search results caching
     const searchResults = [
@@ -165,5 +173,6 @@ describe('Integration Tests', () => {
     
     expect(cached).toEqual(searchResults);
     expect((cached as typeof searchResults).length).toBe(2);
+    localStorage.removeItem('backend_jwt');
   });
 });

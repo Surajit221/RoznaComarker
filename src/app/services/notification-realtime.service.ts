@@ -1,9 +1,11 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Subject, Observable } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import { AuthService } from '../auth/auth.service';
 import type { BackendNotification } from '../api/notification-api.service';
+import { backendAccountId } from '../auth/backend-token.util';
+import { AccountScope } from '../core/account-scope/account-scope';
 
 @Injectable({ providedIn: 'root' })
 export class NotificationRealtimeService {
@@ -15,7 +17,13 @@ export class NotificationRealtimeService {
   private readonly notificationSubject = new Subject<BackendNotification>();
   private readonly eventSubject = new Subject<{ type: string; data: any }>();
 
-  constructor(private auth: AuthService) {}
+  /** Which connect() attempt is current: an older attempt's late answer must not clear or open anything. */
+  private attempt = 0;
+
+  constructor(private auth: AuthService) {
+    // Sign-out or another account: close the previous account's stream so its notifications never reach the next one.
+    inject(AccountScope).onReset(() => this.disconnect());
+  }
 
   get notifications$(): Observable<BackendNotification> {
     return this.notificationSubject.asObservable();
@@ -31,6 +39,8 @@ export class NotificationRealtimeService {
 
     const token = this.auth.getBackendJwt();
     if (!token) return;
+    const account = backendAccountId(); // a one-time token that arrives after the account changed is not used
+    const attempt = ++this.attempt;
 
     // Exchange the long-lived JWT for a one-time SSE token via Authorization
     // header so the JWT never appears in URLs, logs, or browser history.
@@ -41,14 +51,15 @@ export class NotificationRealtimeService {
     })
       .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
       .then((data: { sseToken?: string }) => {
+        if (attempt !== this.attempt || backendAccountId() !== account) return;
         if (this.source || !this.enabled) return;
         const sseToken = data && data.sseToken;
         if (!sseToken) { this.scheduleReconnect(); return; }
         const url = `${environment.apiUrl}/notifications/stream?sseToken=${encodeURIComponent(sseToken)}`;
         this.openEventSource(url);
       })
-      .catch(() => this.scheduleReconnect())
-      .finally(() => { this.connecting = false; });
+      .catch(() => { if (attempt === this.attempt) this.scheduleReconnect(); })
+      .finally(() => { if (attempt === this.attempt) this.connecting = false; });
   }
 
   private scheduleReconnect(): void {
@@ -97,6 +108,8 @@ export class NotificationRealtimeService {
 
   disconnect(): void {
     this.enabled = false;
+    this.attempt++;
+    this.connecting = false;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     if (this.source) {

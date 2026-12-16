@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { TeacherActivityStateService } from './teacher-activity-state.service';
 
@@ -12,9 +13,9 @@ describe('TeacherActivityStateService', () => {
     const notifications = new Subject<any>(); const events = new Subject<any>();
     const api = { getSummary: jasmine.createSpy().and.resolveTo(summary()),
       acknowledge: jasmine.createSpy().and.resolveTo(undefined), ...apiOverrides };
-    const service = new TeacherActivityStateService(api as any, {
+    const service = TestBed.runInInjectionContext(() => new TeacherActivityStateService(api as any, {
       notifications$: notifications.asObservable(), events$: events.asObservable()
-    } as any);
+    } as any));
     return { service, api, notifications, events };
   }
 

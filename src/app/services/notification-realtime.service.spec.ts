@@ -1,4 +1,4 @@
-import { fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
+import { TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { NotificationRealtimeService } from './notification-realtime.service';
 import { AuthService } from '../auth/auth.service';
 
@@ -17,7 +17,7 @@ describe('NotificationRealtimeService reconnect', () => {
     (globalThis as unknown as { EventSource: unknown }).EventSource = FakeStream;
     const fetchSpy = spyOn(globalThis, 'fetch').and.callFake(async () => ({ ok: true,
       json: async () => ({ sseToken: `token-${fetchSpy.calls.count()}` }) }) as Response);
-    const service = new NotificationRealtimeService({ getBackendJwt: () => 'jwt' } as AuthService);
+    const service = TestBed.runInInjectionContext(() => new NotificationRealtimeService({ getBackendJwt: () => 'jwt' } as AuthService));
     try {
       service.connect(); service.connect();
       flushMicrotasks();

@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { EnvironmentInjector, Injectable, inject, runInInjectionContext } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, from, timeout } from 'rxjs';
@@ -5,7 +6,8 @@ import { Auth, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEma
 
 import { environment } from '../../environments/environment';
 import { clearPrivateAuthStorage, decodeBackendJwt, isBackendJwtUsable, readUsableBackendJwt } from './backend-token.util';
-import { writeStorage } from './safe-browser-storage';
+import { removeStorage, writeStorage } from './safe-browser-storage';
+import { AccountScope } from '../core/account-scope/account-scope';
 import { qrDiagnostic } from './qr-join-context';
 import { authContinuationUrl } from './safe-return-url';
 
@@ -68,7 +70,15 @@ export class AuthService {
   private qrSession: Promise<QrSession> | null = null;
   private qrReadyUid: string | null = null;
 
-  constructor(private auth: Auth, private http: HttpClient) {}
+  private readonly scope = inject(AccountScope);
+
+  constructor(private auth: Auth, private http: HttpClient) {
+    // Another tab signed in, out or as someone else (the event never fires in the tab that wrote): drop this tab's state of the
+    // previous account at once, and let the notice offer a reload. The same account's refreshed token changes nothing.
+    inject(DOCUMENT).defaultView?.addEventListener('storage', (event: StorageEvent) => {
+      if (event.key === this.backendJwtKey || event.key === null) this.syncAccount({ fromOtherTab: true });
+    });
+  }
 
   ensureQrBackendSession(forceRefresh = false): Promise<QrSession> {
     if (this.qrSession) return this.qrSession;
@@ -94,10 +104,10 @@ export class AuthService {
     qrDiagnostic('qr_auth_wait_started');
     await firstValueFrom(from(this.auth.authStateReady()).pipe(timeout(30_000)));
     const user = this.auth.currentUser;
-    if (!user) { this.qrReadyUid = null; clearPrivateAuthStorage(); return { state: 'anonymous' }; }
+    if (!user) { this.qrReadyUid = null; this.clearSession(); return { state: 'anonymous' }; }
     qrDiagnostic('qr_auth_restored');
     if (!user.emailVerified) {
-      clearPrivateAuthStorage(); this.qrReadyUid = null;
+      this.clearSession(); this.qrReadyUid = null;
       return { state: 'verification' };
     }
     if (forceRefresh || this.qrReadyUid !== user.uid || !this.getBackendJwt()) {
@@ -105,7 +115,7 @@ export class AuthService {
       const response = await this.exchangeWithBackend(token, true);
       if (this.auth.currentUser?.uid !== user.uid) throw new Error('QR authentication changed');
       if (!response?.success || !isBackendJwtUsable(response.token)) {
-        clearPrivateAuthStorage();
+        this.clearSession();
         throw new Error('QR backend authentication unavailable');
       }
       this.persistBackendSession(response);
@@ -139,7 +149,7 @@ export class AuthService {
     const cred = await signInWithEmailAndPassword(this.auth, email, password);
     await cred.user.reload();
     if (!cred.user.emailVerified) {
-      clearPrivateAuthStorage();
+      this.clearSession();
       return { verificationRequired: true, email: cred.user.email || email } as VerificationRequired;
     }
     const token = await cred.user.getIdToken(true);
@@ -153,7 +163,7 @@ export class AuthService {
 
   async signupWithEmail(email: string, password: string, qrReturnUrl?: string | null) {
     const cred = await createUserWithEmailAndPassword(this.auth, email, password);
-    clearPrivateAuthStorage();
+    this.clearSession();
     let deliveryWarning = false;
     try {
       await sendEmailVerification(cred.user, this.actionCodeSettings('/verify-email', qrReturnUrl));
@@ -255,11 +265,11 @@ export class AuthService {
   }
 
   async logout() {
-    clearPrivateAuthStorage();
+    this.endSession();
     try {
       await runInInjectionContext(this.injector, () => signOut(this.auth));
     } finally {
-      clearPrivateAuthStorage();
+      this.endSession();
     }
   }
 
@@ -355,7 +365,26 @@ export class AuthService {
     if (resp?.token) {
       writeStorage(this.backendJwtKey, resp.token);
       this.qrReadyUid = this.auth.currentUser?.uid ?? null;
+      this.syncAccount();
     }
+  }
+
+  /** The session is gone (signed out in Firebase, not verified, sign-up started, exchange failed): forget it and its account's state. */
+  private clearSession(): void {
+    clearPrivateAuthStorage();
+    this.syncAccount();
+  }
+
+  /** Sign-out: the session, where the previous account was going, and its account's state. */
+  private endSession(): void {
+    clearPrivateAuthStorage();
+    removeStorage('post_login_redirect');
+    this.syncAccount();
+  }
+
+  /** The one place the per-account reset runs from (AccountScope.sync). */
+  private syncAccount(options?: { fromOtherTab?: boolean }): void {
+    this.scope.sync(options);
   }
 
   private actionCodeSettings(path: '/verify-email' | '/login', qrReturnUrl?: string | null) {

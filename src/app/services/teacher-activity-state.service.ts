@@ -1,7 +1,9 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, distinctUntilChanged, map, shareReplay } from 'rxjs';
 import { TeacherActivityApiService, type TeacherActivitySummary } from '../api/teacher-activity-api.service';
 import { NotificationRealtimeService } from './notification-realtime.service';
+import { backendAccountId } from '../auth/backend-token.util';
+import { AccountScope } from '../core/account-scope/account-scope';
 
 export type TeacherActivityState = {
   data: TeacherActivitySummary | null;
@@ -26,6 +28,7 @@ export class TeacherActivityStateService {
   ))), distinctUntilChanged(), shareReplay(1));
 
   constructor(private api: TeacherActivityApiService, realtime: NotificationRealtimeService) {
+    inject(AccountScope).onReset(() => this.reset());
     realtime.notifications$.subscribe((notification) => {
       if (notification?.type !== 'assignment_submitted' || !this.subject.value.data) return;
       if (notification._id && this.handledNotifications.has(notification._id)) return;
@@ -59,21 +62,35 @@ export class TeacherActivityStateService {
     });
   }
 
+  /** Another account signed in (or none): no counters, acknowledgement token or remembered events of the previous one. */
+  reset(): void {
+    this.inFlight = null;
+    this.loadedAckToken = null;
+    this.acknowledgementInFlight = null;
+    this.acknowledgementInFlightToken = null;
+    for (const set of [this.handledNotifications, this.handledReviews, this.handledAdaptiveCompletions, this.acknowledgedTokens]) set.clear();
+    this.subject.next({ data: null, loading: false, error: false });
+  }
+
   refresh(): Promise<void> {
     if (this.inFlight) return this.inFlight;
     this.subject.next({ ...this.subject.value, loading: true, error: false });
-    this.inFlight = (async () => {
+    const account = backendAccountId(); // an answer that arrives after the account changed is dropped
+    let run: Promise<void> | null = null;
+    run = (async () => {
       try {
         const data = await this.api.getSummary();
+        if (backendAccountId() !== account) return;
         this.loadedAckToken = data.ackToken;
         this.subject.next({ data, loading: false, error: false });
       } catch {
-        this.subject.next({ ...this.subject.value, loading: false, error: true });
+        if (backendAccountId() === account) this.subject.next({ ...this.subject.value, loading: false, error: true });
       } finally {
-        this.inFlight = null;
+        if (this.inFlight === run) this.inFlight = null;
       }
     })();
-    return this.inFlight;
+    this.inFlight = run;
+    return run;
   }
 
   acknowledgeDisplayedSummary(): Promise<boolean> {
