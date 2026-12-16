@@ -27,7 +27,7 @@ export type BackendAssignment = {
   allowLateResubmission?: boolean;
   allowGuestSubmission?: boolean;
   showMarksToStudent?: boolean;
-  /** Students and guests get no marked errors or suggested corrections (the server withholds them). Absent = off. */
+  /** Students and guests see the marked errors but no suggested corrections (the server withholds them). Absent = off. */
   hideSuggestionsFromStudents?: boolean;
   allowResubmission?: boolean;
   requireAdaptiveBeforeResubmission?: boolean;

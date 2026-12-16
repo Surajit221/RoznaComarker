@@ -56,18 +56,27 @@ describe('SpeakingTranscript', () => {
     const keys = (fixture.componentInstance.legend?.groups ?? []).map(g => g.key);
     expect(keys).toEqual(['GRAMMAR', 'VOCABULARY']);
   });
-  it('"Hide error suggestions from students": a note replaces the statistics, the corrections and the legend (no misleading zero counts)', () => {
-    fixture.componentRef.setInput('result', result({ corrections: [], suggestionsHidden: true }));
+  it('"Hide error suggestions from students": a note, and the marked errors, statistics and legend stay, without a suggested correction', () => {
+    // As the server sends it: the correction without suggestedText.
+    const withheld = { ...result().corrections[0] };
+    delete (withheld as { suggestedText?: string }).suggestedText;
+    fixture.componentRef.setInput('result', result({ corrections: [withheld], suggestionsHidden: true }));
     fixture.detectChanges();
     const note = root().querySelector('[data-suggestions-hidden]')!;
     expect(note.getAttribute('role')).toBe('note');
-    expect(note.textContent).toContain('Error suggestions hidden by your teacher');
+    expect(note.textContent).toContain('Suggested corrections hidden by your teacher');
+    expect(note.textContent).toContain('You can still see the marked errors and what to improve.');
     expect(note.textContent).toContain('Your score and feedback are not affected.');
-    expect(root().querySelector('[data-statistic]')).toBeNull();
-    expect(root().textContent).not.toContain('Correction Statistics');
-    expect(root().querySelector('[data-speaking-corrections]')).toBeNull();
-    expect(root().textContent).not.toContain('View correction legend');
-    expect(root().querySelector('[role=region]')).not.toBeNull();
+    expect(root().querySelectorAll('[data-statistic]').length).toBe(2);
+    expect(root().textContent).toContain('Correction Statistics');
+    expect(root().textContent).toContain('View correction legend');
+    expect(transcript().annotations!.length).toBe(1);
+    expect(root().querySelectorAll('.correction-highlight').length).toBe(2);
+    const item = root().querySelector('[data-speaking-corrections] li')!;
+    expect(item.textContent).toContain('town have');
+    expect(item.textContent).toContain('Use has with town.');
+    expect(item.textContent).not.toContain('town has');
+    expect(item.textContent).not.toContain('→');
   });
 
   it('without the setting there is no note', () => {

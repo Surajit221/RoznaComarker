@@ -377,7 +377,7 @@ export class MySubmissionPage {
   assignment: BackendAssignment | null = null;
   hasAssignmentRubric = false;
 
-  /** The server withheld the marked errors and suggested corrections ("Hide error suggestions from students"). */
+  /** The server withheld the suggested corrections ("Hide error suggestions from students"); the marked errors stay. */
   serverSuggestionsHidden = false;
 
   get suggestionsHidden(): boolean {

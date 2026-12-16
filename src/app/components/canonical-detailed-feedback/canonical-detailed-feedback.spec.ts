@@ -24,6 +24,17 @@ describe('CanonicalDetailedFeedbackComponent', () => {
     expect(fixture.nativeElement.querySelector('[innerHTML]')).toBeNull();
   });
 
+  it('"Hide error suggestions": an example without a suggestion keeps its quote and message, with no "Suggested:" line', () => {
+    // detailed-feedback-display.util turns an absent suggestedText into ''.
+    const area = { ...model().areasForImprovement[0], examples: [{ ...model().areasForImprovement[0].examples[0], suggestedText: '' }] };
+    fixture.componentRef.setInput('model', model({ areasForImprovement: [area] })); fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('.evidence-panel') as HTMLElement;
+    expect(panel.textContent).toContain('<students learns>');
+    expect(panel.textContent).toContain('Agreement');
+    expect(panel.querySelector('.suggestion')).toBeNull();
+    expect(panel.textContent).not.toContain('Suggested');
+  });
+
   it('a card with no score (a teacher-added category) has no score badge, and no "0/0"; its issue count stays', () => {
     const area = { ...model().areasForImprovement[0], id: 'v', category: 'VOCABULARY', title: 'Vocabulary', issueCount: 1, score: 0, maxScore: 0 };
     fixture.componentRef.setInput('model', model({ areasForImprovement: [area], strengths: [] })); fixture.detectChanges();
