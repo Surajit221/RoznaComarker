@@ -8,6 +8,11 @@ export const ACCOUNT_DELETED_MESSAGE = 'Your account has been deleted and you ha
 /** Shown on the login page after the person changed their own role (change-role component). */
 export const ROLE_CHANGED_MESSAGE = 'Your role has been changed and you have been signed out. Sign in again to continue with your new role.';
 
+/** The session ran out or is no longer valid (login page ?session=expired, and the notice when typed input is kept). */
+export const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please sign in again.';
+/** The server refused a token still in its time: an admin changed the role or ended the sessions (?session=changed). */
+export const ACCOUNT_CHANGED_MESSAGE = 'Your account was changed. Please sign in again.';
+
 /** Sign-up with the email of a removed account (deleted by its owner or removed by an admin): POST /auth/signup-email-status said so. */
 export const DELETED_ACCOUNT_EMAIL_MESSAGE = 'This email belongs to a deleted account. Contact your administrator to restore it.';
 

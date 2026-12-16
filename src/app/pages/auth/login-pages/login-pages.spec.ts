@@ -321,3 +321,38 @@ describe('LoginPages after the person deleted their own account', () => {
     expect(root.querySelector('[data-account-blocked]')).toBeNull();
   });
 });
+
+describe('LoginPages after the session ended (?session=, set when an expired or changed session is signed out)', () => {
+  async function render(session: string) {
+    const alerts = jasmine.createSpyObj<AlertService>('AlertService', ['showError', 'showSuccess']);
+    const queryParamMap = convertToParamMap({ session, redirect: '/teacher/page' });
+    await TestBed.configureTestingModule({ imports: [LoginPages], providers: [...routedComponentProviders(), ...signedOutUserProviders(),
+      { provide: ActivatedRoute, useValue: { snapshot: { params: {}, queryParams: { session, redirect: '/teacher/page' }, paramMap: convertToParamMap({}), queryParamMap },
+        queryParamMap: of(queryParamMap), paramMap: of(convertToParamMap({})) } },
+      { provide: AlertService, useValue: alerts }] }).compileComponents();
+    const fixture = TestBed.createComponent(LoginPages);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('?session=expired: "Your session has expired. Please sign in again." and no other account notice', async () => {
+    const root = await render('expired');
+    const notice = root.querySelector('[data-session-message]')!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent!.trim()).toBe('Your session has expired. Please sign in again.');
+    expect(root.querySelector('[data-account-blocked]')).toBeNull();
+    expect(root.querySelector('[data-role-changed]')).toBeNull();
+  });
+
+  it('?session=changed: "Your account was changed. Please sign in again."', async () => {
+    const root = await render('changed');
+    expect(root.querySelector('[data-session-message]')!.textContent!.trim()).toBe('Your account was changed. Please sign in again.');
+  });
+
+  it('any other value shows nothing', async () => {
+    const root = await render('<b>x</b>');
+    expect(root.querySelector('[data-session-message]')).toBeNull();
+  });
+});

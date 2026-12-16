@@ -14,18 +14,26 @@ export class AccountScope {
   private readonly resets = new Set<() => void>();
   /** Another tab switched or ended the account while this tab showed the previous account's pages: the notice offers a reload. */
   readonly changedInOtherTab = signal(false);
+  /** The session ended while this tab showed its pages (SessionEnd, or another tab dropped the expired token): the notice offers Sign in. */
+  readonly ended = signal<{ reason: 'expired' | 'changed'; account: string | null } | null>(null);
 
   onReset(reset: () => void): void { this.resets.add(reset); }
 
+  /** The account this tab's data belongs to (null: none). Unlike the stored token, it changes only through sync(). */
+  currentAccount(): string | null { return this.owner; }
+
   /** Resets every registered service when the account differs from the one their data belongs to. */
-  sync(options: { fromOtherTab?: boolean } = {}): void {
+  sync(options: { fromOtherTab?: boolean; expired?: boolean } = {}): void {
     const account = backendAccountId();
     if (account === this.owner) return;
     const previous = this.owner;
     this.owner = account;
+    if (account) this.ended.set(null);
     for (const reset of this.resets) {
       try { reset(); } catch { /* one service must never keep the others holding the previous account's data */ }
     }
-    if (options.fromOtherTab && previous) this.changedInOtherTab.set(true);
+    // Another tab removed a token that had run out: the same session expired here too, so say that rather than "account changed".
+    if (options.fromOtherTab && previous && options.expired && !account) this.ended.set({ reason: 'expired', account: previous });
+    else if (options.fromOtherTab && previous) this.changedInOtherTab.set(true);
   }
 }
