@@ -1,10 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Injector, Input, OnChanges, OnDestroy, inject, Output, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Injector, Input, OnChanges, OnDestroy, ViewChild, inject, Output, SimpleChanges } from '@angular/core';
 import { Router } from '@angular/router';
 import { DeviceService } from '../../../../../services/device.service';
 import { SubmissionApiService, type BackendSubmission, type BackendUserLite } from '../../../../../api/submission-api.service';
 import { AlertService } from '../../../../../services/alert.service';
-import { AssignmentApiService, type BulkEvaluationStartResult,
+import { AssignmentApiService, type BulkEvaluationStartResult, type SettingsReevaluationStartResult, type SettingsReevaluationSummary,
   type StaleEvaluationSummary } from '../../../../../api/assignment-api.service';
 import { environment } from '../../../../../../environments/environment';
 import { TeacherDashboardStateService } from '../../../../../services/teacher-dashboard-state.service';
@@ -13,13 +13,18 @@ import { uploadCanRetry, uploadIsStopped, uploadStatusDescription, uploadStatusL
 import { SpeakingTeacherUploadApiService } from '../../../../../api/speaking-teacher-upload-api.service';
 import { speakingErrorMessage } from '../../../../../utils/speaking-messages';
 import { bulkReEvaluationConfirmText, bulkReEvaluationResultText } from './bulk-reevaluation-text';
+import { SettingsReevaluationDialog } from '../../../../../components/teacher/settings-reevaluation-dialog/settings-reevaluation-dialog';
+import { needsRetryText, offerableCount, olderSettingsCountText, settingsRunningText } from '../../../../../components/teacher/settings-reevaluation-dialog/settings-reevaluation-text';
+
+/** A submission still being marked (a speaking re-mark is pending, an essay re-analysis is stale, then processing). */
+const MARKING = new Set(['pending', 'processing', 'stale']);
 
 export type SubmissionModalState = 'idle' | 'loading' | 'loaded' | 'empty' | 'error';
 
 @Component({
   selector: 'app-dialog-view-submissions',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, SettingsReevaluationDialog],
   templateUrl: './dialog-view-submissions.html',
   styleUrl: './dialog-view-submissions.css',
 })
@@ -61,6 +66,27 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
   isBulkStarting = false;
   bulkFailedCount = 0;
   removingSubmissionId: string | null = null;
+  /** Results graded with other AI settings than the assignment has now, and failed marking to retry (read, never written, on load). */
+  settingsSummary: SettingsReevaluationSummary | null = null;
+  /** Submissions the last "Re-evaluate all" started, until each one has finished. */
+  settingsRunIds: string[] = [];
+  private settingsRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Its own sequence: reloading the list does not stop following a run; closing the view or a new run does. */
+  private settingsSequence = 0;
+  @ViewChild(SettingsReevaluationDialog) private settingsDialog?: SettingsReevaluationDialog;
+
+  get settingsOfferable(): number { return offerableCount(this.settingsSummary); }
+  get settingsOutdatedText(): string { return olderSettingsCountText(this.settingsSummary?.outdatedCount || 0); }
+  get settingsRetryCount(): number { return this.settingsSummary?.needsRetrySubmissionIds.length || 0; }
+  get settingsRetryText(): string { return needsRetryText(this.settingsRetryCount); }
+  get settingsRunningText(): string { return settingsRunningText(this.settingsRunIds.length); }
+  isOlderSettings(submissionId: string): boolean {
+    return !this.settingsRunIds.includes(submissionId) && !!this.settingsSummary?.outdatedSubmissionIds.includes(submissionId);
+  }
+  isSettingsRunning(submissionId: string): boolean { return this.settingsRunIds.includes(submissionId); }
+  isMarkingFailed(submissionId: string): boolean {
+    return !this.settingsRunIds.includes(submissionId) && !!this.settingsSummary?.needsRetrySubmissionIds.includes(submissionId);
+  }
 
   get isBulkRunActive(): boolean {
     return this.submissions.some((submission) => submission.evaluationStatus === 'processing');
@@ -90,6 +116,7 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
     this.freshnessInvalidationSub.unsubscribe();
     ++this.requestSequence;
     if (this.bulkRefreshTimer) clearTimeout(this.bulkRefreshTimer);
+    this.stopSettingsRefresh();
   }
 
   private avatarUrlFromPhoto(photo: unknown): string {
@@ -203,16 +230,19 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
     this.students = [];
 
     try {
-      const [submissions, staleSummary, uploads] = await Promise.all([
+      const [submissions, staleSummary, uploads, settingsSummary] = await Promise.all([
         this.submissionApi.getSubmissionsByAssignment(assignmentId, null, 'cards'),
         // A speaking assignment has no essay re-evaluation summary (the endpoint is essay-only and answers 404): not asked for (stage 9).
         this.speaking ? Promise.resolve(null) : this.assignmentApi.getStaleEvaluationSummary(assignmentId).catch(() => null),
         // Statuses of work the teacher uploaded; the list still loads without them.
-        this.uploadApi.list(assignmentId).catch(() => null)
+        this.uploadApi.list(assignmentId).catch(() => null),
+        // Older AI settings and failed marking; the list still loads without them.
+        this.readSettingsSummary(assignmentId)
       ]);
       if (this.destroyed || requestSequence !== this.requestSequence || assignmentId !== this.assignmentId) return;
       this.submissions = submissions || [];
       this.staleEvaluationSummary = staleSummary;
+      this.settingsSummary = settingsSummary;
       const uploadById = new Map((uploads?.items || []).map((item) => [item.submissionId, item]));
       this.students = this.submissions.map((s) => this.withUpload(this.mapSubmissionToRow(s), uploadById.get(s._id)));
       this.modalState = this.students.length ? 'loaded' : 'empty';
@@ -335,6 +365,52 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
     }
   }
 
+  /** "Re-evaluate…" in the note: the dialog shows the counts this note was made from (refused if the settings changed since). */
+  openSettingsReevaluation(): void {
+    if (this.settingsSummary && !this.settingsRunIds.length) this.settingsDialog?.show(this.settingsSummary);
+  }
+
+  /** "Re-evaluate all" started: follow the started submissions until each one has finished (as the rubric bulk run, every 5 seconds). */
+  onSettingsReevaluationStarted(result: SettingsReevaluationStartResult): void {
+    ++this.settingsSequence;
+    this.settingsRunIds = [...result.submissionIds];
+    void this.refreshSettingsProgress();
+  }
+
+  private readSettingsSummary(assignmentId: string): Promise<SettingsReevaluationSummary | null> {
+    return Promise.resolve().then(() => this.assignmentApi.getSettingsReevaluationSummary(assignmentId)).catch(() => null);
+  }
+
+  private async refreshSettingsProgress(): Promise<void> {
+    const assignmentId = this.assignmentId;
+    this.stopSettingsRefresh();
+    if (!assignmentId || this.destroyed) return;
+    const sequence = this.settingsSequence;
+    try {
+      const [submissions, summary] = await Promise.all([
+        this.submissionApi.getSubmissionsByAssignment(assignmentId, null, 'cards'), this.readSettingsSummary(assignmentId)]);
+      if (this.destroyed || sequence !== this.settingsSequence || assignmentId !== this.assignmentId) return;
+      this.submissions = submissions || [];
+      const uploadById = new Map(this.students.filter(row => row.upload).map(row => [row.submissionId, row.upload!]));
+      this.students = this.submissions.map((submission) => this.withUpload(this.mapSubmissionToRow(submission), uploadById.get(submission._id)));
+      if (summary) this.settingsSummary = summary;
+      const byId = new Map(this.submissions.map(submission => [submission._id, submission]));
+      // Still running: being marked, or (an essay waiting for its turn) still graded with the old settings.
+      this.settingsRunIds = this.settingsRunIds.filter(id => MARKING.has(String(byId.get(id)?.evaluationStatus))
+        || (!this.speaking && !!this.settingsSummary?.outdatedSubmissionIds.includes(id)));
+    } catch {
+      // The started runs continue even if a status refresh fails.
+    }
+    if (this.settingsRunIds.length && !this.destroyed && sequence === this.settingsSequence) {
+      this.settingsRefreshTimer = setTimeout(() => void this.refreshSettingsProgress(), 5000);
+    }
+  }
+
+  private stopSettingsRefresh(): void {
+    if (this.settingsRefreshTimer) clearTimeout(this.settingsRefreshTimer);
+    this.settingsRefreshTimer = null;
+  }
+
   /** Work the teacher uploaded shows the name and email the teacher typed. */
   private withUpload(row: { submissionId: string; name: string; image: string; lastActivity: string }, upload?: TeacherUploadItem) {
     if (!upload) return { ...row, upload };
@@ -351,6 +427,9 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
     ++this.requestSequence;
     if (this.bulkRefreshTimer) clearTimeout(this.bulkRefreshTimer);
     this.bulkRefreshTimer = null;
+    ++this.settingsSequence;
+    this.stopSettingsRefresh();
+    this.settingsRunIds = [];
     this.closed.emit();
   }
 }

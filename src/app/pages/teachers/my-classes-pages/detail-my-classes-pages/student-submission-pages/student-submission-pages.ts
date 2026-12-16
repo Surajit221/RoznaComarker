@@ -58,6 +58,7 @@ import { RubricApiService } from '../../../../../api/rubric-api.service';
 
 import { PdfApiService } from '../../../../../api/pdf-api.service';
 import { AssignmentApiService, type BackendAssignment } from '../../../../../api/assignment-api.service';
+import { OLDER_SETTINGS_ESSAY_NOTE } from '../../../../../components/teacher/settings-reevaluation-dialog/settings-reevaluation-text';
 
 
 
@@ -274,6 +275,22 @@ export class StudentSubmissionPages {
       const view = await this.similarityApi.get(submissionId);
       if (seq === this.similaritySeq) this.onSimilarityView(view);
     } catch { /* no button when it cannot be read */ }
+  }
+
+  /** "Evaluated with older AI settings" for the open essay (read at open; nothing is written), else null. */
+  olderSettingsNote: string | null = null;
+  private olderSettingsSeq = 0;
+
+  async loadOlderSettings(submission: BackendSubmission | null): Promise<void> {
+    const seq = ++this.olderSettingsSeq;
+    this.olderSettingsNote = null;
+    const assignment = submission?.assignment;
+    const assignmentId = typeof assignment === 'string' ? assignment : assignment?._id || this.assignmentId;
+    if (!submission?._id || !assignmentId) return;
+    try {
+      const summary = await this.assignmentApi.getSettingsReevaluationSummary(String(assignmentId));
+      if (seq === this.olderSettingsSeq && summary.outdatedSubmissionIds.includes(submission._id)) this.olderSettingsNote = OLDER_SETTINGS_ESSAY_NOTE;
+    } catch { /* no note when it cannot be read */ }
   }
 
   onSimilarityView(view: SimilarityView | null): void {
@@ -3289,6 +3306,8 @@ export class StudentSubmissionPages {
 
 
       this.alert.showToast(scoreOnly ? 'Re-scoring started. Error marks stay the same.' : 'Full re-analysis started. Error marks may change.', 'success');
+      ++this.olderSettingsSeq;
+      this.olderSettingsNote = null;
     } catch (err: any) {
       const noCredits = err?.error?.code === 'INSUFFICIENT_ASSESSMENT_CREDITS';
       this.alert.showError(noCredits ? 'Assessment Credits used' : 'Re-evaluation failed',
@@ -6353,6 +6372,7 @@ export class StudentSubmissionPages {
     this.currentSubmission = submission;
     this.submissionId = submission?._id || null;
     void this.loadSimilarity(this.submissionId);
+    void this.loadOlderSettings(submission);
     this.currentFeedback = null;
     this.canonicalResultState = null;
     this.resetTeacherComment();

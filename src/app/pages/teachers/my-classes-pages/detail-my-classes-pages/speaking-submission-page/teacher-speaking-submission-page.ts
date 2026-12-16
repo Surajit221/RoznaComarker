@@ -21,6 +21,7 @@ import { GuestRecoveryLinkAction } from '../../../../../components/teacher/guest
 import { SpeakingStudentPreview } from '../../../../../components/teacher/speaking-student-preview/speaking-student-preview';
 import { ModalDialog } from '../../../../../shared/modal-dialog/modal-dialog';
 import { DialogViewSubmissions } from '../dialog-view-submissions/dialog-view-submissions';
+import { OLDER_SETTINGS_SPEAKING_NOTE } from '../../../../../components/teacher/settings-reevaluation-dialog/settings-reevaluation-text';
 
 const SPEAKING_ROUTE = '/teacher/my-classes/detail/speaking-submission';
 
@@ -60,6 +61,8 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
   actionError: string | null = null;
   /** Re-evaluate: the confirm dialog, and the key of a click whose answer was lost, by recording (repeated with the same key). */
   confirmingReevaluation = false;
+  /** "Marked with older AI settings" for this recording (read at open; nothing is written), else null. */
+  olderSettingsNote: string | null = null;
   /** Goes up when the guest's address changed, so Send recovery link checks again. */
   guestEmailChanges = 0;
   private readonly lostKeys = new Map<string, string>();
@@ -111,6 +114,7 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
     this.submissionId = id;
     this.loading = true; this.loadError = null; this.view = null; this.result = null; this.statusView = null; this.busy = null; this.actionError = null;
     this.confirmingReevaluation = false;
+    this.olderSettingsNote = null;
     let view: TeacherSpeakingSubmission;
     try {
       view = await this.speakingApi.getTeacherSubmission(id);
@@ -124,6 +128,7 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
     this.view = view;
     this.loading = false;
     void this.loadTitle(view.assignmentId, version);
+    void this.loadOlderSettings(view.assignmentId, id, version);
     void this.loadList(view.assignmentId);
     this.poller.start();
   }
@@ -132,6 +137,13 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
     let title = '';
     try { title = (await this.assignmentApi.getAssignmentByIdForTeacher(assignmentId))?.title || ''; } catch { title = ''; }
     if (version === this.version) this.assignmentTitle = title;
+  }
+
+  private async loadOlderSettings(assignmentId: string, submissionId: string, version: number): Promise<void> {
+    try {
+      const summary = await this.assignmentApi.getSettingsReevaluationSummary(assignmentId);
+      if (version === this.version && summary.outdatedSubmissionIds.includes(submissionId)) this.olderSettingsNote = OLDER_SETTINGS_SPEAKING_NOTE;
+    } catch { /* no note when it cannot be read */ }
   }
 
   /** The assignment's submissions as the essay page reads them (cards: newest first, ties by id), recordings only. Once per assignment. */
@@ -207,7 +219,7 @@ export class TeacherSpeakingSubmissionPage implements OnInit, OnDestroy {
     try {
       const result = await this.speakingApi.reevaluate(id, key);
       this.lostKeys.delete(id);
-      if (version === this.version) this.queued(result);
+      if (version === this.version) { this.olderSettingsNote = null; this.queued(result); }
     } catch (error) {
       if (!isAnswerLost(error)) this.lostKeys.delete(id);
       focus = '[data-reevaluate]';

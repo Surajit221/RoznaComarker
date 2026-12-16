@@ -93,6 +93,43 @@ export interface BulkEvaluationStartResult extends StaleEvaluationSummary {
   submissionIds: string[];
 }
 
+/** GET /assignments/:id/evaluations/settings-summary: results graded with other AI settings than the assignment has now. */
+export interface SettingsReevaluationSummary {
+  assignmentId: string;
+  kind: 'essay' | 'speaking';
+  /** The settings this count was made for; sent back when starting (refused if they changed since). */
+  settingsVersion: string;
+  /** Every result graded with other settings (essays without a recorded setting are not counted). */
+  outdatedCount: number;
+  /** Re-evaluated by default. */
+  eligibleCount: number;
+  /** Already reviewed, or with the teacher's own criterion scores: skipped unless included. */
+  reviewedCount: number;
+  /** A score changed by hand: always skipped. */
+  overriddenCount: number;
+  notReadyCount: number;
+  creditsNeeded: number;
+  creditsNeededWithReviewed: number;
+  /** null: the balance could not be checked. */
+  availableCredits: number | null;
+  /** The rows and pages that show "Evaluated with older AI settings". */
+  outdatedSubmissionIds: string[];
+  /** Marking failed or blocked: open the submission to retry. */
+  needsRetrySubmissionIds: string[];
+}
+
+export interface SettingsReevaluationStartResult {
+  assignmentId: string;
+  kind: 'essay' | 'speaking';
+  queuedCount: number;
+  submissionIds: string[];
+  skippedReviewedCount: number;
+  skippedOverrideCount: number;
+  skippedNotReadyCount: number;
+  refusedCount: number;
+  replay: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AssignmentApiService {
   constructor(private http: HttpClient) {}
@@ -297,6 +334,25 @@ export class AssignmentApiService {
     const resp = await firstValueFrom(this.http.post<BackendResponse<BulkEvaluationStartResult>>(
       `${apiBaseUrl}/assignments/${encodeURIComponent(assignmentId)}/evaluations/retry-stale`,
       options.confirmFull ? { confirmFull: true } : {}
+    ));
+    return resp.data;
+  }
+
+  /** Submissions of a writing or speaking assignment graded with other AI settings (read only: nothing is changed by asking). */
+  async getSettingsReevaluationSummary(assignmentId: string): Promise<SettingsReevaluationSummary> {
+    const apiBaseUrl = this.getApiBaseUrl();
+    const resp = await firstValueFrom(this.http.get<BackendResponse<SettingsReevaluationSummary>>(
+      `${apiBaseUrl}/assignments/${encodeURIComponent(assignmentId)}/evaluations/settings-summary`
+    ));
+    return resp.data;
+  }
+
+  /** Re-evaluates them (1 Assessment Credit each). requestId: one per confirm; settingsVersion: from the summary the teacher saw. */
+  async startSettingsReevaluation(assignmentId: string, body: { requestId: string; settingsVersion: string; includeReviewed: boolean }):
+    Promise<SettingsReevaluationStartResult> {
+    const apiBaseUrl = this.getApiBaseUrl();
+    const resp = await firstValueFrom(this.http.post<BackendResponse<SettingsReevaluationStartResult>>(
+      `${apiBaseUrl}/assignments/${encodeURIComponent(assignmentId)}/evaluations/settings-reevaluate`, body
     ));
     return resp.data;
   }

@@ -42,6 +42,7 @@ import { AudioConfigService } from '../../../../services/audio-config.service';
 import type { SpeakingLimits } from '../../../../api/speaking-api.service';
 import { AssignmentTypeChoice } from '../../../../components/teacher/assignment-type-choice/assignment-type-choice';
 import { SpeakingAssignmentForm } from '../../../../components/teacher/speaking-assignment-form/speaking-assignment-form';
+import { SettingsReevaluationDialog } from '../../../../components/teacher/settings-reevaluation-dialog/settings-reevaluation-dialog';
 import { SpeakingRubricEditor } from '../../../../components/teacher/speaking-rubric-editor/speaking-rubric-editor';
 import { SpeakingAssignmentsFacade } from '../../../../services/speaking-assignments.facade';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -71,6 +72,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     RubricLibrarySelector,
     UploadStudentWorkDialog,
     SpeakingTeacherUploadDialog,
+    SettingsReevaluationDialog,
   ],
   templateUrl: './detail-my-classes-pages.html',
   styleUrl: './detail-my-classes-pages.css',
@@ -230,6 +232,7 @@ export class DetailMyClassesPages {
   @ViewChild('assignmentSheetForm') private sheetWritingForm?: AssignmentForm;
   @ViewChild('modalSpeakingForm') private modalSpeakingForm?: SpeakingAssignmentForm;
   @ViewChild('sheetSpeakingForm') private sheetSpeakingForm?: SpeakingAssignmentForm;
+  @ViewChild(SettingsReevaluationDialog) private settingsReevaluation?: SettingsReevaluationDialog;
   /** The "Discard changes?" SweetAlert is open: further close requests (a second click, Esc) are ignored. */
   private confirmingCreateClose = false;
   /** Where focus goes back to when the dialog closes (the button that opened it). */
@@ -1018,6 +1021,11 @@ export class DetailMyClassesPages {
     } catch {
       return null;
     }
+  }
+
+  /** An edit saved changed AI settings: offer to re-evaluate what was graded with the old ones (nothing opens when there is none). */
+  onAiGradingSaved(assignmentId: string): void {
+    void this.settingsReevaluation?.offer(assignmentId);
   }
 
   async onAssignmentUpdated(_updated: BackendAssignment) {

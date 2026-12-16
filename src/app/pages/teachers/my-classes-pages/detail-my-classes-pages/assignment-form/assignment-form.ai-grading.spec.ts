@@ -121,4 +121,38 @@ describe('AssignmentForm: AI grading', () => {
     await internals().handleSubmit();
     expect(showError).toHaveBeenCalledWith('Failed to update assignment', 'Custom AI grading settings need the Pro plan. Upgrade to change them.');
   });
+
+  // The page offers "Re-evaluate with the new AI settings?" only after an edit that sent a changed setting (aiGradingSaved).
+  it('edit: a saved change to the AI settings announces aiGradingSaved with the assignment id, after updated', async () => {
+    await create(essay());
+    const order: string[] = [];
+    component.updated.subscribe(() => order.push('updated'));
+    component.aiGradingSaved.subscribe((id: string) => order.push(`aiGradingSaved:${id}`));
+    group().patchValue({ strictness: 'strict' });
+    spyOn(internals().assignmentApi, 'updateAssignment').and.resolveTo({ _id: 'a1' });
+    spyOn(internals().alert, 'showToast');
+    await internals().handleSubmit();
+    expect(order).toEqual(['updated', 'aiGradingSaved:a1']);
+  });
+
+  it('no aiGradingSaved for an edit without a settings change, a create, or a failed save', async () => {
+    await create(essay());
+    const saved = jasmine.createSpy('aiGradingSaved');
+    component.aiGradingSaved.subscribe(saved);
+    component.classForm.patchValue({ className: 'Essay renamed' });
+    const update = spyOn(internals().assignmentApi, 'updateAssignment').and.resolveTo({ _id: 'a1' });
+    spyOn(internals().alert, 'showToast'); spyOn(internals().alert, 'showError');
+    await internals().handleSubmit();
+    group().patchValue({ strictness: 'strict' });
+    update.and.rejectWith(new HttpErrorResponse({ status: 500 }));
+    await internals().handleSubmit();
+    TestBed.resetTestingModule();
+    await create(); fill();
+    component.aiGradingSaved.subscribe(saved);
+    group().patchValue({ strictness: 'strict' });
+    spyOn(internals().assignmentApi, 'createAssignment').and.resolveTo({ _id: 'x', title: 'Essay three' });
+    spyOn(internals().alert, 'showToast');
+    await internals().handleSubmit();
+    expect(saved).not.toHaveBeenCalled();
+  });
 });

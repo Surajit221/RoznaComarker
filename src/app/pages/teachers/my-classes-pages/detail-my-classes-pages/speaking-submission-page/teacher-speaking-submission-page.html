@@ -28,6 +28,9 @@
       <section class="bg-[#F3F3F3] p-4 rounded-2xl flex flex-col gap-3" aria-label="Recording status" tabindex="-1" data-recording-status>
         <app-analysis-progress [progress]="progress" [showCompleted]="true"></app-analysis-progress>
         @if (reevaluationNote) { <p class="text-sm text-gray-700" data-reevaluation-outcome>{{ reevaluationNote }}</p> }
+        @if (olderSettingsNote && result?.canReevaluate && busy !== 'reevaluation') {
+          <p class="older-settings-note" role="status" data-older-settings-note><i class="bx bx-info-circle" aria-hidden="true"></i><span>{{ olderSettingsNote }}</span></p>
+        }
         @if (statusView?.canRetryTranscription || statusView?.canRetryAssessment || result?.canReevaluate) {
           <div class="speaking-status-actions">
             @if (statusView?.canRetryTranscription) {
