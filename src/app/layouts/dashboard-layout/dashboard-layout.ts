@@ -1,6 +1,7 @@
 import { CommonModule, Location } from '@angular/common';
 import { Component, computed, ElementRef, HostListener, inject, signal, ViewChild } from '@angular/core';
 import { NavigationEnd, Router, RouterModule, RouterOutlet } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { DashboardSidebarState } from '../../services/dashboard-sidebar-state.service';
 import { DeviceService } from '../../services/device.service';
 import { AccountUsage } from '../../components/account-usage/account-usage';
@@ -132,6 +133,7 @@ export class DashboardLayout {
   private notificationApi = inject(NotificationApiService);
   private notificationRealtime = inject(NotificationRealtimeService);
   private realtimeEventSub: any;
+  private realtimeNotificationSub: Subscription | null = null;
 
   constructor(private router: Router, private location: Location) {
     // A. Logic Deteksi Detail Page (AppBar vs BottomNav)
@@ -164,33 +166,29 @@ export class DashboardLayout {
     this.mainMenu = this.role === 'student' ? this.studentMenu : this.teacherMenu;
     this.mainMenuMobile = this.role === 'student' ? this.studentMenuMobile : this.teacherMenuMobile;
 
-    const subscriptionRequest = this.role === 'teacher' ? this.accountState.refreshSubscriptionIfStale() : Promise.resolve(null);
-    const creditRequest = this.role === 'teacher' ? this.accountState.refreshCreditsIfStale() : Promise.resolve(null);
-    const institutionRequest = this.role === 'teacher' ? this.accountState.refreshInstitutionIfStale() : Promise.resolve(null);
+    this.listenForNotifications();
 
-    const [meResult, subResult, creditResult, institutionResult, , ] = await Promise.allSettled([
-      this.auth.getMeProfile(),
-      subscriptionRequest,
-      creditRequest,
-      institutionRequest,
-      this.refreshNotificationsPreview(),
-      this.refreshUnreadCount(),
-    ]);
+    // Each part of the header appears when its own answer is there: the slowest one (the plan) holds nothing else back.
+    const requests: Promise<unknown>[] = [this.loadMe(), this.refreshNotificationsPreview(), this.refreshUnreadCount()];
+    if (this.role === 'teacher') requests.push(this.accountState.refreshSubscriptionIfStale(), this.accountState.refreshCreditsIfStale(), this.loadInstitution());
+    await Promise.allSettled(requests);
+  }
 
-    if (meResult.status === 'fulfilled') {
-      const me = meResult.value;
-      this.meName = me.displayName || me.email || '';
-      this.mePhotoUrl = me.photoURL || '';
-    }
+  private async loadMe(): Promise<void> {
+    const me = await this.auth.getMeProfile();
+    this.meName = me.displayName || me.email || '';
+    this.mePhotoUrl = me.photoURL || '';
+  }
 
-    void subResult; void creditResult;
-    if (institutionResult.status === 'fulfilled' && institutionResult.value) {
-      this.mainMenu = [...this.mainMenu, { name: 'Institution', icon: 'bx bxs-buildings', path: '/teacher/institution' }];
-      this.mainMenuMobile = [...this.mainMenuMobile, { name: 'Institution', icon: 'bx bxs-buildings', path: '/teacher/institution' }];
-    }
+  private async loadInstitution(): Promise<void> {
+    if (!await this.accountState.refreshInstitutionIfStale()) return;
+    this.mainMenu = [...this.mainMenu, { name: 'Institution', icon: 'bx bxs-buildings', path: '/teacher/institution' }];
+    this.mainMenuMobile = [...this.mainMenuMobile, { name: 'Institution', icon: 'bx bxs-buildings', path: '/teacher/institution' }];
+  }
 
+  private listenForNotifications(): void {
     this.notificationRealtime.connect();
-    this.notificationRealtime.notifications$.subscribe((n) => {
+    this.realtimeNotificationSub = this.notificationRealtime.notifications$.subscribe((n) => {
       if (n?._id && this.notifications.some((item) => item._id === n._id)) return;
       this.notifications = [n, ...(this.notifications || [])].slice(0, 5);
       if (!n?.readAt) {
@@ -209,6 +207,7 @@ export class DashboardLayout {
     this.navObserver?.disconnect();
     this.navObserver = null;
     this.realtimeEventSub?.unsubscribe?.();
+    this.realtimeNotificationSub?.unsubscribe();
     this.notificationRealtime.disconnect();
   }
 
