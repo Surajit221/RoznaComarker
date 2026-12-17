@@ -11,6 +11,8 @@ import { NotificationApiService, type BackendNotification } from '../../api/noti
 import { NotificationRealtimeService } from '../../services/notification-realtime.service';
 import { AccountStateService } from '../../services/account-state.service';
 import { CreditTopupComponent } from '../../components/credit-topup/credit-topup';
+import { PageTutorialLauncher } from '../../components/teacher/page-tutorial/page-tutorial';
+import { PageTutorial, sameTutorials, tutorialsFor } from '../../components/teacher/page-tutorial/page-tutorials';
 
 function decodeJwtPayload(token: string): any | null {
   try {
@@ -30,7 +32,7 @@ function decodeJwtPayload(token: string): any | null {
 @Component({
   selector: 'app-dashboard-layout',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterModule, AccountUsage, CreditTopupComponent],
+  imports: [CommonModule, RouterOutlet, RouterModule, AccountUsage, CreditTopupComponent, PageTutorialLauncher],
   templateUrl: './dashboard-layout.html',
   styleUrls: ['./dashboard-layout.css'],
 })
@@ -66,6 +68,8 @@ export class DashboardLayout {
   showAppBar    = signal(false);
   showBottomNav  = signal(true);
   isFullScreen   = signal(false);
+  /** The tutorials of the page shown (teacher pages only; students use this layout too). Unchanged while moving between two submissions. */
+  readonly pageTutorials = signal<PageTutorial[]>([], { equal: sameTutorials });
 
   device = inject(DeviceService);
   private auth = inject(AuthService);
@@ -150,6 +154,7 @@ export class DashboardLayout {
         let route = this.router.routerState.snapshot.root;
         while (route.firstChild) route = route.firstChild;
         this.isFullScreen.set(!!route.data['fullScreen']);
+        this.pageTutorials.set(tutorialsFor(route));
       }
     });
 
