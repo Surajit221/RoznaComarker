@@ -141,6 +141,40 @@ describe('SettingsReevaluationDialog', () => {
     expect(api.startSettingsReevaluation).toHaveBeenCalledWith('a1', jasmine.objectContaining({ settingsVersion: 'v1', includeReviewed: true }));
   });
 
+  it('zero eligible: only not-ready ones (or only hand-overridden) opens nothing', async () => {
+    api.getSettingsReevaluationSummary.and.resolveTo(summary({ outdatedCount: 2, eligibleCount: 0, reviewedCount: 0, overriddenCount: 0, notReadyCount: 2,
+      creditsNeeded: 0, creditsNeededWithReviewed: 0, outdatedSubmissionIds: [] }));
+    expect(await component.offer('a1')).toBeFalse();
+    await render();
+    expect(dialogEl().open).toBeFalse();
+    expect(api.startSettingsReevaluation).not.toHaveBeenCalled();
+  });
+
+  it('zero eligible but some already reviewed: it opens, and "Re-evaluate all" stays off until they are included', async () => {
+    api.startSettingsReevaluation.and.resolveTo({ ...started, queuedCount: 1, submissionIds: ['s3'], skippedReviewedCount: 0 });
+    api.getSettingsReevaluationSummary.and.resolveTo(summary({ outdatedCount: 1, eligibleCount: 0, reviewedCount: 1, overriddenCount: 0,
+      creditsNeeded: 0, creditsNeededWithReviewed: 1, outdatedSubmissionIds: ['s3'] }));
+    expect(await component.offer('a1')).toBeTrue();
+    await render();
+    expect($<HTMLButtonElement>('[data-reevaluate-all]')!.disabled).toBeTrue();
+    $<HTMLInputElement>('[data-include-reviewed]')!.click(); await render();
+    expect($<HTMLButtonElement>('[data-reevaluate-all]')!.disabled).toBeFalse();
+    $<HTMLButtonElement>('[data-reevaluate-all]')!.click(); await render();
+    expect(api.startSettingsReevaluation).toHaveBeenCalledOnceWith('a1', jasmine.objectContaining({ includeReviewed: true }));
+  });
+
+  it('guests and students together: one count, one run with every id, credits for all', async () => {
+    api.startSettingsReevaluation.and.resolveTo({ ...started, queuedCount: 3, submissionIds: ['s1', 'g1', 'g2'], skippedReviewedCount: 0, skippedOverrideCount: 0 });
+    api.getSettingsReevaluationSummary.and.resolveTo(summary({ outdatedCount: 3, eligibleCount: 3, reviewedCount: 0, overriddenCount: 0,
+      creditsNeeded: 3, creditsNeededWithReviewed: 3, outdatedSubmissionIds: ['s1', 'g1', 'g2'] }));
+    expect(await component.offer('a1')).toBeTrue();
+    await render();
+    expect($('[data-intro]')!.textContent).toContain('3 submissions were evaluated with the old settings.');
+    expect($('[data-credits]')!.textContent).toContain('up to 3 Assessment Credits');
+    $<HTMLButtonElement>('[data-reevaluate-all]')!.click(); await render();
+    expect(alert.showToast).toHaveBeenCalledWith(jasmine.stringContaining('3 submissions queued for re-evaluation'), 'success');
+  });
+
   it('each opening starts unticked: a tick left from the last time is not carried over', async () => {
     component.show(summary());
     await render();

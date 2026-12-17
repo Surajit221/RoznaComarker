@@ -4,7 +4,7 @@
     <span>AI Grading</span>
     <span class="bg-[#FFC300] text-white text-xs font-bold px-2 py-1 rounded border border-[#DBB12A]">PRO</span>
   </legend>
-  <p class="text-sm text-gray-600">These settings apply to this assignment only. A change applies to new grading; marks already given stay as they are.</p>
+  <p class="text-sm text-gray-600" data-ai-grading-intro>{{ intro }}</p>
 
   <p [id]="idPrefix + '-status'" class="text-sm" aria-live="polite" data-ai-grading-status>
     @switch (access()) {

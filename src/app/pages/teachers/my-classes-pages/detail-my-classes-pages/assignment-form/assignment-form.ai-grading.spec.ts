@@ -97,6 +97,48 @@ describe('AssignmentForm: AI grading', () => {
       .toEqual({ strictness: 'strict', checks: { grammarSpelling: true, coherenceLogic: true, factChecking: false } });
   });
 
+  it('create and edit both show the settings text about re-evaluating marks already given', async () => {
+    await create();
+    expect(dom().querySelector('[data-ai-grading-intro]')!.textContent).toContain('you can choose to re-evaluate submissions already graded');
+    TestBed.resetTestingModule();
+    await create(essay(STRICT_NO_COHERENCE));
+    expect(dom().querySelector('[data-ai-grading-intro]')!.textContent).toContain('you can choose to re-evaluate submissions already graded');
+    expect(dom().textContent).not.toContain('A change applies to new grading');
+  });
+
+  it('edit: saving a changed setting emits aiGradingSaved for this assignment, on that save', async () => {
+    await create(essay());
+    const saved = jasmine.createSpy('aiGradingSaved');
+    component.aiGradingSaved.subscribe(saved);
+    dom().querySelector<HTMLInputElement>('input[data-strictness="strict"]')!.click();
+    spyOn(internals().assignmentApi, 'updateAssignment').and.resolveTo({ _id: 'a1' });
+    spyOn(internals().alert, 'showToast');
+    expect(saved).not.toHaveBeenCalled();
+    await internals().handleSubmit();
+    expect(saved).toHaveBeenCalledOnceWith('a1');
+  });
+
+  it('edit: saving without a settings change (or a change made and undone) emits nothing; create emits nothing', async () => {
+    await create(essay());
+    const saved = jasmine.createSpy('aiGradingSaved');
+    component.aiGradingSaved.subscribe(saved);
+    dom().querySelector<HTMLInputElement>('input[data-strictness="strict"]')!.click();
+    dom().querySelector<HTMLInputElement>('input[data-strictness="balanced"]')!.click();
+    spyOn(internals().assignmentApi, 'updateAssignment').and.resolveTo({ _id: 'a1' });
+    spyOn(internals().alert, 'showToast');
+    await internals().handleSubmit();
+    expect(saved).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    await create();
+    component.aiGradingSaved.subscribe(saved);
+    fill();
+    dom().querySelector<HTMLInputElement>('input[data-strictness="strict"]')!.click();
+    spyOn(internals().assignmentApi, 'createAssignment').and.resolveTo({ _id: 'new' });
+    spyOn(internals().alert, 'showToast');
+    await internals().handleSubmit();
+    expect(saved).not.toHaveBeenCalled();
+  });
+
   it('not Pro: locked, the form stays valid and other changes save without the settings', async () => {
     await create(essay(STRICT_NO_COHERENCE), false);
     expect(group().disabled).toBeTrue();

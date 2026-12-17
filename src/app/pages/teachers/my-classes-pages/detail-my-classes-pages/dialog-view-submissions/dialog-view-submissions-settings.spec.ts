@@ -74,6 +74,23 @@ for (const desktop of [true, false]) for (const speaking of [false, true]) {
       expect(show).toHaveBeenCalledOnceWith(jasmine.objectContaining({ settingsVersion: 'v1', outdatedCount: 2 }));
     });
 
+    it('guest and student rows mixed: guests get the same chips, count and dialog as students', async () => {
+      const guest = (id: string, name: string, extra: Partial<BackendSubmission> = {}) => ({ ...row(id, extra), student: null,
+        submissionMode: 'guest', guest: { displayName: name } } as unknown as BackendSubmission);
+      submissions.and.resolveTo([row('s1'), guest('g1', 'Visitor One'), row('s3'), guest('g2', 'Visitor Two', { evaluationStatus: 'failed' })]);
+      settings.and.resolveTo(summary({ kind: speaking ? 'speaking' : 'essay', outdatedSubmissionIds: ['s1', 'g1'], needsRetrySubmissionIds: ['g2'] }));
+      await load();
+      expect($('[data-settings-outdated]')!.textContent).toContain('2 submissions were evaluated with older AI settings.');
+      expect(rowOf('Visitor One (Guest)').querySelector('[data-older-settings-chip]')!.textContent).toContain('Older AI settings');
+      expect(rowOf('Student s1').querySelector('[data-older-settings-chip]')).not.toBeNull();
+      expect(rowOf('Student s3').querySelector('[data-older-settings-chip]')).toBeNull();
+      expect(rowOf('Visitor Two (Guest)').querySelector('[data-marking-failed-chip]')!.textContent).toContain('Marking failed');
+      const dialog = fixture.debugElement.query(el => el.componentInstance instanceof SettingsReevaluationDialog).componentInstance as SettingsReevaluationDialog;
+      const show = spyOn(dialog, 'show');
+      $<HTMLButtonElement>('[data-settings-reevaluate]')!.click();
+      expect(show).toHaveBeenCalledOnceWith(jasmine.objectContaining({ outdatedSubmissionIds: ['s1', 'g1'] }));
+    });
+
     it('nothing outdated and nothing failed: no note, no chips', async () => {
       settings.and.resolveTo(summary({ outdatedCount: 0, eligibleCount: 0, reviewedCount: 0, outdatedSubmissionIds: [] }));
       await load();
