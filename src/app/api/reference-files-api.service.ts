@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse, HttpEventType, type HttpResponse } from 
 import { Observable, filter, firstValueFrom, fromEvent, map, takeUntil, timeout } from 'rxjs';
 import { environment } from '../../environments/environment';
 import type { RubricDesigner } from '../models/submission-feedback.model';
+import { CacheService } from '../services/cache.service';
 
 // AI knowledge and reference files: teacher-only background material for marking (backend/src/routes/referenceFile.routes.js).
 // Every field below is one the backend returns; the extracted text, stored paths and hashes are never sent, so they are not modelled.
@@ -46,15 +47,21 @@ export function referenceError(error: unknown): ReferenceError {
 @Injectable({ providedIn: 'root' })
 export class ReferenceFilesApiService {
   private http = inject(HttpClient);
+  private cache = inject(CacheService);
   private base = `${environment.apiUrl}/reference-files`;
   private scopePath = (scope: ReferenceScope, id: string) => `${this.base}/${scope === 'class' ? 'classes' : 'assignments'}/${encodeURIComponent(id)}`;
 
-  /** Fails closed: any error or malformed answer means the feature is off. */
-  async config(): Promise<ReferenceFilesConfig> {
-    try {
+  /**
+   * Fails closed: any error or malformed answer means the feature is off. One request for all forms on the page, kept for a few minutes
+   * and only for the account that asked (CacheService); a failure is not kept.
+   */
+  config(): Promise<ReferenceFilesConfig> {
+    return this.cache.shared('reference-files-config', async () => {
       const data = (await firstValueFrom(this.http.get<BackendResponse<ReferenceFilesConfig>>(`${this.base}/config`).pipe(timeout(8000)))).data;
-      return data?.enabled === true && Number.isInteger(data.maxFiles) && Number.isInteger(data.maxFileBytes) ? data : REFERENCE_FILES_OFF;
-    } catch { return REFERENCE_FILES_OFF; }
+      if (data?.enabled === false) return REFERENCE_FILES_OFF;
+      if (data?.enabled === true && Number.isInteger(data.maxFiles) && Number.isInteger(data.maxFileBytes)) return data;
+      throw new Error('Malformed reference files settings');
+    }).catch(() => REFERENCE_FILES_OFF);
   }
 
   async list(scope: ReferenceScope, id: string): Promise<ReferenceFileList> {

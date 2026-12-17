@@ -20,6 +20,8 @@ export interface CacheItem<T> {
 export class CacheService {
   private cache = new Map<string, CacheItem<any>>();
   private readonly DEFAULT_TTL = 5 * 60 * 1000; // 5 minutes
+  /** Requests of shared() that are still running, per account. */
+  private running = new Map<string, Promise<unknown>>();
 
   constructor() {
     inject(AccountScope).onReset(() => this.clear());
@@ -59,6 +61,25 @@ export class CacheService {
     return item.data as T;
   }
 
+  /**
+   * One request for everyone who asks for the same thing: while it runs they share it, afterwards its answer is kept for the ttl. Only
+   * within one account (see above); a failure is never kept. Without a token nothing is shared.
+   */
+  shared<T>(key: string, load: () => Promise<T>, ttl: number = this.DEFAULT_TTL): Promise<T> {
+    const account = this.account();
+    if (!account) return load();
+    const kept = this.get<T>(key, account);
+    if (kept !== null) return Promise.resolve(kept);
+    const scopedKey = this.scoped(account, key);
+    const current = this.running.get(scopedKey) as Promise<T> | undefined;
+    if (current) return current;
+    const request = load()
+      .then((data) => { if (this.running.get(scopedKey) === request) this.set(key, data, ttl, account); return data; })
+      .finally(() => { if (this.running.get(scopedKey) === request) this.running.delete(scopedKey); });
+    this.running.set(scopedKey, request);
+    return request;
+  }
+
   has(key: string): boolean {
     return this.get(key) !== null;
   }
@@ -74,6 +95,7 @@ export class CacheService {
 
   clear(): void {
     this.cache.clear();
+    this.running.clear();
   }
 
   // Clean up expired items
