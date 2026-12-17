@@ -81,12 +81,13 @@ describe('DashboardLayout tutorial button', () => {
     for (const url of [...urls(TEACHER_ROUTE), ...urls(FLASHCARD_ROUTES, 'flashcards'), ...urls(WORKSHEET_ROUTES, 'worksheets')]) {
       const text = await label(url); if (text) shown[url] = text;
     }
-    expect(shown).toEqual({ [CREATE]: 'Tutorial: Create a class', [DETAIL]: 'Tutorial: Add a writing assignment' });
+    expect(shown).toEqual({ [CREATE]: 'Tutorial: Create a class', [DETAIL]: 'Tutorial: Add a writing assignment', [REVIEW]: 'menu' });
   });
 
-  it('keeps the review page without a button until its files are published, then shows both in a menu', async () => {
+  it('shows both tutorials of the review page in a menu, and no button while its files are not published', async () => {
     const label = await open('teacher');
-    expect(reviewFiles().map(t => t?.published)).withContext('not cleared for publication yet').toEqual([false, false]);
+    expect(reviewFiles().map(t => t?.published)).toEqual([true, true]);
+    reviewFiles().forEach(t => { t.published = false; });
     expect(await label(REVIEW)).toBeNull();
     reviewFiles().forEach(t => { t.published = true; });
     await label(CREATE);

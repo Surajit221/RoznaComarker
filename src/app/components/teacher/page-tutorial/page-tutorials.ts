@@ -19,9 +19,9 @@ export const TUTORIALS: Record<'createClass' | 'writingAssignment' | 'reviewWrit
   writingAssignment: { title: 'Add a writing assignment', file: 'rubrilo-writing-assignment-tutorial.html.txt',
     sha256: '2650951f56543a1611eb141be718a8b73bbd128c42ebb763de2904e614622938', published: true },
   reviewWriting: { title: 'Review a submission', file: 'rubrilo-review-writing-tutorial.html.txt',
-    sha256: 'f3a49b472f62dd9f4bae6f4270464dc6cc008897a34eaf07383e824db4ee7a91', published: false },
+    sha256: 'f3a49b472f62dd9f4bae6f4270464dc6cc008897a34eaf07383e824db4ee7a91', published: true },
   editCorrections: { title: 'Edit corrections', file: 'rubrilo-edit-corrections-tutorial.html.txt',
-    sha256: '41a81aa8687c19128d86e5e585aa40f8613916589930479f19bb819a971d74b7', published: false },
+    sha256: '41a81aa8687c19128d86e5e585aa40f8613916589930479f19bb819a971d74b7', published: true },
 };
 
 /** By full route pattern, not by address: /detail/student-profile/... must not match /detail/:slug. */
