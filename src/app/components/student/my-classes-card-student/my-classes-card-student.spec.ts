@@ -70,4 +70,8 @@ describe('MyClassesCardStudent', () => {
     expect(component.menuOpen).toBeFalse();
     expect(event.stopPropagation).toHaveBeenCalled();
   });
+
+  it('loads its banner only when the card comes near the screen', () => {
+    expect((fixture.nativeElement.querySelector('img[alt="class image"]') as HTMLImageElement).getAttribute('loading')).toBe('lazy');
+  });
 });

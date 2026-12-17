@@ -104,4 +104,12 @@ describe('MyClassesCard', () => {
     buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
     expect(buttons.map(button => button.textContent?.trim())).toEqual(['Restore Class']);
   });
+
+  it('loads its banner only when the card comes near the screen, on desktop and phone', () => {
+    const banner = () => fixture.nativeElement.querySelector('img[alt="class image"]') as HTMLImageElement;
+    expect(banner().getAttribute('loading')).toBe('lazy');
+    desktop = false; mobile = true;
+    fixture.detectChanges();
+    expect(banner().getAttribute('loading')).toBe('lazy');
+  });
 });
