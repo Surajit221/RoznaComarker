@@ -11,8 +11,6 @@
  * NOTE: html2canvas and jspdf must be installed:
  *   npm install html2canvas jspdf
  */
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
 import { triggerBlobDownload } from './file-download.util';
 
 export interface GeneratePdfOptions {
@@ -49,6 +47,9 @@ export async function generatePdfFromElement(
     pageBreakAvoidSelector,
     keepWithNextSelector,
   } = options;
+
+  // About 150 kB, needed only here: fetched when a PDF is made, not with every page (checked by scripts/qa-bundle.cjs).
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
 
   // Wait for any pending fonts before rasterizing so the PDF matches the UI.
   try {
