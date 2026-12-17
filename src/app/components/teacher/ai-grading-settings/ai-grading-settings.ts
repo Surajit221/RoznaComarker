@@ -7,6 +7,8 @@ import { DEFAULT_AI_GRADING_FORM } from '../../../utils/ai-grading';
 /** 'loading' until the plan is known; 'unknown' when it could not be read (the server still refuses a change it does not allow). */
 export type AiGradingAccess = 'loading' | 'allowed' | 'locked' | 'unknown';
 
+export const AI_GRADING_SETTINGS_INTRO = 'These settings apply to this assignment only. New grading uses them. After you change them, you can choose to re-evaluate submissions already graded; until then their marks stay as they are.';
+
 /**
  * "AI Grading" section of the writing and speaking assignment forms: correction strictness and detailed checks, for this assignment only.
  * The hosting form owns the group (built with aiGradingGroup) and sends it with aiGradingPayload. Changing the settings needs the Pro plan:
@@ -23,6 +25,7 @@ export class AiGradingSettings implements OnInit {
   @Input({ required: true }) group!: FormGroup;
   /** Prefix for element ids: a page can hold more than one form. */
   @Input() idPrefix = 'ai-grading';
+  readonly intro = AI_GRADING_SETTINGS_INTRO;
 
   private readonly accessService = inject(AiGradingAccessService);
   readonly access = signal<AiGradingAccess>('loading');

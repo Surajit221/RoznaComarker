@@ -36,6 +36,8 @@ export class SpeakingAssignmentForm implements OnInit, OnDestroy {
   @Output() created = new EventEmitter<BackendAssignment>();
   @Output() updated = new EventEmitter<BackendAssignment>();
   @Output() closed = new EventEmitter<void>();
+  /** After an edit that saved changed AI settings (the page then offers to re-evaluate submissions graded with the old ones). */
+  @Output() aiGradingSaved = new EventEmitter<string>();
 
   private readonly api = inject(SpeakingApiService);
   private readonly config = inject(AudioConfigService);
@@ -128,6 +130,7 @@ export class SpeakingAssignmentForm implements OnInit, OnDestroy {
         this.unsaved.clear(UNSAVED_KEY);
         if (guest.warn) this.showGuestOffWarning();
         this.updated.emit(saved);
+        if (aiGradingChanged) this.aiGradingSaved.emit(this.assignment._id);
       } else {
         const saved = await this.api.createSpeakingAssignment({ classId: this.classId || '', ...fields, rubricRef: this.rubric()?.id ?? null, aiGrading });
         this.unsaved.clear(UNSAVED_KEY);

@@ -81,6 +81,24 @@ describe('SpeakingAssignmentForm: AI grading', () => {
       .toEqual({ strictness: 'balanced', checks: { grammarSpelling: true, coherenceLogic: false, factChecking: false } });
   });
 
+  it('shows the settings text about re-evaluating marks already given', async () => {
+    await create(existing());
+    expect(dom().querySelector('[data-ai-grading-intro]')!.textContent).toContain('you can choose to re-evaluate submissions already graded');
+    expect(dom().textContent).not.toContain('A change applies to new grading');
+  });
+
+  it('edit: saving a changed setting emits aiGradingSaved for this assignment, on that save; an unchanged save emits nothing', async () => {
+    await create(existing());
+    const saved = jasmine.createSpy('aiGradingSaved');
+    component.aiGradingSaved.subscribe(saved);
+    api.updateSpeakingAssignment.and.resolveTo({ _id: 'a1' } as BackendAssignment);
+    await component.submit();
+    expect(saved).not.toHaveBeenCalled();
+    component.form.controls.aiGrading.patchValue({ strictness: 'strict' });
+    await component.submit();
+    expect(saved).toHaveBeenCalledOnceWith('a1');
+  });
+
   it('changing a setting back counts as clean', async () => {
     await create(existing());
     component.form.controls.aiGrading.patchValue({ strictness: 'friendly' });
@@ -108,5 +126,36 @@ describe('SpeakingAssignmentForm: AI grading', () => {
     await component.submit();
     fixture.detectChanges();
     expect(dom().querySelector('[role="alert"]')!.textContent).toContain('Custom AI grading settings need the Pro plan.');
+  });
+
+  // The page offers "Re-evaluate with the new AI settings?" only after an edit that sent a changed setting (aiGradingSaved).
+  it('edit: a saved change to the AI settings announces aiGradingSaved with the assignment id, after updated', async () => {
+    await create(existing());
+    const order: string[] = [];
+    component.updated.subscribe(() => order.push('updated'));
+    component.aiGradingSaved.subscribe((id: string) => order.push(`aiGradingSaved:${id}`));
+    component.form.controls.aiGrading.patchValue({ strictness: 'strict' });
+    api.updateSpeakingAssignment.and.resolveTo({ _id: 'a1' } as BackendAssignment);
+    await component.submit();
+    expect(order).toEqual(['updated', 'aiGradingSaved:a1']);
+  });
+
+  it('no aiGradingSaved for an edit without a settings change, a create, or a failed save', async () => {
+    await create(existing());
+    const saved = jasmine.createSpy('aiGradingSaved');
+    component.aiGradingSaved.subscribe(saved);
+    component.form.patchValue({ title: 'Describe your city' });
+    api.updateSpeakingAssignment.and.resolveTo({ _id: 'a1' } as BackendAssignment);
+    await component.submit();
+    component.form.controls.aiGrading.patchValue({ strictness: 'strict' });
+    api.updateSpeakingAssignment.and.rejectWith(new HttpErrorResponse({ status: 500 }));
+    await component.submit();
+    TestBed.resetTestingModule();
+    await create(); fill();
+    component.aiGradingSaved.subscribe(saved);
+    component.form.controls.aiGrading.patchValue({ strictness: 'strict' });
+    api.createSpeakingAssignment.and.resolveTo({ _id: 'a2' } as BackendAssignment);
+    await component.submit();
+    expect(saved).not.toHaveBeenCalled();
   });
 });

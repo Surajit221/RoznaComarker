@@ -1,0 +1,33 @@
+<!-- The backdrop click is a mouse shortcut for "Not now"; keyboard users have Escape and the "Not now" button (as the annotation confirm dialog). -->
+<!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+<dialog #dialog class="sr-dialog" [attr.aria-labelledby]="titleId" [attr.aria-describedby]="introId + (copy()?.warning ? ' ' + warningId : '')" aria-modal="true"
+  (cancel)="onCancelEvent($event)" (click)="onDialogClick($event)" (keydown)="onKeydown($event)" data-settings-reevaluation-dialog>
+  @if (isOpen() && copy(); as text) {
+    <div class="sr-dialog__card">
+      <h2 class="sr-dialog__title" [id]="titleId">{{ text.heading }}</h2>
+      <p class="sr-dialog__intro" [id]="introId" data-intro>{{ text.intro }}</p>
+      @if (text.warning) {
+        <p class="sr-dialog__warning" [id]="warningId" data-hidden-score-warning>
+          <i class="bx bx-error-circle" aria-hidden="true"></i><span>{{ text.warning }}</span>
+        </p>
+      }
+      <p class="sr-dialog__credits" data-credits>{{ text.credits }}</p>
+      <ul class="sr-dialog__details" data-details>
+        @for (line of text.details; track line) { <li>{{ line }}</li> }
+      </ul>
+      @if (text.offerInclude) {
+        <label class="sr-dialog__include" [for]="includeId">
+          <input type="checkbox" [id]="includeId" [checked]="includeReviewed()" [disabled]="busy()" (change)="toggleInclude($event)" data-include-reviewed />
+          <span>{{ includeLabel }}</span>
+        </label>
+      }
+      @if (shortfall(); as message) { <p class="sr-dialog__error" role="alert" data-shortfall>{{ message }}</p> }
+      @else if (error(); as message) { <p class="sr-dialog__error" role="alert" data-error>{{ message }}</p> }
+      <div class="sr-dialog__actions">
+        <button type="button" class="sr-dialog__button sr-dialog__button--secondary" data-not-now [disabled]="busy()" (click)="notNow()">Not now</button>
+        <button type="button" class="sr-dialog__button sr-dialog__button--primary" data-reevaluate-all [disabled]="!canConfirm()" [attr.aria-busy]="busy()"
+          (click)="confirm()">{{ busy() ? 'Starting…' : 'Re-evaluate all' }}</button>
+      </div>
+    </div>
+  }
+</dialog>

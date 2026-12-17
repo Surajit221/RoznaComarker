@@ -64,6 +64,8 @@ export class AssignmentForm implements OnDestroy {
   @Output() created = new EventEmitter<BackendAssignment>();
   @Output() updated = new EventEmitter<BackendAssignment>();
   @Output() closed = new EventEmitter<void>();
+  /** After an edit that saved changed AI settings (the page then offers to re-evaluate submissions graded with the old ones). */
+  @Output() aiGradingSaved = new EventEmitter<string>();
   device = inject(DeviceService);
   /** "Maximum drafts" is offered only when the backend has the draft limit on (fails closed). */
   draftLimit = inject(DraftLimitFeature);
@@ -359,6 +361,7 @@ export class AssignmentForm implements OnDestroy {
         else if (files.rubricNote) this.alert.showWarning('Assignment updated', files.rubricNote);
         else if (!files.applied) this.alert.showToast('Assignment updated successfully', 'success');
         this.updated.emit(updated);
+        if (payload.aiGrading !== undefined) this.aiGradingSaved.emit(this.assignment._id);
         this.closeDialog();
         return;
       }

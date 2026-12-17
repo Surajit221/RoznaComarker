@@ -336,13 +336,13 @@
     @if (speaking.step() === 'choice') { <app-assignment-type-choice [maxMinutes]="speaking.maxMinutes()" (chosen)="speaking.choose($event)"></app-assignment-type-choice> }
     @if (speaking.step() === 'speaking') {
     <app-speaking-assignment-form #modalSpeakingForm [classId]="classId" [assignment]="selectedAssignmentForEdit" (created)="onAssignmentCreated($event)"
-      (updated)="onAssignmentUpdated($event)" (closed)="requestCloseCreateAssignment('modal', 'cancel')"></app-speaking-assignment-form>
+      (updated)="onAssignmentUpdated($event)" (aiGradingSaved)="onAiGradingSaved($event)" (closed)="requestCloseCreateAssignment('modal', 'cancel')"></app-speaking-assignment-form>
     }
     <app-assignment-form #modalWritingForm [class.hidden]="speaking.hideWritingForm()"
       [classId]="classId"
       [assignment]="selectedAssignmentForEdit"
       (created)="onAssignmentCreated($event, modalWritingForm.rubricPostponed)"
-      (updated)="onAssignmentUpdated($event)"
+      (updated)="onAssignmentUpdated($event)" (aiGradingSaved)="onAiGradingSaved($event)"
       (closed)="requestCloseCreateAssignment('modal', 'cancel')"
     ></app-assignment-form>
     </div>
@@ -711,13 +711,13 @@
     @if (speaking.step() === 'choice') { <app-assignment-type-choice [maxMinutes]="speaking.maxMinutes()" (chosen)="speaking.choose($event)"></app-assignment-type-choice> }
     @if (speaking.step() === 'speaking') {
     <app-speaking-assignment-form #sheetSpeakingForm [classId]="classId" [assignment]="selectedAssignmentForEdit" (created)="onAssignmentCreated($event)"
-      (updated)="onAssignmentUpdated($event)" (closed)="requestCloseCreateAssignment('sheet', 'cancel')"></app-speaking-assignment-form>
+      (updated)="onAssignmentUpdated($event)" (aiGradingSaved)="onAiGradingSaved($event)" (closed)="requestCloseCreateAssignment('sheet', 'cancel')"></app-speaking-assignment-form>
     }
     <app-assignment-form #assignmentSheetForm [class.hidden]="speaking.hideWritingForm()"
       [classId]="classId"
       [assignment]="selectedAssignmentForEdit"
       (created)="onAssignmentCreated($event, assignmentSheetForm.rubricPostponed)"
-      (updated)="onAssignmentUpdated($event)"
+      (updated)="onAssignmentUpdated($event)" (aiGradingSaved)="onAiGradingSaved($event)"
       (closed)="requestCloseCreateAssignment('sheet', 'cancel')"
     ></app-assignment-form>
     </div>
@@ -842,3 +842,5 @@
   [classId]="classId"
   (closed)="onUploadWorkClosed($event)"
 ></app-upload-student-work-dialog>
+
+<app-settings-reevaluation-dialog></app-settings-reevaluation-dialog>

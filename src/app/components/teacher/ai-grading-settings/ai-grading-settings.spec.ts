@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { AiGradingAccessService } from '../../../services/ai-grading-access.service';
-import { AiGradingSettings, aiGradingGroup } from './ai-grading-settings';
+import { AI_GRADING_SETTINGS_INTRO, AiGradingSettings, aiGradingGroup } from './ai-grading-settings';
 
 @Component({
   standalone: true,
@@ -43,6 +43,15 @@ describe('AiGradingSettings', () => {
     expect(fact.disabled).toBeTrue();
     expect(fact.checked).toBeFalse();
     expect(Object.keys(fixture.componentInstance.group.getRawValue())).toEqual(['strictness', 'grammarSpelling', 'coherenceLogic']);
+  });
+
+  it('says that a change can be applied to marks already given by re-evaluating, not that they always stay', async () => {
+    await create(Promise.resolve(true));
+    const intro = dom().querySelector('[data-ai-grading-intro]')!;
+    expect(intro.textContent!.replace(/\s+/g, ' ').trim()).toBe(AI_GRADING_SETTINGS_INTRO);
+    expect(AI_GRADING_SETTINGS_INTRO).toBe('These settings apply to this assignment only. New grading uses them. After you change them, '
+      + 'you can choose to re-evaluate submissions already graded; until then their marks stay as they are.');
+    expect(dom().textContent).not.toContain('A change applies to new grading');
   });
 
   it('defaults: Balanced selected, grammar and coherence on', async () => {
