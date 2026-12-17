@@ -83,6 +83,17 @@ export type PayPalPlanPurchase = {
   entitlement?: { id: string; status: string; startsAt: string; endsAt: string };
 };
 
+/** The owner's unfinished plan checkout, as the server summarises it (no PayPal order id). */
+export interface PendingPlanCheckout {
+  attemptId: string;
+  planSlug: string;
+  billingPeriod: 'monthly' | 'annual';
+  amount: string;
+  currency: string;
+  status: string;
+  expiresAt: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SubscriptionApiService {
   constructor(private http: HttpClient) {}
@@ -146,6 +157,11 @@ export class SubscriptionApiService {
     const response = await firstValueFrom(this.http.post<BackendResponse<BillingQuote>>(`${this.getApiBaseUrl()}/billing/quote`,
       { planSlug, billingPeriod, ...(promoCode ? { promoCode } : {}) }));
     return response.data;
+  }
+  async getPendingPayPalPlanOrder(): Promise<PendingPlanCheckout | null> {
+    const resp = await firstValueFrom(this.http.get<BackendResponse<{ pendingCheckout: PendingPlanCheckout | null }>>(
+      `${this.getApiBaseUrl()}/subscription/paypal/orders/pending`));
+    return resp.data?.pendingCheckout ?? null;
   }
   async cancelPayPalPlanOrder(checkoutAttemptId: string): Promise<void> {
     await firstValueFrom(this.http.post(`${this.getApiBaseUrl()}/subscription/paypal/orders/cancel`, { checkoutAttemptId }));
