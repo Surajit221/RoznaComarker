@@ -250,4 +250,14 @@ describe('AdminAccounts', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await settle();
     expect(dom().querySelector('[data-dialog="history"]')).toBeNull();
   });
+
+  it('history: a role change the person made themselves has its own label', async () => {
+    api.audit.and.resolveTo([{ _id: 'a2', action: 'USER_ROLE_CHANGED_SELF', at: '2026-12-01T10:00:00.000Z', by: { _id: 'u1', email: 'ana.lima@example.com', displayName: 'Ana Lima' },
+      before: { role: 'student' }, after: { role: 'teacher' }, reason: null }]);
+    await press('ana.lima@example.com', 'history');
+    const content = dom().querySelector<HTMLElement>('[data-dialog="history"]')!.textContent!;
+    expect(content).toContain('Role changed by the account owner');
+    expect(content).toContain('student → teacher');
+    expect(content).not.toContain('USER_ROLE_CHANGED_SELF');
+  });
 });

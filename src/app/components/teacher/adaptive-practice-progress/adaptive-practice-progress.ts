@@ -2,9 +2,16 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, Inpu
 import { CommonModule } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AdaptivePracticeApiService } from '../../../api/adaptive-practice-api.service';
-import type { TeacherAdaptiveAttempt, TeacherAdaptiveProgressResponse, TeacherAdaptiveSkill } from './adaptive-practice-progress.types';
+import type { TeacherAdaptiveAttempt, TeacherAdaptiveNotice, TeacherAdaptiveProgressResponse, TeacherAdaptiveSkill } from './adaptive-practice-progress.types';
 
 interface HistoryState { open: boolean; loading: boolean; error: string; attempts: readonly TeacherAdaptiveAttempt[]; page: number; hasMore: boolean; }
+
+const NOTICES: Readonly<Record<TeacherAdaptiveNotice, string>> = {
+  failed: 'The student tried to create practice, but it failed. They can try again from their page.',
+  'failed-reassessed': 'The last attempt failed. The assessment has changed since, so the student can create new practice.',
+  'assessment-stale': 'The assessment is out of date. Re-evaluate it so the student can create practice.',
+  'earlier-version': 'This practice session was generated from an earlier assessment version.'
+};
 
 @Component({ selector: 'app-adaptive-practice-progress', imports: [CommonModule], templateUrl: './adaptive-practice-progress.html', styleUrl: './adaptive-practice-progress.css', changeDetection: ChangeDetectionStrategy.OnPush })
 export class AdaptivePracticeProgress {
@@ -17,6 +24,12 @@ export class AdaptivePracticeProgress {
   }
   get submissionId(): string { return this.submissionIdValue; }
   loading = false; error = ''; progress: TeacherAdaptiveProgressResponse | null = null; histories: Readonly<Record<string, HistoryState>> = {};
+  /** One sentence at most. A server that does not send a notice yet (undefined) gets the closest one from the state. */
+  notice(data: TeacherAdaptiveProgressResponse): string {
+    const name = data.notice === undefined
+      ? data.state === 'failed' ? 'failed' : data.sourceStatus === 'outdated' ? 'earlier-version' : null : data.notice;
+    return name ? NOTICES[name] : '';
+  }
   toggleHistory(skill: TeacherAdaptiveSkill): void {
     const current = this.histories[skill.activityId] || this.emptyHistory();
     const open = !current.open; this.histories = { ...this.histories, [skill.activityId]: { ...current, open } };

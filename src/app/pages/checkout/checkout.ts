@@ -4,7 +4,7 @@ import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { BackendPlan } from '../../api/plans-api.service';
-import { SubscriptionApiService, BillingQuote } from '../../api/subscription-api.service';
+import { SubscriptionApiService, BillingQuote, type PendingPlanCheckout } from '../../api/subscription-api.service';
 import { billingFailure } from '../../api/billing-admin-api.service';
 import {
   billingIntervalUnit,
@@ -19,6 +19,16 @@ import {
   type PayPalOnApproveActions,
   type PayPalSdkConfig,
 } from '../../services/paypal-sdk-loader.service';
+
+const GENERIC_CHECKOUT_ERROR = 'Secure checkout is temporarily unavailable. Please try again.';
+/** Create-order refusals whose server message is shown as is. */
+const SHOWN_CREATE_FAILURES = ['BILLING_QUOTE_EXPIRED', 'BILLING_QUOTE_CHANGED', 'LEGACY_SUBSCRIPTION_ACTIVE'];
+
+function isPendingCheckout(value: unknown): value is PendingPlanCheckout {
+  const item = value as PendingPlanCheckout | null;
+  return !!item && typeof item === 'object' && typeof item.attemptId === 'string' && typeof item.planSlug === 'string' &&
+    typeof item.amount === 'string' && typeof item.currency === 'string';
+}
 
 @Component({
   selector: 'app-checkout',
@@ -48,6 +58,14 @@ export class CheckoutComponent implements OnInit, OnDestroy {
   paypalButtonEligible = false;
   cardButtonEligible = false;
   paypalCheckoutAttemptId: string | null = null;
+  /** Another unfinished checkout holds this account's checkout slot. */
+  pendingCheckout: PendingPlanCheckout | null = null;
+  cancellingPending = false;
+  pendingCancelRefused = false;
+  pendingCancelMessage = '';
+  noticeMessage = '';
+  private createFailureShown = false;
+  private popupCancelPromise: Promise<void> | null = null;
   private paypalButtons: PayPalButtonInstance[] = [];
   private paypalSdkConfig?: PayPalSdkConfig;
   private paypalOrderCreatePromise: Promise<string> | null = null;
@@ -74,7 +92,7 @@ export class CheckoutComponent implements OnInit, OnDestroy {
 
   get canShowPayment(): boolean {
     const amount = this.quote?.finalAmount;
-    return !this.loading && !this.billingConflict && !this.errorMessage && !!this.quote &&
+    return !this.loading && !this.billingConflict && !this.errorMessage && !this.pendingCheckout && !!this.quote &&
       typeof amount === 'string' && Number.isFinite(Number(amount)) && Number(amount) > 0;
   }
 
@@ -91,7 +109,9 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     this.loading = true;
     this.errorMessage = '';
     this.billingConflict = false;
-    this.quote = null;
+    this.pendingCheckout = null;
+    // A started order keeps its locked quote, so Try Again can show the buttons again.
+    if (!this.orderStarted) this.quote = null;
     try {
       this.embeddedCheckout?.destroy?.();
       this.embeddedCheckout = undefined;
@@ -100,6 +120,23 @@ export class CheckoutComponent implements OnInit, OnDestroy {
       if (this.plan.paymentProvider !== 'paypal') throw new Error('CHECKOUT_UNAVAILABLE');
       this.paymentProvider = 'paypal';
       this.paypalCheckoutAttemptId = checkoutAttemptId;
+      const pending = await this.readPendingCheckout();
+      if (pending && pending.attemptId !== checkoutAttemptId) {
+        this.showPendingCheckout(pending);
+        return;
+      }
+      // The server holds nothing for this started order (cancelled or expired): start afresh.
+      if (this.orderStarted && pending === null) this.resetOrder(globalThis.crypto.randomUUID());
+      // Never reopen an existing PayPal order: release it (the server refuses once capture started).
+      if (this.orderStarted && pending?.status === 'approval_pending') {
+        try {
+          await this.subscriptions.cancelPayPalPlanOrder(checkoutAttemptId);
+        } catch (error: unknown) {
+          this.errorMessage = billingFailure(error).message || GENERIC_CHECKOUT_ERROR;
+          return;
+        }
+        this.resetOrder(globalThis.crypto.randomUUID());
+      }
       if (!this.orderStarted) this.quote = await this.subscriptions.getBillingQuote(this.planCode, this.billingPeriod, this.promoCode.trim() || undefined);
     } catch (err: any) {
       const code = err?.error?.code;
@@ -115,7 +152,7 @@ export class CheckoutComponent implements OnInit, OnDestroy {
           ? 'You already have paid plan coverage scheduled after your current plan. This upgrade cannot be calculated safely without changing that prepaid coverage.'
           : err.error.message || 'This plan change requires billing review.';
       } else {
-        this.errorMessage = 'Secure checkout is temporarily unavailable. Please try again.';
+        this.errorMessage = GENERIC_CHECKOUT_ERROR;
       }
     } finally {
       if (sequence === this.initializationSequence) this.loading = false;
@@ -142,20 +179,28 @@ export class CheckoutComponent implements OnInit, OnDestroy {
         fundingSource,
         createOrder: async () => {
           if (this.paypalOrderCreatePromise) return this.paypalOrderCreatePromise;
+          this.createFailureShown = false;
+          this.noticeMessage = '';
           if (!this.quote || this.quoting || (!this.orderStarted && new Date(this.quote.expiresAt).getTime() <= Date.now())) {
             this.errorMessage = 'Refresh the price quote before paying.';
+            this.createFailureShown = true;
             throw new Error('BILLING_QUOTE_EXPIRED');
           }
           this.orderStarted = true;
           this.paypalOrderCreatePromise = (async () => {
-            const created = await this.subscriptions.createPayPalPlanOrder(
-              this.planCode,
-              this.paypalCheckoutAttemptId!,
-              this.billingPeriod,
-              this.quote!.quoteId,
-            );
-            if (!created.orderId) throw new Error('PAYPAL_ORDER_ID_MISSING');
-            return created.orderId;
+            try {
+              const created = await this.subscriptions.createPayPalPlanOrder(
+                this.planCode,
+                this.paypalCheckoutAttemptId!,
+                this.billingPeriod,
+                this.quote!.quoteId,
+              );
+              if (!created.orderId) throw new Error('PAYPAL_ORDER_ID_MISSING');
+              return created.orderId;
+            } catch (error: unknown) {
+              this.handleCreateFailure(error);
+              throw error;
+            }
           })().finally(() => {
             this.paypalOrderCreatePromise = null;
           });
@@ -238,11 +283,15 @@ export class CheckoutComponent implements OnInit, OnDestroy {
           });
           return this.paypalCapturePromise;
         },
-        onCancel: () => {
-          this.errorMessage = 'Payment approval was cancelled. Your plan has not changed.';
-        },
+        onCancel: () => this.cancelAfterPopupClosed(),
         onError: () => {
-          this.errorMessage = 'Secure checkout is temporarily unavailable. Please try again.';
+          // createOrder already showed a known refusal (or the unfinished-checkout panel).
+          if (this.createFailureShown) {
+            this.createFailureShown = false;
+          } else {
+            this.errorMessage = GENERIC_CHECKOUT_ERROR;
+          }
+          this.cdr.detectChanges();
         },
       });
       const paypal = sdk.Buttons(options(sdk.FUNDING.PAYPAL));
@@ -259,11 +308,109 @@ export class CheckoutComponent implements OnInit, OnDestroy {
         ...(this.cardButtonEligible ? [card.render('#paypal-subscription-card-button')] : []),
       ]);
       if (!this.paypalButtonEligible && !this.cardButtonEligible)
-        this.errorMessage = 'Secure checkout is temporarily unavailable. Please try again.';
+        this.errorMessage = GENERIC_CHECKOUT_ERROR;
     } catch {
-      this.errorMessage = 'Secure checkout is temporarily unavailable. Please try again.';
+      this.errorMessage = GENERIC_CHECKOUT_ERROR;
       this.cdr.detectChanges();
     }
+  }
+  /** A 4xx from create means the server made no order for this attempt; a 5xx may have, so keep it. */
+  private handleCreateFailure(error: unknown): void {
+    if (!(error instanceof HttpErrorResponse) || error.status < 400 || error.status >= 500) return;
+    const { code, message } = billingFailure(error);
+    this.resetOrder(null);
+    if (code === 'BILLING_CHECKOUT_PENDING') {
+      this.createFailureShown = true;
+      const pending: unknown = error.error?.pendingCheckout;
+      if (isPendingCheckout(pending)) this.showPendingCheckout(pending);
+      else this.errorMessage = message || 'Finish or cancel the existing plan checkout first.';
+    } else if (code && SHOWN_CREATE_FAILURES.includes(code) && message) {
+      this.createFailureShown = true;
+      this.errorMessage = message;
+    }
+    this.cdr.detectChanges();
+  }
+  private resetOrder(attemptId: string | null): void {
+    this.orderStarted = false;
+    this.paypalCheckoutAttemptId = attemptId;
+  }
+  private async readPendingCheckout(): Promise<PendingPlanCheckout | null | undefined> {
+    // undefined = unknown. The server lock still guards create, and its 409 shows the panel.
+    try {
+      const pending = await this.subscriptions.getPendingPayPalPlanOrder();
+      return isPendingCheckout(pending) ? pending : null;
+    } catch {
+      return undefined;
+    }
+  }
+  private showPendingCheckout(pending: PendingPlanCheckout): void {
+    // canShowPayment is now false, so the buttons leave the page; initializeCheckout releases the SDK.
+    this.resetOrder(null);
+    this.pendingCheckout = pending;
+    this.pendingCancelRefused = false;
+    this.pendingCancelMessage = '';
+    this.noticeMessage = '';
+  }
+  pendingCheckoutLabel(pending: PendingPlanCheckout): string {
+    const name = pending.planSlug.split(/[_-]+/).filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+    return `${name} (${pending.billingPeriod})`;
+  }
+  async cancelPendingCheckout(): Promise<void> {
+    const pending = this.pendingCheckout;
+    if (!pending || this.cancellingPending || this.pendingCancelRefused) return;
+    this.cancellingPending = true;
+    this.pendingCancelMessage = '';
+    try {
+      await this.subscriptions.cancelPayPalPlanOrder(pending.attemptId);
+    } catch (error: unknown) {
+      // Refused (capture started, under review): keep the checkout and do not offer the same action again.
+      this.pendingCancelRefused = error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500;
+      this.pendingCancelMessage = billingFailure(error).message ||
+        'This checkout could not be cancelled. Please try again later.';
+      return;
+    } finally {
+      this.cancellingPending = false;
+      this.cdr.detectChanges();
+    }
+    this.pendingCheckout = null;
+    this.resetOrder(null);
+    await this.retry();
+    if (this.canShowPayment) this.noticeMessage = 'The unfinished checkout was cancelled. You can pay now.';
+    this.cdr.detectChanges();
+  }
+  /** Popup closed: release the server attempt so the next click starts a new one. */
+  private cancelAfterPopupClosed(): Promise<void> {
+    this.popupCancelPromise ??= (async () => {
+      const attemptId = this.paypalCheckoutAttemptId;
+      if (!attemptId || !this.orderStarted || this.paypalSubmitting) {
+        this.noticeMessage = 'Payment approval was cancelled. Your plan has not changed.';
+        return;
+      }
+      this.quoting = true;
+      try {
+        try {
+          await this.subscriptions.cancelPayPalPlanOrder(attemptId);
+        } catch (error: unknown) {
+          this.errorMessage = billingFailure(error).message ||
+            'This checkout could not be cancelled. Check this payment before paying again.';
+          return;
+        }
+        this.resetOrder(globalThis.crypto.randomUUID());
+        try {
+          // Keep the shown quote until the fresh one arrives, so the buttons stay mounted.
+          this.quote = await this.subscriptions.getBillingQuote(this.planCode, this.billingPeriod, this.promoCode.trim() || undefined);
+        } catch {
+          this.errorMessage = GENERIC_CHECKOUT_ERROR;
+          return;
+        }
+        this.noticeMessage = 'Payment approval was cancelled. Your plan has not changed. You can pay again.';
+      } finally {
+        this.quoting = false;
+        this.cdr.detectChanges();
+      }
+    })().finally(() => { this.popupCancelPromise = null; });
+    return this.popupCancelPromise;
   }
   private captureErrorCode(error: unknown): string | null {
     if (!(error instanceof HttpErrorResponse)) return null;

@@ -71,6 +71,18 @@ describe('TokenizedTranscript canonical separators', () => {
     component.ngOnChanges({ ocrWords: new SimpleChange(null, component.ocrWords, true) });
     expect(component.tokens.map((token) => token.kind === 'word' ? token.word.text : token.value).join('')).toBe('Hello, world!');
   });
+
+  it('"Hide error suggestions": a marked word without suggestedText stays marked, its tip has the code and message and no "Suggestion:" line', () => {
+    const component = new TokenizedTranscript();
+    component.ocrWords = [{ id: '1', text: 'park', bbox: null, separatorBefore: '' }];
+    component.annotations = [{ _id: 'c', submissionId: 's', wordIds: ['1'], symbol: 'WC', message: 'Choose a more precise word.', source: 'AI', editable: false }];
+    component.ngOnChanges({ ocrWords: new SimpleChange(null, component.ocrWords, true), annotations: new SimpleChange(null, component.annotations, true) });
+    expect(component.getWordAnnotations('1').length).toBe(1);
+    expect(component.getTooltipText('1')).toBe('WC - Choose a more precise word.');
+    component.annotations = [{ ...component.annotations[0], suggestedText: 'media' }];
+    component.ngOnChanges({ annotations: new SimpleChange(null, component.annotations, false) });
+    expect(component.getTooltipText('1')).toBe('WC - Choose a more precise word.\nSuggestion: media');   // positive control: setting off
+  });
 });
 
 describe('TokenizedTranscript tooltip stability', () => {

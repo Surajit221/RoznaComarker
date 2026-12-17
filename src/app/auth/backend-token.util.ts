@@ -35,6 +35,16 @@ export function readUsableBackendJwt(): string | null {
   return null;
 }
 
+/** The signed-in account's id from the stored backend token (`sub`, or `id` in tokens without it), or null without a usable token.
+ *  The one place that says whose data this tab may show: cache keys, late-answer checks and AccountScope all read it. */
+export function backendAccountId(): string | null {
+  const token = readStorage('backend_jwt'); // read only: unlike readUsableBackendJwt, never removes the stored token
+  if (!isBackendJwtUsable(token)) return null;
+  const payload = decodeBackendJwt(token);
+  const id = payload?.sub || payload?.id;
+  return typeof id === 'string' && id.trim() ? id : null;
+}
+
 export function clearPrivateAuthStorage(): void {
   for (const key of ['backend_jwt', 'token', 'authToken', 'role', 'intended_role', 'preferred_role']) removeStorage(key);
   for (const key of ['token', 'authToken']) removeStorage(key, 'sessionStorage');

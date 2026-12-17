@@ -35,9 +35,9 @@ export class UnsavedWorkRegistry {
   }
 
   /** The user is about to leave (route change, another submission): true when nothing is unsaved or they agreed to discard it. */
-  confirmLeave(): boolean {
+  confirmLeave(question?: string): boolean {
     if (!this.hasWork()) return true;
-    const message = [...this.keys()].map(key => this.messages.get(key)).find(Boolean)
+    const message = question || [...this.keys()].map(key => this.messages.get(key)).find(Boolean)
       || 'You have unsaved changes to corrections. Leave and discard them?';
     if (!this.document.defaultView?.confirm(message)) return false;
     for (const key of [...this.keys()]) this.clear(key);

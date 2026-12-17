@@ -1,14 +1,17 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { CanActivate, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { decodeBackendJwt, readUsableBackendJwt } from './backend-token.util';
+import { SessionEnd } from '../core/account-scope/session-end';
 
 @Injectable({ providedIn: 'root' })
 export class TeacherGuard implements CanActivate {
+  private readonly sessionEnd = inject(SessionEnd);
   constructor(private router: Router) {}
 
   canActivate(_route: unknown, state: RouterStateSnapshot): boolean | UrlTree {
     const token = readUsableBackendJwt();
     if (!token) {
+      if (this.sessionEnd.check()) return false;
       return this.buildLoginRedirectTree(state.url);
     }
 

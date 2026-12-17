@@ -1,7 +1,9 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, inject } from '@angular/core';
 import { CreditsApiService, type AssessmentCreditWallet } from '../api/credits-api.service';
 import { SubscriptionApiService, type BackendMySubscription } from '../api/subscription-api.service';
 import { InstitutionApiService, type InstitutionContext } from '../api/institution-api.service';
+import { backendAccountId } from '../auth/backend-token.util';
+import { AccountScope } from '../core/account-scope/account-scope';
 
 @Injectable({ providedIn: 'root' })
 export class AccountStateService {
@@ -19,33 +21,56 @@ export class AccountStateService {
   private creditsRequest: Promise<AssessmentCreditWallet | null> | null = null;
   private institutionRequest: Promise<InstitutionContext | null> | null = null;
 
-  constructor(private subscriptions: SubscriptionApiService, private credits: CreditsApiService, private institutions: InstitutionApiService) {}
+  constructor(private subscriptions: SubscriptionApiService, private credits: CreditsApiService, private institutions: InstitutionApiService) {
+    inject(AccountScope).onReset(() => this.reset());
+  }
+
+  /** Another account signed in (or none): nothing of the previous one stays in the header, and running answers are ignored. */
+  reset(): void {
+    this.subscription.set(null); this.wallet.set(null); this.institution.set(null);
+    this.subscriptionLoading.set(false); this.creditsLoading.set(false); this.subscriptionError.set(false); this.creditsError.set(false);
+    this.subscriptionRefreshedAt = 0; this.creditsRefreshedAt = 0; this.institutionRefreshedAt = 0;
+    this.subscriptionRequest = null; this.creditsRequest = null; this.institutionRequest = null;
+  }
 
   refreshInstitution(): Promise<InstitutionContext | null> {
     if (this.institutionRequest) return this.institutionRequest;
-    this.institutionRequest = this.institutions.getMine().then(value => { this.institution.set(value); this.institutionRefreshedAt = Date.now(); return value; })
-      .catch(() => this.institution()).finally(() => { this.institutionRequest = null; });
-    return this.institutionRequest;
+    const account = backendAccountId(); // an answer that arrives after the account changed is dropped
+    const request: Promise<InstitutionContext | null> = this.institutions.getMine()
+      .then(value => { if (backendAccountId() !== account) return this.institution(); this.institution.set(value); this.institutionRefreshedAt = Date.now(); return value; })
+      .catch(() => this.institution()).finally(() => { if (this.institutionRequest === request) this.institutionRequest = null; });
+    this.institutionRequest = request;
+    return request;
   }
 
   refreshSubscription(): Promise<BackendMySubscription | null> {
     if (this.subscriptionRequest) return this.subscriptionRequest;
     this.subscriptionLoading.set(true);
-    this.subscriptionRequest = this.subscriptions.getMySubscription()
-      .then((value) => { this.subscription.set(value); this.subscriptionError.set(false); this.subscriptionRefreshedAt = Date.now(); return value; })
-      .catch(() => { this.subscriptionError.set(true); return this.subscription(); })
-      .finally(() => { this.subscriptionLoading.set(false); this.subscriptionRequest = null; });
-    return this.subscriptionRequest;
+    const account = backendAccountId();
+    const request: Promise<BackendMySubscription | null> = this.subscriptions.getMySubscription()
+      .then((value) => {
+        if (backendAccountId() !== account) return this.subscription();
+        this.subscription.set(value); this.subscriptionError.set(false); this.subscriptionRefreshedAt = Date.now(); return value;
+      })
+      .catch(() => { if (backendAccountId() === account) this.subscriptionError.set(true); return this.subscription(); })
+      .finally(() => { if (this.subscriptionRequest === request) { this.subscriptionLoading.set(false); this.subscriptionRequest = null; } });
+    this.subscriptionRequest = request;
+    return request;
   }
 
   refreshCredits(): Promise<AssessmentCreditWallet | null> {
     if (this.creditsRequest) return this.creditsRequest;
     this.creditsLoading.set(true);
-    this.creditsRequest = this.credits.getWallet()
-      .then((value) => { this.wallet.set(value); this.creditsError.set(false); this.creditsRefreshedAt = Date.now(); return value; })
-      .catch(() => { this.creditsError.set(true); return this.wallet(); })
-      .finally(() => { this.creditsLoading.set(false); this.creditsRequest = null; });
-    return this.creditsRequest;
+    const account = backendAccountId();
+    const request: Promise<AssessmentCreditWallet | null> = this.credits.getWallet()
+      .then((value) => {
+        if (backendAccountId() !== account) return this.wallet();
+        this.wallet.set(value); this.creditsError.set(false); this.creditsRefreshedAt = Date.now(); return value;
+      })
+      .catch(() => { if (backendAccountId() === account) this.creditsError.set(true); return this.wallet(); })
+      .finally(() => { if (this.creditsRequest === request) { this.creditsLoading.set(false); this.creditsRequest = null; } });
+    this.creditsRequest = request;
+    return request;
   }
 
   refreshSubscriptionIfStale(maxAgeMs = 30_000): Promise<BackendMySubscription | null> {

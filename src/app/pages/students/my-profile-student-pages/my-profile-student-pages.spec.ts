@@ -23,4 +23,15 @@ describe('MyProfileStudentPages', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('the Account type texts are true: classes and submissions do not stop a role change', () => {
+    component.activeTab = 'security';
+    for (const desktop of [true, false]) {   // the page has a desktop copy and a phone copy
+      component.device = { isDesktop: () => desktop, isTablet: () => false, isMobile: () => !desktop } as unknown as MyProfileStudentPages['device'];
+      fixture.componentRef.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+      const texts = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-role-section] p')].map(p => (p.textContent || '').replace(/\s+/g, ' ').trim());
+      expect(texts).withContext(desktop ? 'desktop' : 'phone').toEqual(['Your account is a student account. You can switch between student and teacher yourself.']);
+    }
+  });
 });

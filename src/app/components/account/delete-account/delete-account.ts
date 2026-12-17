@@ -19,8 +19,8 @@ const NOT_CHANGED = 'Your account could not be deleted. Nothing was changed. Ple
 
 /**
  * Bug 2: "Delete Account" on the student and teacher profile pages. Soft delete (GET/POST /api/users/me/deletion): the account is turned off
- * and signed out everywhere; work and grades are kept; an admin can restore it. Asks the server first what stops it (a teacher's active
- * classes, a renewing subscription) and shows the counts; otherwise the person types DELETE. On success it signs out and the login page
+ * and signed out everywhere; work and grades are kept; an admin can restore it. Asks the server first what stops it (active classes the
+ * person owns, also as a former teacher; a renewing subscription) and shows the counts; otherwise the person types DELETE. On success it signs out and the login page
  * says the account was deleted. Text by interpolation only.
  */
 @Component({
@@ -47,7 +47,7 @@ const NOT_CHANGED = 'Your account could not be deleted. Nothing was changed. Ple
             <ul>
               @if (role() === 'admin') { <li>Admin accounts are managed on the Accounts page.</li> }
               @if (blockers().activeClasses) {
-                <li data-blocker="classes">You have {{ blockers().activeClasses }} active class{{ blockers().activeClasses === 1 ? '' : 'es' }}. Archive {{ blockers().activeClasses === 1 ? 'it' : 'them' }} on My Classes first.</li>
+                <li data-blocker="classes">You have {{ blockers().activeClasses }} active class{{ blockers().activeClasses === 1 ? '' : 'es' }}. {{ role() === 'student' ? 'Change your role back to teacher and archive' : 'Archive' }} {{ blockers().activeClasses === 1 ? 'it' : 'them' }} on My Classes first.</li>
               }
               @if (blockers().paidSubscription) {
                 <li data-blocker="subscription">Your subscription still renews. Cancel it first; the rest of the paid period is simply not used.</li>

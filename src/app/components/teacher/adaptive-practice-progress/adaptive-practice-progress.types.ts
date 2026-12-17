@@ -1,5 +1,7 @@
 export type TeacherAdaptiveState = 'not-started' | 'generating' | 'in-progress' | 'completed' | 'failed';
 export type TeacherAdaptiveSourceStatus = 'current' | 'outdated';
+/** The one thing the teacher should know about this practice (decided by the server), or null. */
+export type TeacherAdaptiveNotice = 'failed' | 'failed-reassessed' | 'assessment-stale' | 'earlier-version';
 
 export interface TeacherAdaptiveSummary {
   totalActivities: number; improvedActivities: number; progressPercentage: number;
@@ -11,7 +13,7 @@ export interface TeacherAdaptiveSkill {
   bestScore: number | null; improved: boolean; lastAttemptAt: string | null;
 }
 export interface TeacherAdaptiveProgressResponse {
-  state: TeacherAdaptiveState; sourceStatus: TeacherAdaptiveSourceStatus; submissionId: string; sessionId: string | null;
+  state: TeacherAdaptiveState; sourceStatus: TeacherAdaptiveSourceStatus; notice?: TeacherAdaptiveNotice | null; submissionId: string; sessionId: string | null;
   summary: TeacherAdaptiveSummary; skills: readonly TeacherAdaptiveSkill[];
 }
 export interface TeacherAdaptiveAttempt {

@@ -902,7 +902,8 @@ describe('MySubmissionPage', () => {
       fixture.detectChanges();
       expect(component.suggestionsHidden).toBeTrue();
       expect(note()!.getAttribute('role')).toBe('note');
-      expect(note()!.textContent).toContain('Error suggestions hidden by your teacher');
+      expect(note()!.textContent).toContain('Suggested corrections hidden by your teacher');
+      expect(note()!.textContent).toContain('You can still see the marked errors and what to improve.');
       expect(note()!.textContent).toContain('Your score and feedback are not affected.');
     }
     // Above both views: the uploaded file (marks drawn on the image) as well as the transcribed text.

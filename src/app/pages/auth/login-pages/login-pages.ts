@@ -7,7 +7,7 @@ import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.se
 import { AlertService } from '../../../services/alert.service';
 import { DeviceService } from '../../../services/device.service';
 import { ACCOUNT_BLOCKED_MESSAGE, ACCOUNT_DELETED_MESSAGE, DELETED_ACCOUNT_EMAIL_MESSAGE, ROLE_CHANGED_MESSAGE, AuthErrorContext, authErrorMessage,
-  isAccountBlockedError } from '../../../auth/auth-error.util';
+  isAccountBlockedError, SESSION_EXPIRED_MESSAGE, ACCOUNT_CHANGED_MESSAGE } from '../../../auth/auth-error.util';
 import { isQrJoinUrl, safeInternalReturnUrl } from '../../../auth/safe-return-url';
 
 @Component({ selector: 'app-login-pages', imports: [CommonModule, ReactiveFormsModule],
@@ -42,6 +42,8 @@ export class LoginPages implements OnInit {
   readonly accountDeletedMessage = ACCOUNT_DELETED_MESSAGE;
   /** Shown after the person changed their own role (?account=role-changed). */
   roleChanged = false;
+  /** Why the session ended (?session=expired|changed, set by SessionEnd); null on a normal visit. */
+  sessionMessage: string | null = null;
   readonly roleChangedMessage = ROLE_CHANGED_MESSAGE;
 
   async ngOnInit(): Promise<void> {
@@ -50,6 +52,8 @@ export class LoginPages implements OnInit {
     this.accountBlocked = this.route.snapshot.queryParamMap.get('account') === 'blocked';
     this.accountDeleted = this.route.snapshot.queryParamMap.get('account') === 'deleted';
     this.roleChanged = this.route.snapshot.queryParamMap.get('account') === 'role-changed';
+    const session = this.route.snapshot.queryParamMap.get('session');
+    this.sessionMessage = session === 'expired' ? SESSION_EXPIRED_MESSAGE : session === 'changed' ? ACCOUNT_CHANGED_MESSAGE : null;
     try {
       const qrReturn = this.returnUrl();
       if (isQrJoinUrl(qrReturn)) {

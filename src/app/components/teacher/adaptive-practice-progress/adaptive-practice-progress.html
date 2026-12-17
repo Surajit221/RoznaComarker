@@ -7,10 +7,9 @@
     @if (loading) { <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div><span class="sr-only" role="status">Loading adaptive practice progress</span> }
     @if (error) { <p class="message message--error" role="alert">{{ error }}</p> }
     @if (!loading && !error && progress; as data) {
-      @if (data.sourceStatus === 'outdated') { <p class="source-warning">This practice session was generated from an earlier assessment version.</p> }
-      @if (data.state === 'not-started') { <p class="message">The student has not started adaptive practice yet.</p> }
+      @if (notice(data); as text) { <p class="source-warning">{{ text }}</p> }
+      @if (data.state === 'not-started' && !notice(data)) { <p class="message">The student has not started adaptive practice yet.</p> }
       @if (data.state === 'generating') { <p class="message">The student’s adaptive practice is being prepared.</p> }
-      @if (data.state === 'failed') { <p class="message message--warning">Adaptive practice could not be prepared.</p> }
       @if (data.state === 'in-progress' || data.state === 'completed') {
         <div class="summary">
           <div class="progress"><div><span>Overall practice progress</span><strong>{{ data.summary.progressPercentage }}%</strong></div><div class="progress__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="data.summary.progressPercentage"><span [style.width.%]="data.summary.progressPercentage"></span></div></div>

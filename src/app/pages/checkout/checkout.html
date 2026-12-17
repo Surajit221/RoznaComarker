@@ -41,9 +41,22 @@
     <article class="card payment">
       <h2>Secure Checkout</h2>
       @if (loading) { <div class="state" aria-live="polite"><span class="spinner"></span>Preparing secure checkout…</div> }
-      @if (billingConflict) {
+      @if (pendingCheckout; as pending) {
+        <div class="error conflict pending-checkout" role="alert">
+          <h3>Unfinished checkout</h3>
+          <p>You have an unfinished checkout for {{ pendingCheckoutLabel(pending) }}, {{ pending.currency }} {{ pending.amount }}.</p>
+          @if (pendingCancelMessage) { <p class="pending-checkout__message">{{ pendingCancelMessage }}</p> }
+          <div class="conflict-actions">
+            @if (!pendingCancelRefused) {
+              <button type="button" class="pending-checkout__cancel" (click)="cancelPendingCheckout()" [disabled]="cancellingPending">{{ cancellingPending ? 'Cancelling…' : 'Cancel it and start again' }}</button>
+            }
+            <a routerLink="/pricing">Return to Pricing</a>
+          </div>
+        </div>
+      } @else if (billingConflict) {
         <div class="error conflict" role="alert"><h3>Upcoming paid plan already scheduled</h3><p>{{ errorMessage }}</p><div class="conflict-actions"><a routerLink="/teacher/dashboard">View My Plan</a><a routerLink="/pricing">Return to Pricing</a></div></div>
       } @else if (errorMessage) { <div class="error" role="alert">{{ errorMessage }}<button type="button" (click)="retry()">Try Again</button><a routerLink="/pricing">Return to Pricing</a></div> }
+      <p class="checkout-notice" aria-live="polite">{{ noticeMessage }}</p>
       @if(canShowPayment && paymentProvider==='paypal'){
         <section class="paypal-methods" aria-labelledby="paypal-method-title">
           <h3 id="paypal-method-title">Payment methods</h3>

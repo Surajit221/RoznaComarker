@@ -4,10 +4,12 @@ import { JoinIntentService } from '../services/join-intent.service';
 import { decodeBackendJwt, readUsableBackendJwt } from './backend-token.util';
 import { AuthService } from './auth.service';
 import { isQrJoinUrl } from './safe-return-url';
+import { SessionEnd } from '../core/account-scope/session-end';
 
 @Injectable({ providedIn: 'root' })
 export class StudentGuard implements CanActivate {
   private injector = inject(Injector);
+  private readonly sessionEnd = inject(SessionEnd);
   constructor(
     private router: Router,
     private joinIntent: JoinIntentService
@@ -17,6 +19,7 @@ export class StudentGuard implements CanActivate {
     if (isQrJoinUrl(state.url)) return this.canActivateQr(state.url);
     const token = readUsableBackendJwt();
     if (!token) {
+      if (this.sessionEnd.check()) return false;
       this.captureJoinIntentIfPresent(state.url);
       return this.buildLoginRedirectTree(state.url);
     }

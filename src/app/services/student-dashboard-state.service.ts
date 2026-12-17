@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, distinctUntilChanged, map, shareReplay, type Observable } from 'rxjs';
 
 import type { BackendAssignment } from '../api/assignment-api.service';
@@ -9,6 +9,8 @@ import type { SubmissionFeedback } from '../models/submission-feedback.model';
 import { StudentDashboardDataService, type StudentDashboardData } from './student-dashboard-data.service';
 import { NotificationRealtimeService } from './notification-realtime.service';
 import { teacherDisplayName } from '../utils/teacher-display-name.util';
+import { backendAccountId } from '../auth/backend-token.util';
+import { AccountScope } from '../core/account-scope/account-scope';
 
 export type StudentDashboardStats = {
   essaysDone: number;
@@ -343,12 +345,19 @@ export class StudentDashboardStateService {
   private inFlightRefresh: Promise<void> | null = null;
 
   constructor(private data: StudentDashboardDataService, private realtime: NotificationRealtimeService) {
+    inject(AccountScope).onReset(() => this.reset());
     this.realtime.notifications$.subscribe((n: any) => {
       if (!n || !['assignment_uploaded', 'assignment_removed'].includes(String(n.type || ''))) return;
       this.scheduleRefresh();
     });
 
     this.startPolling();
+  }
+
+  /** Another student signed in (or none): back to empty, so ensureLoaded() loads the new student's dashboard; a running load is dropped. */
+  reset(): void {
+    this.inFlightRefresh = null;
+    this.stateSubject.next(initialState);
   }
 
   ensureLoaded(): Promise<void> {
@@ -360,9 +369,12 @@ export class StudentDashboardStateService {
   refresh(): Promise<void> {
     if (this.inFlightRefresh) return this.inFlightRefresh;
 
-    this.inFlightRefresh = (async () => {
+    const account = backendAccountId(); // the 60-second refresh may answer after the account changed: then it is dropped
+    let run: Promise<void> | null = null;
+    run = (async () => {
       try {
         const resp: StudentDashboardData = await this.data.fetchDashboardData();
+        if (backendAccountId() !== account) return;
 
         const next: StudentDashboardState = {
           me: resp?.me || null,
@@ -375,11 +387,12 @@ export class StudentDashboardStateService {
 
         this.stateSubject.next(next);
       } finally {
-        this.inFlightRefresh = null;
+        if (this.inFlightRefresh === run) this.inFlightRefresh = null;
       }
     })();
+    this.inFlightRefresh = run;
 
-    return this.inFlightRefresh;
+    return run;
   }
 
   private scheduleRefresh(): void {

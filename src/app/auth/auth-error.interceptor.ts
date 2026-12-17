@@ -1,37 +1,47 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpErrorResponse, HttpEvent, HttpHandler, HttpInterceptor, HttpRequest } from '@angular/common/http';
 import { Observable, catchError, throwError } from 'rxjs';
-import { Router } from '@angular/router';
-import { AuthService } from './auth.service';
 import { classifyBackendRequest } from './backend-request.util';
+import { isBackendJwtUsable } from './backend-token.util';
 import { QR_JOIN_AUTH_RECOVERY } from './qr-join-context';
 import { readStorage } from './safe-browser-storage';
+import { AccountScope } from '../core/account-scope/account-scope';
+import { SessionEnd, SessionEndReason } from '../core/account-scope/session-end';
+
+/** Calls whose refusal is not about this tab's session: the sign-in exchange and the sign-up email check (the login page explains
+ *  those), and the recovery portal (its own session header). Guest calls are public and never carry the session. */
+const NOT_THE_SESSION = ['/api/auth/login', '/api/auth/signup-email-status', '/api/recovery'];
+const notTheSession = (pathname: string | null) =>
+  !!pathname && NOT_THE_SESSION.some((root) => pathname === root || pathname.startsWith(`${root}/`));
+
+/**
+ * Why a refused call ends this tab's session, or null. With a token sent, only the one still stored counts (a later session replaced an
+ * older one). With none sent, the stored token had run out and jwt.interceptor dropped it before the call (AUTH_REQUIRED): that ends
+ * the session only when this tab had an account, so a page shown without signing in never signs anyone out.
+ */
+export function sessionEndReason(status: number, code: unknown, sent: string | null, stored: string | null, hadAccount: boolean): SessionEndReason | null {
+  if (sent) {
+    if (sent !== stored) return null;
+    if (status === 403 && code === 'ACCOUNT_INACTIVE') return 'blocked';
+    if (status === 401 && code === 'AUTH_EXPIRED') return isBackendJwtUsable(sent) ? 'changed' : 'expired';
+    if (status === 401 && code === 'AUTH_INVALID') return 'expired';
+    return null;
+  }
+  return status === 401 && code === 'AUTH_REQUIRED' && hadAccount && !isBackendJwtUsable(stored) ? 'expired' : null;
+}
 
 @Injectable()
 export class AuthErrorInterceptor implements HttpInterceptor {
-  private readonly router = inject(Router);
-  private readonly auth = inject(AuthService);
-  private handling = false;
+  private readonly scope = inject(AccountScope);
+  private readonly sessionEnd = inject(SessionEnd);
   intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
     return next.handle(req).pipe(catchError((err: unknown) => {
-      if (req.context.get(QR_JOIN_AUTH_RECOVERY)) return throwError(() => err);
-      const sent = req.headers.get('Authorization')?.replace(/^Bearer /, '');
+      if (req.context.get(QR_JOIN_AUTH_RECOVERY) || !(err instanceof HttpErrorResponse)) return throwError(() => err);
       const backend = classifyBackendRequest(req.url);
-      const invalid = err instanceof HttpErrorResponse && err.status === 401 && ['AUTH_INVALID','AUTH_EXPIRED'].includes(err.error?.code);
-      // An admin suspended or removed the account: every request with this session is refused, so sign out and say why on the login page.
-      const blocked = err instanceof HttpErrorResponse && err.status === 403 && err.error?.code === 'ACCOUNT_INACTIVE';
-      const authEndpoint = backend.pathname === '/api/auth' || backend.pathname?.startsWith('/api/auth/');
-      if (backend.access === 'authenticated' && (invalid || blocked) && sent && sent === readStorage('backend_jwt')
-        && !authEndpoint && !this.handling) {
-        this.handling = true;
-        const attemptedUrl = this.router.url;
-        let route = this.router.routerState.snapshot.root; let guarded = false;
-        while (route) { guarded ||= Boolean(route.routeConfig?.canActivate?.length || route.routeConfig?.canActivateChild?.length); if (!route.firstChild) break; route = route.firstChild; }
-        void this.auth.logout().catch(() => undefined).then(async () => {
-          if (blocked) await this.router.navigate(['/login'], { queryParams: { account: 'blocked' } });
-          else if (guarded) await this.router.navigate(['/login'], { queryParams: { redirect: attemptedUrl } });
-        }).finally(() => { this.handling = false; });
-      }
+      if (backend.access !== 'authenticated' || notTheSession(backend.pathname)) return throwError(() => err);
+      const sent = req.headers.get('Authorization')?.replace(/^Bearer /, '') || null;
+      const reason = sessionEndReason(err.status, err.error?.code, sent, readStorage('backend_jwt'), !!this.scope.currentAccount());
+      if (reason) this.sessionEnd.end(reason);
       return throwError(() => err);
     }));
   }

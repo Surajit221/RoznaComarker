@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { environment } from '../../environments/environment';
-import { SubscriptionApiService } from './subscription-api.service';
+import { SubscriptionApiService, type PendingPlanCheckout } from './subscription-api.service';
 
 describe('SubscriptionApiService', () => {
   let service: SubscriptionApiService;
@@ -51,5 +51,18 @@ describe('SubscriptionApiService', () => {
     expect(capture.request.body).toEqual({ checkoutAttemptId: 'attempt-plan' });
     capture.flush({ success: true, data: { attemptId: 'attempt-plan', status: 'fulfilled', fulfilled: true } });
     expect((await capturing).fulfilled).toBeTrue();
+  });
+
+  it('reads the unfinished plan checkout with a GET and unwraps it', async () => {
+    const summary: PendingPlanCheckout = { attemptId: 'attempt-open', planSlug: 'pro', billingPeriod: 'monthly', amount: '20.00',
+      currency: 'USD', status: 'approval_pending', expiresAt: '2026-12-17T15:20:00.000Z' };
+    const reading = service.getPendingPayPalPlanOrder();
+    const request = http.expectOne(environment.apiUrl + '/subscription/paypal/orders/pending');
+    expect(request.request.method).toBe('GET');
+    request.flush({ success: true, data: { pendingCheckout: summary } });
+    expect(await reading).toEqual(summary);
+    const none = service.getPendingPayPalPlanOrder();
+    http.expectOne(environment.apiUrl + '/subscription/paypal/orders/pending').flush({ success: true, data: { pendingCheckout: null } });
+    expect(await none).toBeNull();
   });
 });

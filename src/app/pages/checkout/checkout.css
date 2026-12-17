@@ -14,6 +14,11 @@
 .promo-controls input:focus-visible,.promo-apply:focus-visible,.promo-remove:focus-visible,.conflict-actions a:focus-visible{outline:3px solid #008081;outline-offset:2px}
 .conflict h3{font-size:1.1rem;font-weight:750;color:#912018}.conflict p{margin:8px 0 0}.conflict-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}.conflict-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:0 14px;border:1px solid #008081;border-radius:10px;color:#136c6d;text-decoration:none}
 .conflict-actions a:first-child{background:#008081;color:#fff}
+.pending-checkout .conflict-actions a:first-child{background:transparent;color:#136c6d}
+.error .pending-checkout__cancel{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:0 14px;border:1px solid #008081;border-radius:10px;background:#008081;color:#fff;font-weight:700}
+.error .pending-checkout__cancel:disabled{opacity:.6;cursor:not-allowed}.pending-checkout__cancel:focus-visible{outline:3px solid #008081;outline-offset:2px}
+.pending-checkout__message{font-weight:600}
+.checkout-notice{margin:0 0 12px;color:#136c6d;font-size:.9rem}.checkout-notice:empty{display:none}
 @media(max-width:900px){.checkout-grid{grid-template-columns:1fr}}
 @media(max-width:767px){.checkout-page{padding:18px 12px 36px}.heading{margin:30px 4px 20px}.checkout-grid{grid-template-columns:1fr}.card{padding:18px;border-radius:20px}.payment{overflow:hidden}.billing{flex-direction:column;gap:4px}}
 @media(max-width:420px){.promo-controls{flex-direction:column}.promo-controls input{flex:none;min-height:44px}.promo-apply{width:100%}.price-row{font-size:.9rem;gap:8px}.price-row--total{font-size:1rem}}
