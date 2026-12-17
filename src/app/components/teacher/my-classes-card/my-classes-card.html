@@ -10,12 +10,12 @@
       <div class="flex flex-row justify-between flex-wrap gap-4 items-center">
         <div class="flex flex-row gap-1 items-center">
           <i class="bx bxs-user text-xs"></i>
-          <p class="text-xs">{{ students }} Students</p>
+          <p class="text-xs">{{ students ?? '–' }} Students</p>
         </div>
 
         <div class="flex flex-row gap-1 items-center">
           <i class="bx bxs-edit text-xs"></i>
-          <p class="text-xs">{{ submissions }} Submissions</p>
+          <p class="text-xs">{{ submissions ?? '–' }} Submissions</p>
         </div>
       </div>
 
@@ -94,12 +94,12 @@
       <div class="flex flex-row justify-between w-full items-center">
         <div class="flex flex-row gap-1 items-center">
           <i class="bx bx-clipboard text-sm"></i>
-          <p class="text-xs">{{ assignments }} Assignments</p>
+          <p class="text-xs">{{ assignments ?? '–' }} Assignments</p>
         </div>
 
         <div class="flex flex-row gap-1 items-center">
           <i class="bx bxs-user text-xs"></i>
-          <p class="text-xs">{{ students }} Students</p>
+          <p class="text-xs">{{ students ?? '–' }} Students</p>
         </div>
 
         <div class="relative">
