@@ -19,6 +19,24 @@ export interface EvaluationStatusPresentation {
   role: 'status' | 'alert';
 }
 
+const NO_CREDIT = 'This attempt used no Assessment Credit.';
+const SERVICE_CODES = new Set(['AI_PROVIDER_NOT_CONFIGURED', 'AI_PROVIDER_AUTH_ERROR', 'AI_PROVIDER_PAYMENT_REQUIRED',
+  'AI_ASSESSMENT_AUTHORITY_INVALID']);
+
+/** Teacher text for a failed or blocked evaluation, by its error code. A credit is charged only when marking completes. */
+function teacherFailureMessage(code: string | null | undefined): string {
+  const value = String(code || '');
+  if (value === 'INVALID_ASSIGNMENT_RUBRIC') return `This assignment's rubric cannot be used for marking. Fix the rubric, then try again. ${NO_CREDIT}`;
+  if (value === 'INSUFFICIENT_ASSESSMENT_CREDITS') return `You have no Assessment Credits left. Add credits, then try again. ${NO_CREDIT}`;
+  if (value === 'OCR_SOURCE_REVIEW_REQUIRED') return `The transcription needs your review before marking. Review it, then try again. ${NO_CREDIT}`;
+  if (SERVICE_CODES.has(value)) return `Marking is unavailable because of a problem on our side. ${NO_CREDIT} Please try again later.`;
+  if (/^(SEMANTIC_RUBRIC_|CUSTOM_RUBRIC_|PREPARED_RUBRIC_)/.test(value)
+    || ['AI_CHAIN_EXHAUSTED', 'AI_TOTAL_BUDGET_EXHAUSTED', 'EVALUATION_INTERRUPTED'].includes(value)) {
+    return `Marking could not finish this time. ${NO_CREDIT} Try again: a second try usually works.`;
+  }
+  return `The evaluation service could not complete this result. ${NO_CREDIT}`;
+}
+
 export function buildEvaluationStatusPresentation({
   canonical,
   previousEvaluation,
@@ -61,7 +79,7 @@ export function buildEvaluationStatusPresentation({
     state: 'evaluation_failed',
     title: teacher ? 'Re-evaluation could not be completed.' : 'Evaluation unavailable',
     message: teacher
-      ? 'The evaluation service could not complete this result. The previous completed score is preserved when available.'
+      ? teacherFailureMessage(canonical?.evaluationErrorCode) + (hasPrevious ? ' The previous completed score is kept.' : '')
       : 'Your teacher can retry the evaluation. No updated score is available yet.',
     actionLabel: teacher ? 'Try re-evaluation again' : null,
     showPanel: true,
