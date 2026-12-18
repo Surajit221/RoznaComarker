@@ -20,4 +20,11 @@ describe('TncPage', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('has no leftover Indonesian words', () => {
+    const text = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/gu, ' ');
+    expect(text).not.toMatch(/\bini\b/u);
+    expect(text).toContain('accounts that violate these Terms.');
+    expect(text).toContain('if these Terms are breached.');
+  });
 });

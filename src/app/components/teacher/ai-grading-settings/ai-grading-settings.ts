@@ -12,7 +12,7 @@ export const AI_GRADING_SETTINGS_INTRO = 'These settings apply to this assignmen
 /**
  * "AI Grading" section of the writing and speaking assignment forms: correction strictness and detailed checks, for this assignment only.
  * The hosting form owns the group (built with aiGradingGroup) and sends it with aiGradingPayload. Changing the settings needs the Pro plan:
- * without it the controls show the assignment's settings but are locked. Fact checking is shown as coming soon and is never sent as on.
+ * without it the controls show the assignment's settings but are locked. Fact checking is not offered and is always sent as off.
  */
 @Component({
   selector: 'app-ai-grading-settings',

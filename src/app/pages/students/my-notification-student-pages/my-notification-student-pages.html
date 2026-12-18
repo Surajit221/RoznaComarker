@@ -52,17 +52,6 @@
     </div>
   </div>
 
-  <app-bottomsheet-dialog [open]="openSheet" (closed)="onCloseSheetDetailNotification()">
-    <h2 class="text-2xl font-bold mb-3">Assignment submitted</h2>
-    <p>
-      Lorem ipsum dolor sit, amet consectetur adipisicing elit. Error et sed dolorum maxime.
-      Voluptates eum dolores commodi animi et alias, voluptatibus, doloremque vero quia ab pariatur
-      iusto, quis molestiae id!
-    </p>
-    <button class="btn-danger-sm w-full mt-10" (click)="onCloseSheetDetailNotification()">
-      Close
-    </button>
-  </app-bottomsheet-dialog>
   }
 
   @if(device.isDesktop()){

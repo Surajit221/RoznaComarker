@@ -33,4 +33,11 @@ describe('FooterLp', () => {
     expect(el.textContent).toContain('by Rubrilo Team');
     expect(el.textContent).not.toMatch(/Rozna|Co-Marker/i);
   });
+
+  it('has only links that go somewhere: Home, Privacy Policy and the Terms (no "#" links, no Contact until there is an address)', () => {
+    const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a'));
+    expect(links.map(link => link.textContent!.trim())).toEqual(['Home', 'Privacy Policy', 'Term of Services']);
+    expect(links.map(link => link.getAttribute('href'))).toEqual(['/', '/privacy-policy', '/term-and-condition']);
+    expect(fixture.nativeElement.textContent).not.toMatch(/Contact|Career|Blog|About Us|Help Center|Guides/u);
+  });
 });

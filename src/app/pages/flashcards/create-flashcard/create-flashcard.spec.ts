@@ -70,4 +70,11 @@ describe('CreateFlashcard', () => {
     expect(component.modalTitle).toBe('Connection error');
     expect(component.modalMessage).not.toContain('private upstream');
   });
+
+  it('has no Tutorial link that goes nowhere', () => {
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[href="#"]')).toBeNull();
+    expect(el.textContent).not.toContain('Tutorial');
+  });
 });

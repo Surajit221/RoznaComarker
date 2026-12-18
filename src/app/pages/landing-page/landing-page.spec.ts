@@ -97,4 +97,10 @@ describe('LandingPage', () => {
       expect(sources).not.toContain(old);
     }
   });
+
+  it('makes no numeric claim it cannot prove', () => {
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(text).not.toMatch(/80%|5,000|50\+ countries|satisfied teachers/u);
+    expect(text).toContain('Save Hours of Manual Marking');
+  });
 });
