@@ -43,6 +43,9 @@ interface ChangePlanContext {
 })
 export class ChangePlanCheckoutComponent implements OnInit, OnDestroy {
   loading = true;
+  /** The server's PayPal mode: the sandbox (test money) is labelled on the page. */
+  paymentEnvironment: 'sandbox' | 'live' | null = null;
+  paymentUnavailable = false;
   error: string | null = null;
   submitting = false;
   data: ChangePlanData | null = null;
@@ -146,8 +149,10 @@ export class ChangePlanCheckoutComponent implements OnInit, OnDestroy {
 
     try {
       const capability = await this.creditsApi.getPayPalCapabilities();
-
-      if (!capability.paypalCheckout || !capability.clientId) {
+      this.paymentEnvironment = capability.environment === 'sandbox' ? 'sandbox' : capability.environment === 'live' ? 'live' : null;
+      // No checkout on the server (for example live PayPal that is not switched on yet): no payment buttons, and no "try again".
+      if (!capability.paypalCheckout) { this.paymentUnavailable = true; return; }
+      if (!capability.clientId) {
         throw new Error('PAYPAL_CHECKOUT_UNAVAILABLE');
       }
 

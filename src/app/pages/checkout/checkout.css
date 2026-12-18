@@ -22,3 +22,7 @@
 @media(max-width:900px){.checkout-grid{grid-template-columns:1fr}}
 @media(max-width:767px){.checkout-page{padding:18px 12px 36px}.heading{margin:30px 4px 20px}.checkout-grid{grid-template-columns:1fr}.card{padding:18px;border-radius:20px}.payment{overflow:hidden}.billing{flex-direction:column;gap:4px}}
 @media(max-width:420px){.promo-controls{flex-direction:column}.promo-controls input{flex:none;min-height:44px}.promo-apply{width:100%}.price-row{font-size:.9rem;gap:8px}.price-row--total{font-size:1rem}}
+
+/* PayPal sandbox: test money only. Text plus border, never colour alone. */
+.test-mode { margin: 0 0 .75rem; padding: .5rem .75rem; border: 2px dashed #B45309; border-radius: .5rem; background: #FFFBEB; color: #78350F; font-weight: 600; font-size: .875rem; }
+.payment-unavailable { margin: 0 0 1rem; padding: .75rem 1rem; border: 1px solid #CBD5E1; border-radius: .5rem; background: #F8FAFC; color: #1F2937; }

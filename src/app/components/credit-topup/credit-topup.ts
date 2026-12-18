@@ -28,6 +28,8 @@ export class CreditTopupComponent {
   attemptPackCode: string | null = null;
   selectedPack: CreditPack | null = null;
   confirmationPending=false;
+  /** The server's PayPal mode: the sandbox (test money) is labelled. paymentUnavailable: the server offers no checkout at all (live not switched on yet). */
+  paymentEnvironment:'sandbox'|'live'|null=null;paymentUnavailable=false;
   private destroyed=false;
   private fundingGeneration=0;
   paypalButtonEligible=false;cardButtonEligible=false;fundingLoading=false;
@@ -60,7 +62,7 @@ export class CreditTopupComponent {
   async selectPack(pack:CreditPack):Promise<void>{if(this.checkoutCode||this.loading||this.confirmationPending)return;this.destroyFundingButtons();this.selectedPack=pack;this.message=null;this.cdr.detectChanges();await this.mountFundingButtons();}
 
   async purchase(pack: CreditPack): Promise<void> {
-    if (this.checkoutCode || this.confirmationPending) return;
+    if (this.checkoutCode || this.confirmationPending || this.paymentUnavailable) return;
     this.checkoutCode = pack.code; this.message = null;
     try {
       const attemptId=this.ensureAttempt(pack,'paypal');
@@ -76,7 +78,9 @@ export class CreditTopupComponent {
 
   private async loadCapabilities():Promise<void>{
     this.paypalClientId='';
-    try{const capability=await this.credits.getPayPalCapabilities();this.paypalClientId=capability.paypalCheckout?capability.clientId:'';}
+    this.paymentUnavailable=false;
+    try{const capability=await this.credits.getPayPalCapabilities();this.paypalClientId=capability.paypalCheckout?capability.clientId:'';
+      this.paymentEnvironment=capability.environment==='sandbox'?'sandbox':capability.environment==='live'?'live':null;this.paymentUnavailable=capability.paypalCheckout===false;}
     catch{this.paypalClientId='';}
   }
   private ensureAttempt(pack:CreditPack,fundingSource:'paypal'|'card'='paypal'):string{
@@ -98,7 +102,7 @@ export class CreditTopupComponent {
           ...(this.cardButtonEligible?[this.cardButton.render('#paypal-topup-card-button')]:[])]);
       }catch{if(generation===this.fundingGeneration){this.paypalButtonEligible=false;this.cardButtonEligible=false;}}
     }
-    if(generation===this.fundingGeneration&&!this.destroyed){this.fundingLoading=false;if(!this.paypalButtonEligible&&!this.cardButtonEligible)this.message='PayPal checkout is temporarily unavailable.';this.cdr.detectChanges();}
+    if(generation===this.fundingGeneration&&!this.destroyed){this.fundingLoading=false;if(!this.paypalButtonEligible&&!this.cardButtonEligible&&!this.paymentUnavailable)this.message='PayPal checkout is temporarily unavailable.';this.cdr.detectChanges();}
   }
   private completeFundingPurchase(actions?:PayPalOnApproveActions, approvedAttemptId?:string): Promise<void> {
     if (this.capturePromise) return this.capturePromise;

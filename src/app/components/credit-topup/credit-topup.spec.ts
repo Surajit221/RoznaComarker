@@ -169,4 +169,25 @@ describe('CreditTopupComponent', () => {
     expect(component.attemptId).toBe('existing-attempt');
     expect(credits.createPayPalOrder).not.toHaveBeenCalled();
   });
+
+  it('sandbox: a clear test-mode label in the payment panel', async () => {
+    await component.open(); await component.selectPack(pack); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-payment-test-mode]')?.textContent).toContain('Test mode');
+  });
+  it('live: no test-mode label', async () => {
+    credits.getPayPalCapabilities.and.resolveTo({ provider: 'paypal', environment: 'live', clientId: 'safe-client', paypalCheckout: true });
+    await component.open(); await component.selectPack(pack); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-payment-test-mode]')).toBeNull();
+  });
+  it('checkout off (live not switched on): no payment buttons and no redirect button, a clear message', async () => {
+    credits.getPayPalCapabilities.and.resolveTo({ provider: 'paypal', environment: 'live', clientId: 'safe-client', paypalCheckout: false });
+    await component.open(); await component.selectPack(pack); fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(sdk.loadButtons).not.toHaveBeenCalled();
+    expect(el.textContent).not.toContain('Continue with PayPal');
+    expect(el.querySelector('[data-payment-unavailable]')?.textContent).toContain('not available yet');
+    const navigate = spyOn(component as unknown as { navigateExternal(url: string): void }, 'navigateExternal');
+    await component.purchase(pack);
+    expect(credits.createPayPalOrder).not.toHaveBeenCalled(); expect(navigate).not.toHaveBeenCalled();
+  });
 });

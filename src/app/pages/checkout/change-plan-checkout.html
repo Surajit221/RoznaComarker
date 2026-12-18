@@ -42,8 +42,13 @@
       </div>
     </div>
 
-    <div *ngIf="data && !loading && !error" class="payment-method-section">
+    @if (data && !loading && !error && paymentUnavailable) {
+      <div class="payment-unavailable" data-payment-unavailable role="status">Online payment is not available yet. Your plan has not changed.</div>
+    }
+
+    <div *ngIf="data && !loading && !error && !paymentUnavailable" class="payment-method-section">
       <h3>Payment / Approval Method</h3>
+      @if (paymentEnvironment === 'sandbox') { <p class="test-mode" data-payment-test-mode role="note">Test mode: PayPal sandbox. No real money is charged.</p> }
       <p class="helper-text">PayPal securely manages your recurring subscription change.</p>
 
       <div class="payment-buttons">
