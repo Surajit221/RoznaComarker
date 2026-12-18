@@ -122,3 +122,7 @@
 .mobile-bottom-nav__grid { display: grid; grid-template-columns: repeat(var(--mobile-nav-items, 4), minmax(0, 1fr)); align-items: center; padding: .75rem .125rem; }
 .mobile-bottom-nav__link { min-width: 0; padding-inline: 1px; }
 .mobile-bottom-nav__label { max-width: 100%; font-size: .75rem; font-size: clamp(.625rem, calc(100cqw / var(--mobile-nav-items, 4) / 6.6), .75rem); line-height: 1rem; white-space: nowrap; }
+
+/* Room under the last control of a page that has the floating Tutorial button. */
+.dashboard-main.page-tutorial-clearance { padding-bottom: 5.5rem; }
+@media print { .dashboard-main.page-tutorial-clearance { padding-bottom: 0; } }

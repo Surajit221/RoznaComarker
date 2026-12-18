@@ -1,0 +1,44 @@
+<div #launcher class="page-tutorial__launcher">
+  @if (menuOpen()) {
+    <div id="page-tutorial-menu" class="page-tutorial__menu" role="group" aria-label="Tutorials for this page">
+      @for (tutorial of tutorials(); track tutorial.file) {
+        <button type="button" class="page-tutorial__item" data-tutorial-item (click)="open(tutorial)" (keydown.escape)="closeMenu($event)">{{ tutorial.title }}</button>
+      }
+    </div>
+  }
+  <button #button type="button" class="page-tutorial__button" data-tutorial-button (click)="onButton()" (keydown.escape)="closeMenu($event)"
+    [attr.aria-label]="tutorials().length === 1 ? 'Tutorial: ' + tutorials()[0].title : null"
+    [attr.aria-expanded]="tutorials().length > 1 ? menuOpen() : null" [attr.aria-controls]="menuOpen() ? 'page-tutorial-menu' : null">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M10 8.2v7.6l6-3.8z" fill="currentColor" /></svg>
+    <span class="page-tutorial__label">{{ tutorials().length > 1 ? 'Tutorials' : 'Tutorial' }}</span>
+  </button>
+</div>
+
+<dialog #dialog class="page-tutorial__dialog" data-tutorial-dialog tabindex="-1" aria-modal="true" aria-labelledby="page-tutorial-title"
+  (cancel)="onCancel($event)" (close)="close()" (click)="onDialogClick($event)" (keydown)="$event.stopPropagation()">
+  <span class="page-tutorial__edge" data-tutorial-edge="start" tabindex="0" (focus)="onEdge(false)"></span>
+  <div class="page-tutorial__head">
+    <h2 id="page-tutorial-title">Tutorial: {{ current()?.title }}</h2>
+    <button #closeButton type="button" class="page-tutorial__close" data-tutorial-close aria-label="Close tutorial" (click)="close()">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  </div>
+  <div class="page-tutorial__body">
+    <p class="page-tutorial__rotate">Turn your phone sideways for a larger picture.</p>
+    <div class="page-tutorial__stage">
+      @if (current(); as tutorial) {
+        @if (src(); as address) {
+          <iframe #frame class="page-tutorial__frame" data-tutorial-frame sandbox="allow-scripts" referrerpolicy="no-referrer" [title]="tutorial.title" [src]="address"></iframe>
+        } @else if (state() === 'error') {
+          <div class="page-tutorial__note" role="alert">
+            <p>The tutorial could not be loaded. Check your connection and try again.</p>
+            <button type="button" class="page-tutorial__retry" data-tutorial-retry (click)="load()">Retry</button>
+          </div>
+        } @else {
+          <p class="page-tutorial__note" role="status" data-tutorial-status>Loading tutorial…</p>
+        }
+      }
+    </div>
+  </div>
+  <span class="page-tutorial__edge" data-tutorial-edge="end" tabindex="0" (focus)="onEdge(true)"></span>
+</dialog>

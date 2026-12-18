@@ -197,7 +197,7 @@
     </header>
     }
 
-      <main class="dashboard-main" [ngClass]="device.isDesktop() ? 'flex-1 overflow-y-auto' : 'flex-1 overflow-auto'" [class.p-6]="device.isDesktop() && !isFullScreen()">
+      <main class="dashboard-main" [ngClass]="device.isDesktop() ? 'flex-1 overflow-y-auto' : 'flex-1 overflow-auto'" [class.p-6]="device.isDesktop() && !isFullScreen()" [class.page-tutorial-clearance]="role === 'teacher' && pageTutorials().length > 0">
         <div [ngClass]="device.isDesktop() ? 'contents' : { 'mt-20 px-4': !isFullScreen(), 'mobile-teacher-content': !isFullScreen() && showBottomNav() && role === 'teacher', 'mobile-nav-clearance': showBottomNav() && !isFullScreen() }">
           <router-outlet></router-outlet>
         </div>
@@ -218,6 +218,10 @@
     </nav>
     }
     </div>
+
+    @if (role === 'teacher' && pageTutorials().length) {
+    <app-page-tutorial [tutorials]="pageTutorials()" />
+    }
   </div>
 </ng-container>
 

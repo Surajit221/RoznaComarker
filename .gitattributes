@@ -1,0 +1,2 @@
+# The client's tutorial files are published byte for byte (their hashes are checked): never convert line endings.
+/public/tutorials/*.html.txt -text

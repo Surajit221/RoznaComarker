@@ -1,0 +1,55 @@
+app-page-tutorial { display: contents; }
+
+/* Level 45, as the phone "Create New Class" button: above the navigation (40), below every dialog (50 and up). Phones and tablets: on the
+ left, because that button is on the right; above the bottom navigation where a page has one. */
+.page-tutorial__launcher {
+  position: fixed; z-index: 45; left: 1rem; display: flex; flex-direction: column; align-items: flex-start; gap: .6rem;
+  bottom: calc(max(var(--mobile-bottom-nav-height, 0px), env(safe-area-inset-bottom, 0px)) + 1rem);
+}
+@media (min-width: 1025px) { .page-tutorial__launcher { left: auto; right: 1.5rem; bottom: 1.5rem; align-items: flex-end; } }
+/* Another dialog, sheet or preview is open. A closed <dialog> stays in the page with aria-modal, so a <dialog> counts by [open] only. */
+body:has(dialog[open], [aria-modal="true"]:not(dialog), .fixed.inset-0, .wv-teacher-overlay, .wer-backdrop) .page-tutorial__launcher { display: none; }
+@media print { .page-tutorial__launcher, .page-tutorial__dialog { display: none !important; } }
+
+.page-tutorial__button {
+  display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: .5rem 1rem; border: 2px solid var(--color-primary-dark);
+  border-radius: var(--radius-md); background: var(--color-primary); box-shadow: 0 4px 0 var(--color-primary-dark), 0 8px 20px rgb(15 23 42 / 22%);
+  color: #fff; font-size: .875rem; font-weight: 600; cursor: pointer;
+}
+/* The narrowest phones: the icon alone, or it would meet "Create A New Class". The name stays for screen readers. */
+@media (max-width: 359px) { .page-tutorial__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.page-tutorial__button:hover { background: #136c6d; }
+.page-tutorial__button:focus-visible, .page-tutorial__item:focus-visible { outline: 3px solid var(--color-navy); outline-offset: 2px; }
+.page-tutorial__menu { display: grid; min-width: 13rem; padding: .4rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: #fff; box-shadow: 0 12px 30px rgb(15 23 42 / 22%); }
+.page-tutorial__item { min-height: 44px; padding: .5rem .75rem; border-radius: var(--radius-sm); color: var(--color-navy); font-size: .9rem; font-weight: 600; text-align: left; cursor: pointer; }
+.page-tutorial__item:hover { background: var(--color-primary-bg); }
+
+/* The player is a 16:9 stage with 16px around it and one row of controls under it: --extra is that fixed height. The frame's width is also
+ limited by the height left, so Play is never below the edge. */
+.page-tutorial__dialog {
+  --head: 3.5rem; --extra: 88px; --gap: 1.5rem;
+  --frame: min(1312px, 100vw - 2 * var(--gap), (100dvh - 2 * var(--gap) - var(--head) - var(--extra)) * 16 / 9 + 32px);
+  position: fixed; inset: 0; margin: auto; padding: 0; border: 0; border-radius: 16px; width: var(--frame); height: fit-content; max-width: none; max-height: none;
+  overflow: hidden; background: #2b2f36; color: #fff; box-shadow: 0 24px 48px rgb(15 23 42 / 35%);
+}
+.page-tutorial__dialog::backdrop { background: rgb(15 23 42 / 60%); }
+.page-tutorial__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: var(--head); padding: 0 .4rem 0 1rem; background: var(--color-navy); }
+.page-tutorial__head h2 { overflow: hidden; font-size: 1.05rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.page-tutorial__close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--radius-sm); cursor: pointer; }
+.page-tutorial__close:hover { background: rgb(255 255 255 / 15%); }
+.page-tutorial__close:focus-visible, .page-tutorial__retry:focus-visible { outline: 3px solid var(--color-warning); outline-offset: -3px; }
+.page-tutorial__stage { width: var(--frame); height: calc((var(--frame) - 32px) * 9 / 16 + var(--extra)); }
+.page-tutorial__frame { display: block; width: 100%; height: 100%; border: 0; }
+.page-tutorial__note { display: grid; place-content: center; justify-items: center; gap: 1rem; height: 100%; padding: 1rem; text-align: center; }
+.page-tutorial__retry { min-height: 44px; padding: 0 1.25rem; border-radius: var(--radius-md); background: var(--color-primary); font-weight: 600; cursor: pointer; }
+.page-tutorial__rotate { display: none; }
+
+/* Phones, either way up: the whole screen. The frame is narrow there, so the player's controls may take two rows. */
+@media (max-width: 767px), (max-height: 500px) {
+  .page-tutorial__dialog { --head: 3rem; --extra: 108px; --gap: 0px; width: 100vw; height: 100dvh; border-radius: 0; }
+  .page-tutorial__dialog[open] { display: flex; flex-direction: column; }
+  .page-tutorial__body { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .page-tutorial__rotate { display: block; padding: 0 1rem .5rem; font-size: .875rem; text-align: center; }
+}
