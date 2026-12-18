@@ -5,7 +5,7 @@
     <p>This Privacy Policy explains how Rubrilo (“<b>we</b>”, “<b>us</b>”) collects, uses, shares and protects personal data when teachers, students, institutions and visitors use Rubrilo (the “<b>Service</b>”). It is written to meet the main international privacy laws, including the EU and UK General Data Protection Regulation (GDPR), the Sultanate of Oman Personal Data Protection Law (Royal Decree 6/2022) and its Executive Regulation, the California Consumer Privacy Act as amended (CCPA/CPRA), the US Children’s Online Privacy Protection Act (COPPA), the US Family Educational Rights and Privacy Act (FERPA) for schools that use us, and the transparency rules of the EU AI Act.</p>
     <div class="keys">
       <div class="key"><b>We don’t sell your data</b>We never sell personal data or use it for targeted advertising.</div>
-      <div class="key"><b>No training on student work</b>Submissions are not used to train general-purpose AI models.</div>
+      <div class="key"><b>No training by us</b>We do not use your content to train our own AI models.</div>
       <div class="key"><b>Teachers stay in control</b>Teachers can edit or hide AI feedback and choose whether students see marks and suggested corrections.</div>
       <div class="key"><b>You have rights</b>Access, correct, delete or export your data. See <a appLegalAnchor="rights">your rights</a>.</div>
     </div>
@@ -73,6 +73,13 @@
     <h2>{{ h['ai'] }}</h2>
     <ul>
       <li><b>What the AI does.</b> It reads the submission (using text recognition for handwriting and speech-to-text for recordings), compares it with the assignment, rubric and any reference files, and suggests corrections, scores and feedback.</li>
+      <li><b>Outside services.</b> To do this, content is sent to these outside services, which process it and return results to us:
+        <ul data-outside-services>
+          @for (service of outsideServices; track service.name) {
+            <li><b>{{ service.name }}</b>: {{ service.use }}.</li>
+          }
+        </ul>
+      </li>
       <li><b>Clear labelling.</b> AI-generated content is labelled in the teacher’s view (for example “AI suggested” scores), in line with the EU AI Act’s transparency rules.</li>
       <li><b>Human review, not automated decisions.</b> Scores and feedback are suggestions. Teachers can edit, hide or remove corrections, change scores, and choose whether students see marks and suggested corrections. Unless the teacher changes these settings, students see the AI feedback once marking finishes. We do not make decisions based solely on automated processing that have legal or similarly significant effects on students. If you believe such a decision was made about you, you can ask your teacher or Institution for human review and to contest it.</li>
       <li><b>No training on your content.</b> We do not use your content to train our own AI models. Our AI providers process content to return results to us, under their own terms.</li>
@@ -98,7 +105,7 @@
     <p>We never sell personal data and we do not “share” it for cross-context behavioural advertising, as those terms are defined under the CCPA/CPRA. We share data only as follows:</p>
     <ul>
       <li><b>Within your class or Institution.</b> Teachers see their students’ submissions, scores and feedback. Students see their own feedback once marking finishes, within the settings their teacher chooses. Institution administrators may see data under their Institution’s account.</li>
-      <li><b>Service providers (processors)</b> who help us run the Service under written contracts that limit their use of data: hosting and storage (Hostinger, virtual private server), our database (MongoDB Atlas), AI model, text-recognition and speech-to-text providers{{ aiProviders }}, payment processing (PayPal), email delivery (Hostinger SMTP) and customer support tools.</li>
+      <li><b>Service providers (processors)</b> who help us run the Service, under their own terms: hosting and storage (Hostinger, virtual private server), our database (MongoDB Atlas), the AI, text-recognition, grammar-checking, plagiarism-checking and image-search services listed under <a appLegalAnchor="ai">How our AI works with your data</a>, speech-to-text for recordings, payment processing (PayPal), email delivery (Hostinger SMTP) and customer support tools.</li>
       <li><b>Legal and safety reasons</b> when required by law, court order or a lawful request from authorities, or to protect the rights, safety or property of students, users, us or the public.</li>
       <li><b>Business changes</b> such as a merger or acquisition, where the recipient must honour this Policy, and we will notify you.</li>
       <li><b>With your instruction or consent</b>, for example when you sign in with Google.</li>
@@ -107,7 +114,7 @@
 
   <section class="s" id="transfers">
     <h2>{{ h['transfers'] }}</h2>
-    <p>Our servers and providers may be located outside your country, where our hosting, database and AI providers operate. When we transfer personal data internationally we use appropriate safeguards required by law, such as adequacy decisions, the European Commission’s Standard Contractual Clauses, the UK International Data Transfer Addendum, and the conditions for cross-border transfers under the Oman PDPL and its Executive Regulation. You can ask us for a copy of the relevant safeguards.</p>
+    <p>Our servers and providers may be located outside your country, where our hosting, database, AI and other outside service providers operate. When we transfer personal data internationally we use appropriate safeguards required by law, such as adequacy decisions, the European Commission’s Standard Contractual Clauses, the UK International Data Transfer Addendum, and the conditions for cross-border transfers under the Oman PDPL and its Executive Regulation. You can ask us for a copy of the relevant safeguards.</p>
   </section>
 
   <section class="s" id="retention">

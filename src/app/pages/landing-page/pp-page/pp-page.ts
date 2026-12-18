@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LegalAnchor, LegalDocument, LegalSection, useLegalPageMeta } from '../legal/legal-document';
-import { aiProvidersSuffix } from '../legal/legal-providers';
+import { AI_PROVIDERS } from '../legal/legal-providers';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO, WHATSAPP_DISPLAY, WHATSAPP_URL } from '../../../shared/rubrilo-contact';
 
 /** Contents list and section headings: one list, so the two never differ. */
@@ -39,7 +39,7 @@ export class PpPage {
   readonly whatsapp = WHATSAPP_DISPLAY;
   readonly whatsappUrl = WHATSAPP_URL;
   /** The AI providers' names after "speech-to-text providers" (legal-providers.ts), or nothing while that list is empty. */
-  readonly aiProviders = aiProvidersSuffix();
+  readonly outsideServices = AI_PROVIDERS;
 
   constructor() { useLegalPageMeta(PRIVACY_TITLE, PRIVACY_DESCRIPTION); }
 }

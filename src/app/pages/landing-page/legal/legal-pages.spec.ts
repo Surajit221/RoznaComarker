@@ -11,7 +11,7 @@ import { Subject } from 'rxjs';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TncPage } from '../tnc-page/tnc-page';
 import { PpPage } from '../pp-page/pp-page';
-import { aiProvidersSuffix } from './legal-providers';
+import { AI_PROVIDERS } from './legal-providers';
 
 @Component({ template: '<p>home</p>', standalone: true })
 class HomeStub {}
@@ -316,10 +316,36 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
     expect(text).toContain('hosting and storage (Hostinger, virtual private server), our database (MongoDB Atlas)');
     expect(text).toContain('email delivery (Hostinger SMTP)');
     expect(text).toContain('payment processing (PayPal)');
-    expect(text).toContain('speech-to-text providers, payment processing');   // no names until the owner's list is in legal-providers.ts
-    expect(text).toContain('where our hosting, database and AI providers operate');
+    expect(text).toContain('the AI, text-recognition, grammar-checking, plagiarism-checking and image-search services listed under How our AI works with your data, speech-to-text for recordings, payment processing');
+    expect(text).toContain('where our hosting, database, AI and other outside service providers operate');
     expect(text).toContain('We do not use your content to train our own AI models. Our AI providers process content to return results to us, under their own terms.');
+    expect(text).not.toContain('general-purpose AI models');
     expect(text).not.toMatch(/contractually prohibited/i);
+  });
+
+  it('Privacy Policy: the outside services that receive content are exactly the confirmed list, in plain words', async () => {
+    const { root } = await open('/privacy');
+    const list = root.querySelector('section[id="ai"] [data-outside-services]');
+    expect(list).withContext('list in "How our AI works with your data"').toBeTruthy();
+    expect(Array.from(list!.querySelectorAll('li')).map(li => li.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'OpenRouter: AI feedback and marking (it routes requests to the underlying AI models, including Google Gemini).',
+      'Google Cloud Vision: reading handwriting from images.',
+      'LanguageTool (the public LanguageTool service): grammar checks; the text being checked is sent to it.',
+      'Copyleaks and Copyscape: plagiarism checks.',
+      'Unsplash: image search; only the search words are sent.',
+    ]);
+    expect(AI_PROVIDERS.map(service => service.name)).toEqual(['OpenRouter', 'Google Cloud Vision', 'LanguageTool (the public LanguageTool service)', 'Copyleaks and Copyscape', 'Unsplash']);
+  });
+
+  it('neither page names a provider that is not in use, or claims a contract about providers\' use of data', async () => {
+    for (const url of ['/privacy', '/terms']) {
+      const { root } = await open(url);
+      const text = root.textContent!.replace(/\s+/g, ' ');
+      expect(text).withContext(url).not.toMatch(/OpenAI|Anthropic|Groq|Deepgram|ElevenLabs/);
+      expect(text).withContext(url).not.toMatch(/contracts? (that|which) (protect|limit|prohibit)/i);
+    }
+    const { root } = await open('/terms');
+    expect(root.textContent!.replace(/\s+/g, ' ')).toContain('Some AI features are powered by outside providers, listed in our Privacy Policy, that process content to return results to us, under their own terms.');
   });
 
   it('Terms of Use: prepaid plans, credits and the 30-day deletion match the owner\'s decisions', async () => {
@@ -337,10 +363,4 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
     expect(text).toContain('© 2026 Rubrilo.');
   });
 
-  it('the AI provider list is ONE constant: empty adds nothing, names are joined plainly', () => {
-    expect(aiProvidersSuffix([])).toBe('');
-    expect(aiProvidersSuffix(['A'])).toBe(' (A)');
-    expect(aiProvidersSuffix(['A', 'B', 'C'])).toBe(' (A, B and C)');
-    expect(aiProvidersSuffix([' ', 'A'])).toBe(' (A)');
-  });
 });
