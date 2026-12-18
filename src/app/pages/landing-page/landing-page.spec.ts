@@ -51,6 +51,15 @@ describe('LandingPage', () => {
     expect(fixture.nativeElement.querySelector('[data-guest-records-banner]')).toBeNull();
   });
 
+  it('promises nothing it cannot prove: the card reads "Built for Real Classrooms" with a plain line, and nothing says "guaranteed"', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const card = Array.from(root.querySelectorAll('h3')).find(h => h.textContent?.trim() === 'Built for Real Classrooms');
+    expect(card).withContext('card heading').toBeTruthy();
+    expect(card!.nextElementSibling?.textContent?.trim()).toBe('Made for everyday marking, from one essay to a whole class.');
+    expect(root.textContent).not.toMatch(/guarantee/i);
+    expect(root.textContent).not.toContain('Satisfaction');
+  });
+
   it('loads the Rubrilo hero eagerly with its real size and a WebP source', () => {
     const hero = fixture.nativeElement.querySelector('#home picture img') as HTMLImageElement;
     expect(hero.getAttribute('src')).toBe('img/landing/rubrilo-dashboard-hero.png');
