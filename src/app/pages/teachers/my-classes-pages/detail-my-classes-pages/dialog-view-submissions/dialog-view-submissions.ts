@@ -15,6 +15,8 @@ import { speakingErrorMessage } from '../../../../../utils/speaking-messages';
 import { bulkReEvaluationConfirmText, bulkReEvaluationResultText } from './bulk-reevaluation-text';
 import { SettingsReevaluationDialog } from '../../../../../components/teacher/settings-reevaluation-dialog/settings-reevaluation-dialog';
 import { needsRetryText, offerableCount, olderSettingsCountText, settingsRunningText } from '../../../../../components/teacher/settings-reevaluation-dialog/settings-reevaluation-text';
+import { newRequestId } from '../../../../../components/teacher/annotation-controls/annotation-editor.logic';
+import { RETRY_FAILED_NONE, RETRY_FAILED_TITLE, retryFailedConfirmLabel, retryFailedConfirmText, retryFailedResultText } from './retry-failed-text';
 
 /** A submission still being marked (a speaking re-mark is pending, an essay re-analysis is stale, then processing). */
 const MARKING = new Set(['pending', 'processing', 'stale']);
@@ -74,6 +76,8 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
   /** Its own sequence: reloading the list does not stop following a run; closing the view or a new run does. */
   private settingsSequence = 0;
   @ViewChild(SettingsReevaluationDialog) private settingsDialog?: SettingsReevaluationDialog;
+  /** "Retry failed marking" is reading, asking or starting. */
+  isRetryingFailed = false;
 
   get settingsOfferable(): number { return offerableCount(this.settingsSummary); }
   get settingsOutdatedText(): string { return olderSettingsCountText(this.settingsSummary?.outdatedCount || 0); }
@@ -362,6 +366,35 @@ export class DialogViewSubmissions implements OnChanges, OnDestroy {
       }
     } catch {
       // The queued jobs continue even if a status refresh fails.
+    }
+  }
+
+  /**
+   * "Retry failed marking" (essays): reads what a retry would do now, asks with the most credits it may use (each is charged only when its
+   * marking completes), then starts it once and follows the started essays like a settings re-evaluation.
+   */
+  async retryFailedMarking(): Promise<void> {
+    const assignmentId = this.assignmentId;
+    if (!assignmentId || this.speaking || this.isRetryingFailed || this.settingsRunIds.length) return;
+    this.isRetryingFailed = true;
+    try {
+      const summary = await this.assignmentApi.getFailedEvaluationSummary(assignmentId);
+      if (this.destroyed || assignmentId !== this.assignmentId) return;
+      if (!summary.eligibleCount) { this.alert.showToast(RETRY_FAILED_NONE, 'info'); return; }
+      const confirmed = await this.alert.showConfirm(RETRY_FAILED_TITLE, retryFailedConfirmText(summary), retryFailedConfirmLabel(summary), 'Cancel');
+      if (!confirmed || this.destroyed || assignmentId !== this.assignmentId) return;
+      const result = await this.assignmentApi.retryFailedEvaluations(assignmentId, { requestId: newRequestId().replace(/-/g, '').slice(0, 32) });
+      this.alert.showToast(retryFailedResultText(result), result.queuedCount > 0 ? 'success' : 'info');
+      if (result.submissionIds.length) {
+        ++this.settingsSequence;
+        this.settingsRunIds = [...result.submissionIds];
+        void this.refreshSettingsProgress();
+      }
+    } catch (error: unknown) {
+      const message = (error as { error?: { message?: unknown } } | null)?.error?.message;
+      this.alert.showError('Marking not retried', typeof message === 'string' && message ? message : 'Please try again.');
+    } finally {
+      this.isRetryingFailed = false;
     }
   }
 
