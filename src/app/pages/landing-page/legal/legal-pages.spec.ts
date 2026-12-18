@@ -220,6 +220,27 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
       });
 
+      it('on a narrow screen, a link in the open contents list closes the list BEFORE scrolling (the section must not move after)', async () => {
+        spyOnProperty(window, 'innerWidth').and.returnValue(360);
+        const { root, harness } = await open(page.url);
+        root.querySelector<HTMLButtonElement>('button.tocBtn')!.click(); harness.detectChanges();
+        const list = root.querySelector('nav.toc')!;
+        expect(list.classList).toContain('open');
+        const openWhenScrolled: boolean[] = [];
+        scrollIntoView.calls.reset();
+        scrollIntoView.and.callFake(() => { openWhenScrolled.push(list.classList.contains('open')); });
+        const link = Array.from(root.querySelectorAll<HTMLAnchorElement>('nav.toc a'))[2];
+        const id = link.getAttribute('href')!.split('#')[1];
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        expect(pageCancelled).toBeTrue();
+        await settle(); harness.detectChanges(); await settle();
+        expect(openWhenScrolled).toEqual([false]);
+        expect((scrollIntoView.calls.mostRecent().object as HTMLElement).id).toBe(id);
+        expect(root.querySelector<HTMLButtonElement>('button.tocBtn')!.getAttribute('aria-expanded')).toBe('false');
+        expect(TestBed.inject(Location).path(true)).toBe(`${page.url}#${id}`);
+        expect(document.activeElement).toBe(root.querySelector(`section[id="${id}"] h2`));
+      });
+
       it('sets its own title and description, and puts the previous ones back on leaving', async () => {
         const title = TestBed.inject(Title), meta = TestBed.inject(Meta);
         title.setTitle('Rubrilo'); meta.updateTag({ name: 'description', content: 'App description' });
@@ -249,11 +270,19 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
     }
   });
 
-  it('when the router reports its Scroll event (after its jump to the top), the page scrolls to the anchor again', async () => {
+  // In the app, the router hands its Scroll event to Router.events subscribers (this page) BEFORE its own RouterScroller jumps to the
+  // top in the same dispatch (the Router subscribed first). The RouterScroller is not started in TestBed, so a stand-in subscribed
+  // after the page plays its part: the page's scroll must come after that jump, or the reader is left at the top.
+  it('when the router reports its Scroll event, the page scrolls to the anchor AFTER the router\'s jump to the top', async () => {
     const { root } = await open('/privacy');
+    const router = TestBed.inject(Router), order: string[] = [];
+    const routerScroller = router.events.subscribe(event => { if (event instanceof Scroll) order.push('top'); });
     scrollIntoView.calls.reset();
-    (TestBed.inject(Router).events as Subject<RouterEvent>).next(new Scroll(new NavigationEnd(9, '/privacy#cookies', '/privacy#cookies'), null, 'cookies'));
-    expect(scrollIntoView.calls.all().map(call => (call.object as HTMLElement).id)).toEqual(['cookies']);
+    scrollIntoView.and.callFake(function (this: HTMLElement) { order.push(this.id); });
+    (router.events as Subject<RouterEvent>).next(new Scroll(new NavigationEnd(9, '/privacy#cookies', '/privacy#cookies'), null, 'cookies'));
+    await settle();
+    routerScroller.unsubscribe();
+    expect(order).toEqual(['top', 'cookies']);
     expect(document.activeElement).toBe(root.querySelector('section[id="cookies"] h2'));
   });
 

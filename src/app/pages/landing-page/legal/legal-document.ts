@@ -1,5 +1,5 @@
 import {
-  Component, DestroyRef, Directive, ElementRef, NgZone, afterNextRender, computed, inject, input, signal,
+  Component, DestroyRef, Directive, ElementRef, Injector, NgZone, afterNextRender, computed, inject, input, signal,
 } from '@angular/core';
 import { DOCUMENT, Location } from '@angular/common';
 import { Meta, Title } from '@angular/platform-browser';
@@ -62,6 +62,7 @@ export class LegalDocument {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly zone = inject(NgZone);
+  private readonly injector = inject(Injector);
   private observer: IntersectionObserver | null = null;
 
   constructor() {
@@ -69,7 +70,9 @@ export class LegalDocument {
     const view = this.document.defaultView;
 
     const routerEvents = this.router.events.subscribe(event => {
-      if (event instanceof Scroll && event.anchor) this.scrollToSection(event.anchor, 'auto');
+      // Router.events receives the Scroll event BEFORE the router's own scroller jumps to the top in the same dispatch: scroll once that
+      // dispatch is over, or the jump undoes it.
+      if (event instanceof Scroll && event.anchor) { const anchor = event.anchor; queueMicrotask(() => this.scrollToSection(anchor, 'auto')); }
     });
     destroyRef.onDestroy(() => routerEvents.unsubscribe());
 
@@ -116,9 +119,17 @@ export class LegalDocument {
   goTo(id: string, event?: MouseEvent): void {
     if (event && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
     event?.preventDefault();
-    if (!this.scrollToSection(id, this.reducedMotion() ? 'auto' : 'smooth')) return;
+    if (!this.host.nativeElement.querySelector(`[id="${CSS.escape(id)}"]`)) return;
     this.location.replaceState(`${this.pagePath()}#${id}`);
-    if ((this.document.defaultView?.innerWidth ?? Infinity) <= NARROW_MAX) this.tocOpen.set(false);
+    const behavior: ScrollBehavior = this.reducedMotion() ? 'auto' : 'smooth';
+    // On a narrow screen the open contents list sits above the text: close it first and scroll once it is gone, or the section
+    // moves up by the list's height after the scroll.
+    if (this.tocOpen() && (this.document.defaultView?.innerWidth ?? Infinity) <= NARROW_MAX) {
+      this.tocOpen.set(false);
+      afterNextRender(() => { this.scrollToSection(id, behavior); }, { injector: this.injector });
+      return;
+    }
+    this.scrollToSection(id, behavior);
   }
 
   /** Scrolls a section (or the main text) of THIS page into view and moves the keyboard focus to its heading. False if no such id. */
