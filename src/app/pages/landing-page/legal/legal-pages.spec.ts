@@ -346,6 +346,18 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
     expect(section).not.toMatch(/zero data retention is (guaranteed|ensured)|no data is (kept|retained)/i);
   });
 
+  it('neither page claims compliance with a law: the laws are named as ones the Policy is written with in mind', async () => {
+    for (const url of ['/privacy', '/terms']) {
+      const { root } = await open(url);
+      expect(root.textContent!.replace(/\s+/g, ' ')).withContext(url)
+        .not.toMatch(/written to meet|designed to (meet|comply)|(fully )?complian(t|ce) with|complies with|meets the requirements/i);
+    }
+    const { root } = await open('/privacy');
+    expect(root.textContent!.replace(/\s+/g, ' ')).toContain('It is written with these laws in mind: the EU and UK General Data Protection Regulation (GDPR), '
+      + 'the Sultanate of Oman Personal Data Protection Law (Royal Decree 6/2022) and its Executive Regulation, the California Consumer Privacy Act as amended (CCPA/CPRA), '
+      + 'the US Children’s Online Privacy Protection Act (COPPA), the US Family Educational Rights and Privacy Act (FERPA) for schools that use us, and the transparency rules of the EU AI Act.');
+  });
+
   it('neither page names a provider that is not in use, or claims a contract about providers\' use of data', async () => {
     for (const url of ['/privacy', '/terms']) {
       const { root } = await open(url);
