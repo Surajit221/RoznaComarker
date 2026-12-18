@@ -120,15 +120,28 @@ Open tabs pick up a new deployment by themselves: the app polls `/version.json` 
    the build. Without the stamp the app still works, but open tabs are not told about updates.
 2. **Serve the browser output folder** (`dist/rozna-comarker-fe/browser`). `serve` reads `serve.json` from the folder it serves,
    and that file sets the cache policy. If PM2 runs `serve -s dist`, `serve.json` is not found and no Cache-Control is sent.
-3. **If Nginx serves the files itself** (not `proxy_pass` to `serve`), set the same policy there:
+3. **If Nginx serves the files itself** (not `proxy_pass` to `serve`), set the same policy there. Do not write `add_header` inside a
+   `location`: a location with even one `add_header` of its own drops ALL the server's `add_header` lines (HSTS, the content policy,
+   `Permissions-Policy` with `microphone=(self)` for the speaking recorder, and the rest). Choose the value with a map instead. The complete
+   example, with the security headers and the HTTP-to-HTTPS and www redirects, is the backend's `deploy/nginx/rozna-comarker.conf.example`.
 
 ```nginx
+# http{} context
+map $uri $rozna_cache_control {
+    default                              "no-cache";
+    ~^/(version|release)\.json$          "no-cache, no-store, must-revalidate";
+    "~-[A-Z0-9]{8}\.(js|css|mjs)$"       "public, max-age=31536000, immutable";
+    ~^/media/                            "public, max-age=31536000, immutable";
+}
+
+# the site's server{}, beside the security headers
 root /path/to/dist/rozna-comarker-fe/browser;
-location = /index.html { add_header Cache-Control "no-cache" always; }
-location ~ ^/(version|release)\.json$ { add_header Cache-Control "no-cache, no-store, must-revalidate" always; }
-location ~* -[A-Z0-9]{8}\.(js|css|mjs)$ { add_header Cache-Control "public, max-age=31536000, immutable" always; try_files $uri =404; }
-location / { try_files $uri $uri/ /index.html; add_header Cache-Control "no-cache" always; }
+add_header Cache-Control $rozna_cache_control;
+location ~ "-[A-Z0-9]{8}\.(js|css|mjs)$" { try_files $uri =404; }
+location / { try_files $uri $uri/ /index.html; }
 ```
+
+Without `always`, a 404 for a file of an old build is never cached for a year.
 
 When Nginx only proxies to `serve`, the headers from `serve.json` pass through; do not add `proxy_cache` for the frontend.
 Check after a deploy: `curl -sI https://<site>/ | grep -i cache-control` must show `no-cache`, and `/version.json` must show `no-store`.
