@@ -1,6 +1,6 @@
 <section aria-labelledby="canonical-feedback-title" class="detailed-feedback">
   <div class="section-title">
-    <span class="title-icon" aria-hidden="true"><i class="fas fa-comment-dots"></i></span>
+    <span class="title-icon" aria-hidden="true"><i class="bx bx-message-rounded-dots"></i></span>
     <h3 id="canonical-feedback-title">Detailed Feedback &amp; Suggestions</h3>
   </div>
 
@@ -15,7 +15,7 @@
     </div>
   } @else if (model.status === 'blocked' || model.status === 'failed') {
     <div class="feedback-state unavailable-state" role="status">
-      <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+      <i class="bx bx-error-circle" aria-hidden="true"></i>
       <div><p>{{ model.message }}</p>
         @if (manualRetryAllowed) {
           <button type="button" [disabled]="retrying" (click)="retryRequested.emit()">{{ retrying ? 'Retrying…' : model.retryLabel }}</button>
@@ -30,7 +30,7 @@
     @if (model.legacyActionSteps.length) {<section class="actions-panel"><h4>Prioritized Action Steps for Improvement</h4><ol>@for (item of model.legacyActionSteps; track item; let index = $index) {<li><span>{{ index + 1 }}</span>{{ item }}</li>}</ol></section>}
   } @else {
     <section class="feedback-group" aria-labelledby="improvement-title">
-      <h4 id="improvement-title"><i class="fas fa-tools" aria-hidden="true"></i>Areas for Improvement</h4>
+      <h4 id="improvement-title"><i class="bx bx-edit-alt" aria-hidden="true"></i>Areas for Improvement</h4>
       @if (model.areasForImprovement.length) {
         @if (model.message) {<p role="status">{{ model.message }}</p>}
         <div class="feedback-grid">
@@ -48,17 +48,17 @@
             </article>
           }
         </div>
-      } @else {<div class="feedback-state empty-state" role="status"><i class="fas fa-circle-check" aria-hidden="true"></i><p>{{ model.message }}</p></div>}
+      } @else {<div class="feedback-state empty-state" role="status"><i class="bx bx-check-circle" aria-hidden="true"></i><p>{{ model.message }}</p></div>}
     </section>
 
     @if (model.strengths.length) {
-      <section class="feedback-group" aria-labelledby="strength-title"><h4 id="strength-title"><i class="fas fa-star" aria-hidden="true"></i>Evidence-based Strengths</h4><div class="feedback-grid strengths-grid">
-        @for (strength of model.strengths; track strength.id) {<article class="feedback-card strength-card" [attr.data-category]="strength.category"><header><h5>{{ strength.title }}</h5><div class="card-badges">@if (marksVisible) {<span class="score-badge">{{ strength.score }}/{{ strength.maxScore }}</span>}@if (strength.provisional) {<span class="provisional-badge">Provisional</span>}</div></header><p class="summary">{{ strength.explanation }}</p>@for (evidence of strength.evidence; track evidence) {<p class="strength-evidence"><i class="fas fa-check" aria-hidden="true"></i>{{ evidence }}</p>}</article>}
+      <section class="feedback-group" aria-labelledby="strength-title"><h4 id="strength-title"><i class="bx bxs-star" aria-hidden="true"></i>Evidence-based Strengths</h4><div class="feedback-grid strengths-grid">
+        @for (strength of model.strengths; track strength.id) {<article class="feedback-card strength-card" [attr.data-category]="strength.category"><header><h5>{{ strength.title }}</h5><div class="card-badges">@if (marksVisible) {<span class="score-badge">{{ strength.score }}/{{ strength.maxScore }}</span>}@if (strength.provisional) {<span class="provisional-badge">Provisional</span>}</div></header><p class="summary">{{ strength.explanation }}</p>@for (evidence of strength.evidence; track evidence) {<p class="strength-evidence"><i class="bx bx-check" aria-hidden="true"></i>{{ evidence }}</p>}</article>}
       </div></section>
     }
 
     @if (model.actionSteps.length) {
-      <section class="actions-panel" aria-labelledby="actions-title"><h4 id="actions-title"><i class="fas fa-road" aria-hidden="true"></i>Prioritized Action Steps for Improvement</h4><ol>@for (step of model.actionSteps; track step.id) {<li><span>{{ step.priority }}</span><div><strong>{{ step.action }}</strong>@if (step.reason) {<p>{{ step.reason }}</p>}@if (step.relatedSymbols.length) {<div class="symbols">@for (symbol of step.relatedSymbols; track symbol) {<span>{{ symbol }}</span>}</div>}</div></li>}</ol></section>
+      <section class="actions-panel" aria-labelledby="actions-title"><h4 id="actions-title"><i class="bx bx-list-check" aria-hidden="true"></i>Prioritized Action Steps for Improvement</h4><ol>@for (step of model.actionSteps; track step.id) {<li><span>{{ step.priority }}</span><div><strong>{{ step.action }}</strong>@if (step.reason) {<p>{{ step.reason }}</p>}@if (step.relatedSymbols.length) {<div class="symbols">@for (symbol of step.relatedSymbols; track symbol) {<span>{{ symbol }}</span>}</div>}</div></li>}</ol></section>
     }
   }
 </section>

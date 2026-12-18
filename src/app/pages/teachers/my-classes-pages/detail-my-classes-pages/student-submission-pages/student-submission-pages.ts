@@ -3124,13 +3124,7 @@ export class StudentSubmissionPages {
 
 
       if (seq !== this.loadOcrCorrectionsSeq) return false;
-      console.error('[loadOcrCorrections]', {
-        submissionId,
-        fileId: this.activeFileId,
-        status: err?.status,
-        response: err?.error,
-        message: err?.message
-      });
+      console.error('[loadOcrCorrections]', { status: err?.status, code: err?.error?.code });
       this.correctionsError = err?.error?.data?.ocrError || err?.error?.message || err?.message || 'Failed to load AI corrections';
       const status = Number(err?.status);
       if ([202, 409].includes(status)) { this.correctionsState = 'processing'; this.statisticsState = 'processing'; return true; }
@@ -6024,7 +6018,7 @@ export class StudentSubmissionPages {
       this.objectUrls.push(objectUrl);
       return objectUrl;
     } catch (err: any) {
-      console.error('[TEACHER FILE LOAD ERROR]', { url: normalizedUrl, error: err?.message || err });
+      console.error('[TEACHER FILE LOAD ERROR]', { status: err?.status });
       // Re-throw to allow caller to handle file-specific errors
       throw new Error('Failed to load file');
     }
@@ -6655,10 +6649,8 @@ export class StudentSubmissionPages {
         this.teacherActivityState.markReviewed(submissionId);
       }
     } catch (error) {
-      console.error('[SUBMISSION REVIEW STATE ERROR]', {
-        submissionId,
-        message: error instanceof Error ? error.message : 'Request failed'
-      });
+      // The status only: an HTTP error message repeats the submission's address.
+      console.error('[SUBMISSION REVIEW STATE ERROR]', { status: (error as { status?: number } | null)?.status ?? null });
     }
   }
 

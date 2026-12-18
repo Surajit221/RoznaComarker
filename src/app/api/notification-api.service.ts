@@ -48,13 +48,8 @@ export class NotificationApiService {
 
   private logHttpError(context: string, err: unknown) {
     if (err instanceof HttpErrorResponse) {
-      console.error(`[${context}] HTTP error`, {
-        url: err.url,
-        status: err.status,
-        statusText: err.statusText,
-        message: err.message,
-        error: err.error
-      });
+      // Status and the server's error code only: the address and message would repeat ids from the URL.
+      console.error(`[${context}] HTTP error`, { status: err.status, code: err.error?.code });
       return;
     }
 

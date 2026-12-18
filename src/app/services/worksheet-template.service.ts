@@ -100,7 +100,6 @@ export class WorksheetTemplateService {
 
       // Check if analysis was skipped due to vision AI unavailability
       if (response?.skipped) {
-        console.warn('[WorksheetTemplateService] Template analysis skipped:', response.reason);
         // Show toast message to user
         this.showToast('Template analysis unavailable right now. Generating from your topic instead.');
         return null; // Return null to indicate skipped

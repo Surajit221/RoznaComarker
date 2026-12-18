@@ -584,11 +584,8 @@ export class WorksheetViewerComponent implements OnInit, OnDestroy {
         this.resumeMessage.set('Welcome back — continuing where you left off.');
         this.lastSavedAt.set(new Date(draft.lastSavedAt || draft.updatedAt));
       }
-    } catch (err: any) {
-      // 404 is expected if no draft exists
-      if (err?.status !== 404) {
-        console.warn('[LOAD DRAFT] Failed to load draft:', err);
-      }
+    } catch {
+      // No draft (404) or a failed load: the worksheet starts empty.
     }
   }
 
@@ -621,8 +618,7 @@ export class WorksheetViewerComponent implements OnInit, OnDestroy {
         timeSpent: this.persistedElapsedSeconds + Math.floor((Date.now() - this.startTime) / 1000),
       })).then((response) => { this.draftRevision = Number(response?.data?.revision || this.draftRevision + 1); });
       this.lastSavedAt.set(new Date());
-    } catch (err: any) {
-      console.warn('[SAVE DRAFT] Failed to save draft:', err);
+    } catch {
       this.draftSaveError.set("We couldn't save your progress. Please check your connection.");
     } finally {
       this.isSavingDraft.set(false);
@@ -1071,8 +1067,6 @@ export class WorksheetViewerComponent implements OnInit, OnDestroy {
         this.a9Checked.set(true);
 
         debugLog('[ACTIVITY9] AI evaluation complete:', response.score, '/', response.total);
-        console.error('🟢 CHECK COMPLETE - answers stored:', JSON.stringify(this.a9Answers()));
-        console.error('🟢 CHECK COMPLETE - results:', JSON.stringify(this.a9Results()));
 
         // Save activity9 data to draft for PDF download
         await this.saveA9DataToDraft();
@@ -1120,8 +1114,6 @@ export class WorksheetViewerComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     this.triggerAutosave();
 
-    console.error('🟢 CHECK COMPLETE (exact match) - answers stored:', JSON.stringify(this.a9Answers()));
-    console.error('🟢 CHECK COMPLETE (exact match) - results:', JSON.stringify(this.a9Results()));
 
     // Save activity9 data to draft for PDF download
     await this.saveA9DataToDraft();
@@ -1147,7 +1139,6 @@ export class WorksheetViewerComponent implements OnInit, OnDestroy {
     const assignmentId = this.assignmentId || this.route.snapshot.queryParams['assignmentId'];
 
     if (!assignmentId) {
-      console.warn('[DRAFT SAVE] No assignmentId available, skipping draft save');
       return;
     }
 
@@ -1392,8 +1383,6 @@ export class WorksheetViewerComponent implements OnInit, OnDestroy {
     const finalTotal = isOverlay ? this.a9Total() : this.totalPossible();
     const finalPercentage = finalTotal > 0 ? Math.round((finalScore / finalTotal) * 100) : 0;
 
-    console.error('🔵 SUBMIT CALLED - a9Answers:', JSON.stringify(this.a9Answers()));
-    console.error('🔵 SUBMIT CALLED - a9Score:', this.a9Score());
 
     try {
       const result = await firstValueFrom(

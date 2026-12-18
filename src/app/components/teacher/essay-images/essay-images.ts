@@ -86,7 +86,7 @@ export class EssayImages {
         this.markers = JSON.parse(raw);
         return;
       } catch {
-        console.warn('Failed to parse saved markers');
+        // Unreadable saved markers: the sample markers are used instead.
       }
     }
     this.markers = SAMPLE_MARKERS;

@@ -243,20 +243,20 @@ export class ReportPages {
               ? {
                   statusLabel: 'Completed',
                   statusPillClass: 'bg-green-100 text-green-800',
-                  statusIconClass: 'fas fa-check-circle mr-1',
+                  statusIconClass: 'bx bx-check-circle mr-1',
                   scoreBarColorClass: 'bg-green-500'
                 }
               : bucket === 'need_revision'
                 ? {
                     statusLabel: 'Needs Revision',
                     statusPillClass: 'bg-yellow-100 text-yellow-800',
-                    statusIconClass: 'fas fa-edit mr-1',
+                    statusIconClass: 'bx bx-edit mr-1',
                     scoreBarColorClass: 'bg-yellow-500'
                   }
                 : {
                     statusLabel: 'Needs Improvement',
                     statusPillClass: 'bg-red-100 text-red-800',
-                    statusIconClass: 'fas fa-exclamation-triangle mr-1',
+                    statusIconClass: 'bx bx-error mr-1',
                     scoreBarColorClass: 'bg-red-500'
                   };
 
