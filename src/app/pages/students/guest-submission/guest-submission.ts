@@ -108,6 +108,8 @@ export class GuestSubmissionPage implements OnInit, OnDestroy {
   recoveryError = false;
   /** Why a result link cannot be shown: no link at all, an expired/revoked link, or a closed assignment/class. */
   linkProblem: 'missing' | 'expired' | 'closed' | null = null;
+  /** The QR or guest link belongs to no assignment (mistyped, or the assignment was deleted): say so instead of asking to sign in. */
+  linkInvalid = false;
   readonly recoveryCooldown = new RecoveryCooldown();
   files: File[] = [];
   assignment: GuestAssignment | null = null;
@@ -182,6 +184,7 @@ export class GuestSubmissionPage implements OnInit, OnDestroy {
         try { await this.guestAvailable(); }
         catch { this.authResolution = 'RECOVERY_FAILED'; this.error = 'Your sign-in session could not be restored. Please retry.'; }
       }
+      else if ((error as HttpErrorResponse)?.status === 404 && (error as HttpErrorResponse)?.error?.code === 'GUEST_LINK_INVALID') this.linkInvalid = true;
       else if ((error as HttpErrorResponse)?.status === 404) {
         await this.router.navigate(['/login'], { queryParams: { returnUrl: this.currentPath } });
       } else this.error = 'Unable to open this assignment. Please try again.';

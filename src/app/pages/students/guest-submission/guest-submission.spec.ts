@@ -82,6 +82,12 @@ describe('guest assignment entry', () => {
     http.expectOne(`${environment.apiUrl}/guest/assignments/share-code`).flush({}, { status: 404, statusText: 'Unavailable' });
     await pending; expect(router.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/student/assignments/qr/share-code' } });
   });
+  it('a link that does not exist (wrong or deleted): a clear message on the page, not the sign-in page', async () => {
+    const pending = page.ngOnInit(); await new Promise<void>(resolve => setTimeout(resolve, 0)); await Promise.resolve();
+    http.expectOne(`${environment.apiUrl}/guest/assignments/share-code`).flush({ success: false, code: 'GUEST_LINK_INVALID', message: 'RAW' }, { status: 404, statusText: 'Not Found' });
+    await pending; expect(router.navigate).not.toHaveBeenCalled(); expect(page.linkInvalid).toBeTrue();
+    expect(page.loading).toBeFalse();
+  });
   it('keeps one idempotency reference through an ambiguous network failure and retry', async () => {
     page.qrToken = 'share-code'; page.name = 'Student'; page.email = 'student@example.com';
     page.files = [new File(['writing'], 'page.png', { type: 'image/png' })];
@@ -467,6 +473,16 @@ describe('guest assignment page presentation', () => {
     expect(fixture.nativeElement.querySelector('#guest-files')).toBeNull();
   });
 
+  it('a link that does not work: says so plainly, with a way home and to sign in, and no form', () => {
+    Object.assign(page, { assignment: null, loading: false, linkInvalid: true }); fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('[data-link-invalid]') as HTMLElement;
+    expect(card.getAttribute('role')).toBe('alert');
+    expect(text(card)).toContain('This assignment link does not work');
+    expect(text(card)).toContain('Ask your teacher for the link again');
+    expect(Array.from(card.querySelectorAll('a')).map(link => link.getAttribute('href'))).toEqual(['/', '/login']);
+    expect(fixture.nativeElement.querySelector('#guest-files')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#guest-name')).toBeNull();
+  });
   it('presents unavailable assignment and invalid return-link errors without class access', () => {
     page.assignment = null; page.error = 'Assignment unavailable.'; fixture.detectChanges();
     expect(text(fixture.nativeElement)).toContain('Unable to open this assignment');
