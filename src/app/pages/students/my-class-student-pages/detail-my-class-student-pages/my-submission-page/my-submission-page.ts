@@ -1340,13 +1340,7 @@ export class MySubmissionPage {
     } catch (err) {
       if (seq !== this.loadOcrCorrectionsSeq) return false;
       const failure: any = err;
-      console.error('[loadOcrCorrections]', {
-        submissionId,
-        fileId: this.activeFileId,
-        status: failure?.status,
-        response: failure?.error,
-        message: failure?.message
-      });
+      console.error('[loadOcrCorrections]', { status: failure?.status, code: failure?.error?.code });
       // Keep the last known-good markers during a transient refresh failure.
       const status = Number(failure?.status);
       if ([202, 409].includes(status)) { this.correctionsState = 'processing'; this.statisticsState = 'processing'; this.startOcrPolling(); return true; }

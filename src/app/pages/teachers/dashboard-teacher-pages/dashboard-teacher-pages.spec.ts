@@ -86,4 +86,13 @@ describe('DashboardTeacherPages', () => {
     fixture.destroy();
     TestBed.inject(HttpTestingController).expectNone('http://localhost:5000/api/teacher/activity-summary/acknowledge');
   });
+
+  it('has no View All link that goes nowhere', async () => {
+    const fixture = await loadDashboard(false);
+    spyOn(fixture.componentInstance.device, 'isDesktop').and.returnValue(true); fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[href="#"]')).toBeNull();
+    expect(Array.from(el.querySelectorAll('a')).map(link => link.textContent!.trim())).not.toContain('View All');
+    TestBed.inject(HttpTestingController).match('http://localhost:5000/api/teacher/activity-summary/acknowledge');
+  });
 });

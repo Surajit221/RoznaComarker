@@ -1,12 +1,12 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { authErrorMessage } from '../../../auth/auth-error.util';
 import { isQrJoinUrl, safeInternalReturnUrl } from '../../../auth/safe-return-url';
 
-@Component({ selector: 'app-verify-email', imports: [CommonModule],
+@Component({ selector: 'app-verify-email', imports: [CommonModule, RouterLink],
   templateUrl: './verify-email.html', styleUrl: './verify-email.css' })
 export class VerifyEmail implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);

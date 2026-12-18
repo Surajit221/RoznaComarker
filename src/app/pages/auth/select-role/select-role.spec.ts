@@ -4,6 +4,7 @@ import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { SelectRole } from './select-role';
 import { SubscriptionApiService } from '../../../api/subscription-api.service';
+import { EXPECTED_HOME_LOGO_LINK, homeLogoLink } from '../../../../testing/home-logo-link';
 
 describe('SelectRole', () => {
   let fixture: ComponentFixture<SelectRole>;
@@ -27,6 +28,10 @@ describe('SelectRole', () => {
     fixture = TestBed.createComponent(SelectRole);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('the logo links to the home page', () => {
+    expect(homeLogoLink((fixture.nativeElement as HTMLElement).querySelector('.brand'))).withContext('choose role').toEqual(EXPECTED_HOME_LOGO_LINK);
   });
 
   it('disables Continue until a role is selected', () => {

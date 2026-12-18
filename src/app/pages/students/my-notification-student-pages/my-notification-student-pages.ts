@@ -2,14 +2,13 @@ import { Component, inject } from '@angular/core';
 import { DeviceService } from '../../../services/device.service';
 import { TruncatePipe } from "../../../pipe/truncate.pipe";
 import { CommonModule } from '@angular/common';
-import { BottomsheetDialog } from '../../../shared/bottomsheet-dialog/bottomsheet-dialog';
 import { Router } from '@angular/router';
 import { NotificationApiService, type BackendNotification } from '../../../api/notification-api.service';
 import { NotificationRealtimeService } from '../../../services/notification-realtime.service';
 
 @Component({
   selector: 'app-my-notification-student-pages',
-  imports: [TruncatePipe, CommonModule, BottomsheetDialog],
+  imports: [TruncatePipe, CommonModule],
   templateUrl: './my-notification-student-pages.html',
   styleUrl: './my-notification-student-pages.css',
 })
@@ -18,8 +17,6 @@ export class MyNotificationStudentPages {
   private router = inject(Router);
   private notificationApi = inject(NotificationApiService);
   private realtime = inject(NotificationRealtimeService);
-
-  openSheet = false;
 
   notifications: BackendNotification[] = [];
 
@@ -113,14 +110,5 @@ export class MyNotificationStudentPages {
     });
   }
 
-  onCloseSheetDetailNotification() {
-    document.body.classList.remove('overflow-hidden');
-    this.openSheet = false;
-  }
-
-  onOpenSheet() {
-    document.body.classList.add('overflow-hidden');
-    this.openSheet = true;
-  }
 
 }

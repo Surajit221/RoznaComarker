@@ -29,7 +29,7 @@ describe('AiGradingSettings', () => {
     fixture.detectChanges();
   }
 
-  it('shows the profile tab cards and checks: three strictness cards, grammar, coherence, fact checking coming soon, PRO badge', async () => {
+  it('shows the profile tab cards and checks: three strictness cards, grammar, coherence, no fact checking (it is not coming), PRO badge', async () => {
     await create(Promise.resolve(true));
     expect(dom().querySelector('legend')!.textContent).toContain('AI Grading');
     expect(dom().textContent).toContain('PRO');
@@ -37,11 +37,9 @@ describe('AiGradingSettings', () => {
     expect(cards.map(c => c.dataset['strictness'])).toEqual(['friendly', 'balanced', 'strict']);
     expect(dom().textContent).toContain('Check Grammar & Spelling');
     expect(dom().textContent).toContain('Check Coherence & Logic');
-    expect(dom().textContent).toContain('Fact Checking (Beta)');
-    expect(dom().textContent).toContain('Coming soon');
-    const fact = dom().querySelector<HTMLInputElement>('input[data-check="factChecking"]')!;
-    expect(fact.disabled).toBeTrue();
-    expect(fact.checked).toBeFalse();
+    expect(dom().textContent).not.toContain('Fact Checking');
+    expect(dom().textContent).not.toMatch(/coming soon/iu);
+    expect(dom().querySelector('input[data-check="factChecking"]')).toBeNull();
     expect(Object.keys(fixture.componentInstance.group.getRawValue())).toEqual(['strictness', 'grammarSpelling', 'coherenceLogic']);
   });
 

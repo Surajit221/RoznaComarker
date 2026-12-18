@@ -26,4 +26,11 @@ describe('MyNotificationStudentPages', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('has no placeholder text and no detail sheet that nothing can open', () => {
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toMatch(/lorem|ipsum/iu);
+    expect(el.querySelector('app-bottomsheet-dialog')).toBeNull();
+  });
 });

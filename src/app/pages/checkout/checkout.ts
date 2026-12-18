@@ -64,6 +64,10 @@ export class CheckoutComponent implements OnInit, OnDestroy {
   pendingCancelRefused = false;
   pendingCancelMessage = '';
   noticeMessage = '';
+  /** The server's PayPal mode: the sandbox (test money) is labelled on the page. */
+  paymentEnvironment: 'sandbox' | 'live' | null = null;
+  /** The server offers no checkout (for example live PayPal that is not switched on yet): no payment buttons at all. */
+  paymentUnavailable = false;
   private createFailureShown = false;
   private popupCancelPromise: Promise<void> | null = null;
   private paypalButtons: PayPalButtonInstance[] = [];
@@ -163,8 +167,9 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     if (!this.plan || !this.paypalCheckoutAttemptId || !this.canShowPayment) return;
     try {
       const capability = await this.credits.getPayPalCapabilities();
-      if (!capability.paypalCheckout || !capability.clientId)
-        throw new Error('PAYPAL_SDK_LOAD_FAILED');
+      this.paymentEnvironment = capability.environment === 'sandbox' ? 'sandbox' : capability.environment === 'live' ? 'live' : null;
+      if (!capability.paypalCheckout) { this.paymentUnavailable = true; this.cdr.detectChanges(); return; }
+      if (!capability.clientId) throw new Error('PAYPAL_SDK_LOAD_FAILED');
       this.paypalSdkConfig = {
         clientId: capability.clientId,
         currency: this.quote?.currency || this.plan.currency || 'USD',

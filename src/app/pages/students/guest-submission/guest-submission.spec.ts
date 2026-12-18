@@ -13,6 +13,7 @@ import { ActivatedRoute, convertToParamMap, DefaultUrlSerializer, provideRouter,
 import { GuestSubmissionPage } from './guest-submission';
 import { AuthService } from '../../../auth/auth.service';
 import { environment } from '../../../../environments/environment';
+import { EXPECTED_HOME_LOGO_LINK, homeLogoLink, logoLinks } from '../../../../testing/home-logo-link';
 
 describe('guest assignment entry', () => {
   let page: GuestSubmissionPage;
@@ -81,6 +82,12 @@ describe('guest assignment entry', () => {
     const pending = page.ngOnInit(); await new Promise<void>(resolve => setTimeout(resolve, 0)); await Promise.resolve();
     http.expectOne(`${environment.apiUrl}/guest/assignments/share-code`).flush({}, { status: 404, statusText: 'Unavailable' });
     await pending; expect(router.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/student/assignments/qr/share-code' } });
+  });
+  it('a link that does not exist (wrong or deleted): a clear message on the page, not the sign-in page', async () => {
+    const pending = page.ngOnInit(); await new Promise<void>(resolve => setTimeout(resolve, 0)); await Promise.resolve();
+    http.expectOne(`${environment.apiUrl}/guest/assignments/share-code`).flush({ success: false, code: 'GUEST_LINK_INVALID', message: 'RAW' }, { status: 404, statusText: 'Not Found' });
+    await pending; expect(router.navigate).not.toHaveBeenCalled(); expect(page.linkInvalid).toBeTrue();
+    expect(page.loading).toBeFalse();
   });
   it('keeps one idempotency reference through an ambiguous network failure and retry', async () => {
     page.qrToken = 'share-code'; page.name = 'Student'; page.email = 'student@example.com';
@@ -278,6 +285,23 @@ describe('guest assignment page presentation', () => {
     expect(fixture.nativeElement.querySelector('input')).toBeNull();
     expect(fixture.nativeElement.querySelector('form')).toBeNull();
   });
+  it('the logo links to the home page only on the error states, never on the upload form or the loading state', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(logoLinks(root)).withContext('upload form').toEqual({ shown: true, linked: 0 });
+    page.authResolution = 'RESOLVING'; page.guestUnavailable = false; fixture.detectChanges();
+    expect(root.textContent).toContain('Opening your assignment');
+    expect(logoLinks(root)).withContext('opening').toEqual({ shown: true, linked: 0 });
+    page.authResolution = 'RECOVERY_FAILED'; fixture.detectChanges();
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('session not restored').toEqual(EXPECTED_HOME_LOGO_LINK);
+    page.authResolution = 'ANONYMOUS'; page.guestUnavailable = true; fixture.detectChanges();
+    expect(root.textContent).toContain('Guest submission is temporarily unavailable');
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('unavailable').toEqual(EXPECTED_HOME_LOGO_LINK);
+    page.guestUnavailable = false; page.linkInvalid = true; fixture.detectChanges();
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('link does not work').toEqual(EXPECTED_HOME_LOGO_LINK);
+    page.linkInvalid = false; page.membershipRequired = true; fixture.detectChanges();
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('join the class').toEqual(EXPECTED_HOME_LOGO_LINK);
+  });
+
   it('uses the shared crop and sends the identical crop through guest checks and final submission', async () => {
     page.name = 'Student'; page.email = 'student@example.com'; page.continueWithIdentity(); fixture.detectChanges();
     const upload = fixture.debugElement.query(By.directive(UploadEssayForm)).componentInstance as UploadEssayForm;
@@ -467,6 +491,16 @@ describe('guest assignment page presentation', () => {
     expect(fixture.nativeElement.querySelector('#guest-files')).toBeNull();
   });
 
+  it('a link that does not work: says so plainly, with a way home and to sign in, and no form', () => {
+    Object.assign(page, { assignment: null, loading: false, linkInvalid: true }); fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('[data-link-invalid]') as HTMLElement;
+    expect(card.getAttribute('role')).toBe('alert');
+    expect(text(card)).toContain('This assignment link does not work');
+    expect(text(card)).toContain('Ask your teacher for the link again');
+    expect(Array.from(card.querySelectorAll('a')).map(link => link.getAttribute('href'))).toEqual(['/', '/login']);
+    expect(fixture.nativeElement.querySelector('#guest-files')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#guest-name')).toBeNull();
+  });
   it('presents unavailable assignment and invalid return-link errors without class access', () => {
     page.assignment = null; page.error = 'Assignment unavailable.'; fixture.detectChanges();
     expect(text(fixture.nativeElement)).toContain('Unable to open this assignment');

@@ -57,9 +57,11 @@
         <div class="error conflict" role="alert"><h3>Upcoming paid plan already scheduled</h3><p>{{ errorMessage }}</p><div class="conflict-actions"><a routerLink="/teacher/dashboard">View My Plan</a><a routerLink="/pricing">Return to Pricing</a></div></div>
       } @else if (errorMessage) { <div class="error" role="alert">{{ errorMessage }}<button type="button" (click)="retry()">Try Again</button><a routerLink="/pricing">Return to Pricing</a></div> }
       <p class="checkout-notice" aria-live="polite">{{ noticeMessage }}</p>
-      @if(canShowPayment && paymentProvider==='paypal'){
+      @if (paymentUnavailable && canShowPayment) { <p class="payment-unavailable" data-payment-unavailable role="status">Online payment is not available yet. Your plan has not changed.</p> }
+      @if(canShowPayment && paymentProvider==='paypal' && !paymentUnavailable){
         <section class="paypal-methods" aria-labelledby="paypal-method-title">
           <h3 id="paypal-method-title">Payment methods</h3>
+          @if (paymentEnvironment === 'sandbox') { <p class="test-mode" data-payment-test-mode role="note">Test mode: PayPal sandbox. No real money is charged.</p> }
           @if(paypalButtonEligible){<div id="paypal-subscription-button" class="paypal-funding-button" aria-label="Pay with PayPal"></div>}
           @if(cardButtonEligible){<div id="paypal-subscription-card-button" class="paypal-funding-button" aria-label="Pay with debit or credit card"></div>}
           <p>{{ billingDescription }}</p>
@@ -67,7 +69,7 @@
         </section>
       }
       <div id="embedded-checkout" [class.hidden]="loading || errorMessage || paymentProvider==='paypal'"></div>
-      @if (canShowPayment) { <p class="secure">🔒 Secure payment powered by PayPal</p> }
+      @if (canShowPayment && !paymentUnavailable) { <p class="secure">🔒 Secure payment powered by PayPal</p> }
       <a class="cancel-link" routerLink="/checkout/cancel">Cancel checkout</a>
     </article>
   </div>

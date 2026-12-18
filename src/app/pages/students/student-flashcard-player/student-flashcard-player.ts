@@ -1089,8 +1089,8 @@ export class StudentFlashcardPlayer implements OnInit, OnDestroy {
         savedAt: new Date().toISOString(),
       };
       localStorage.setItem(this.localStorageKey, JSON.stringify(data));
-    } catch (err) {
-      console.warn('Failed to save progress to localStorage:', err);
+    } catch {
+      // Storage full or blocked: progress is still saved on the server.
     }
   }
 

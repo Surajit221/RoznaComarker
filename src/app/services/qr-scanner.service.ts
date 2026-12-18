@@ -63,9 +63,8 @@ export class QrScannerService {
         }
       });
 
-    } catch (error: any) {
+    } catch {
       // Fallback to web scanner if Capacitor is not available
-      console.warn('Capacitor QR scanner not available, falling back to web camera:', error);
       this.scanWithWebCam(resolve, reject, context);
     }
   }
@@ -98,12 +97,8 @@ export class QrScannerService {
           scanner.clear();
           resolve(decodedText);
         },
-        (error: any) => {
-          // Only log errors that aren't just "no QR code found"
-          if (!error?.message?.includes('No QR code found') && 
-              !error?.message?.includes('NotFoundException')) {
-            console.warn('QR scan error:', error);
-          }
+        () => {
+          // A frame without a readable code: keep scanning.
         }
       );
 

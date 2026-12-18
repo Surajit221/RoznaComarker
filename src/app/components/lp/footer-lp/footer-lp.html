@@ -19,86 +19,48 @@
               >Home</a
             >
           </li>
-          <li>
-            <a
-              href="#"
-              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >Features</a
-            >
-          </li>
-          <li>
-            <a
-              href="#"
-              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >Why Choose Us</a
-            >
-          </li>
         </ul>
       </div>
 
-      <div class="flex flex-col gap-6 lg:col-span-1">
-        <h3 class="text-xl font-bold">Company</h3>
-        <ul class="flex flex-col gap-4">
-          <li>
-            <a
-              href="#"
-              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >About Us</a
-            >
-          </li>
-          <li>
-            <a
-              href="#"
-              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >Career</a
-            >
-          </li>
-          <li>
-            <a
-              href="#"
-              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >Blog</a
-            >
-          </li>
-          <li>
-            <a
-              href="#"
-              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >Contact</a
-            >
-          </li>
-        </ul>
-      </div>
 
       <div class="flex flex-col gap-6 lg:col-span-1">
         <h3 class="text-xl font-bold">Resources</h3>
         <ul class="flex flex-col gap-4">
           <li>
             <a
-              href="#"
-              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >Help Center</a
-            >
-          </li>
-          <li>
-            <a
-              href="#"
-              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >Guides</a
-            >
-          </li>
-          <li>
-            <a
-              routerLink="/privacy-policy"
+              routerLink="/privacy"
               class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
               >Privacy Policy</a
             >
           </li>
           <li>
             <a
-              routerLink="/term-and-condition"
+              routerLink="/terms"
               class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
-              >Term of Services</a
+              >Terms of Use</a
+            >
+          </li>
+        </ul>
+      </div>
+
+      <div class="flex flex-col gap-6 lg:col-span-1">
+        <h3 class="text-xl font-bold">Contact</h3>
+        <ul class="flex flex-col gap-4">
+          <li>
+            <a
+              [href]="mailto"
+              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block [overflow-wrap:anywhere]"
+              >{{ email }}</a
+            >
+          </li>
+          <li>
+            <a
+              [href]="whatsappUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="'WhatsApp ' + whatsapp + ' (opens in a new tab)'"
+              class="text-white/80 hover:text-white transition-all hover:translate-x-1 inline-block"
+              >WhatsApp {{ whatsapp }}</a
             >
           </li>
         </ul>

@@ -16,6 +16,7 @@ import { routedComponentProviders } from '../../../testing/standalone-test-provi
 import { AccountStateService } from '../../services/account-state.service';
 import { InstitutionApiService, type InstitutionContext } from '../../api/institution-api.service';
 import { PricingCatalogStateService } from '../../services/pricing-catalog-state.service';
+import { logoLinks } from '../../../testing/home-logo-link';
 
 describe('DashboardLayout subscription ownership', () => {
   let fixture: ComponentFixture<DashboardLayout>;
@@ -154,6 +155,11 @@ describe('DashboardLayout subscription ownership', () => {
 
   afterEach(() => {
     localStorage.removeItem('backend_jwt');
+  });
+
+  it('keeps the signed-in logo exactly as it was: an image, not a link', async () => {
+    await render('teacher');
+    expect(logoLinks(fixture.nativeElement as HTMLElement)).withContext('dashboard shell').toEqual({ shown: true, linked: 0 });
   });
 
   it('keeps teacher usage, Upgrade Plan, notifications, profile, and navigation visible', async () => {

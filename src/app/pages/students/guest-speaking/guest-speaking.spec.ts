@@ -11,6 +11,7 @@ import { AuthService } from '../../../auth/auth.service';
 import { GuestSubmissionFeature } from '../../../services/guest-submission-feature.service';
 import { UnsavedWorkRegistry } from '../../../core/app-update/unsaved-work';
 import { environment } from '../../../../environments/environment';
+import { EXPECTED_HOME_LOGO_LINK, homeLogoLink, logoLinks } from '../../../../testing/home-logo-link';
 
 const API = `${environment.apiUrl}/guest`;
 const NOTICE = 'Your recording and its transcript are saved with your submission and shared with your teacher. The audio is sent to a speech-to-text '
@@ -78,6 +79,16 @@ describe('GuestSpeakingPage: upload (guest link / QR)', () => {
     await render(fixture);
     expect(root.textContent).toContain('Guest submission is temporarily unavailable');
     http.expectNone(r => r.url.includes('/speaking/assignments/'));
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('speaking unavailable').toEqual(EXPECTED_HOME_LOGO_LINK);
+  });
+
+  it('the logo is not a link on the upload page; it is on the error states', async () => {
+    const { root, page, fixture } = await opened();
+    expect(logoLinks(root)).withContext('speaking upload').toEqual({ shown: true, linked: 0 });
+    page.authResolution = 'RECOVERY_FAILED'; fixture.detectChanges();
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('speaking session not restored').toEqual(EXPECTED_HOME_LOGO_LINK);
+    page.authResolution = 'ANONYMOUS'; page.membershipRequired = true; fixture.detectChanges();
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('speaking join the class').toEqual(EXPECTED_HOME_LOGO_LINK);
   });
 
   it('a link that is not open to guests: a friendly message with a way to sign in (no dead end, no redirect)', async () => {

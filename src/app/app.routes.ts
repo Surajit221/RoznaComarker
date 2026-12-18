@@ -117,9 +117,6 @@ export const routes: Routes = [
       ),
   },
 
-  {
-    path: '**',
-    redirectTo: 'login',
-    pathMatch: 'full',
-  },
+  // Any other address: a not-found page at that address (it used to send everyone to sign in).
+  { path: '**', loadComponent: () => import('./pages/not-found/not-found').then((m) => m.NotFoundPage) },
 ];

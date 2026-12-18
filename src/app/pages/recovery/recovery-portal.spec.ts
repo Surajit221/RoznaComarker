@@ -6,6 +6,7 @@ import { RecoveryPortalPage } from './recovery-portal';
 import { RecoveryPortalService } from '../../services/recovery-portal.service';
 import { GuestStudentAccess } from '../../services/guest-student-access.service';
 import { environment } from '../../../environments/environment';
+import { EXPECTED_HOME_LOGO_LINK, homeLogoLink } from '../../../testing/home-logo-link';
 
 const TOKEN = 'T'.repeat(43), SESSION = 'S'.repeat(43);
 const API = `${environment.apiUrl}/recovery`;
@@ -208,6 +209,12 @@ describe('RecoveryPortalPage', () => {
     const { fixture, page } = setup('portal', null);
     fixture.detectChanges();
     expect(page.state).toBe('invalid');
+  });
+
+  it('the logo links to the home page', () => {
+    const { fixture } = setup('request', null);
+    fixture.detectChanges();
+    expect(homeLogoLink((fixture.nativeElement as HTMLElement).querySelector('app-public-brand'))).withContext('recovery').toEqual(EXPECTED_HOME_LOGO_LINK);
   });
 
   it('sets Referrer-Policy no-referrer while the page is open, and removes it afterwards', () => {
