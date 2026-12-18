@@ -16,3 +16,7 @@ h1 { margin: 1.5rem 0 .25rem; color: #3f3a3a; font-size: 1.75rem; font-weight: 7
 .continue-button:disabled { opacity: .5; cursor: not-allowed; }
 .role-error { margin: 1rem 0 0; color: #c53030; font-size: .9rem; }
 @media (max-width: 640px) { .role-page { padding: 0; background: white; } .role-panel { border: 0; border-radius: 0; box-shadow: none; padding: 1.5rem; } }
+
+/* The logo links to the home page: the link adds no box of its own (no layout shift); the focus ring is an outline. */
+.brand-home { display: inline-block; max-width: 100%; line-height: 0; border-radius: 8px; }
+.brand-home:focus-visible { outline: 3px solid #377E80; outline-offset: 4px; }

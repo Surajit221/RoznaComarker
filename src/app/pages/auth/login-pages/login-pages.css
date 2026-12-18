@@ -104,3 +104,7 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .login-primary { width: 100%; }
 .signup-action { border: 0; background: transparent; color: #006d6e; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .signup-action .spinner { border-color: rgba(0,128,129,.25); border-top-color: #008081; }
+
+/* The logo links to the home page: the link adds no box of its own (no layout shift); the focus ring is an outline. */
+.brand-home { display: inline-block; max-width: 100%; line-height: 0; border-radius: 8px; }
+.brand-home:focus-visible { outline: 3px solid #377E80; outline-offset: 4px; }

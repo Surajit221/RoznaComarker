@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { AlertService } from '../../../services/alert.service';
@@ -10,7 +10,7 @@ import { ACCOUNT_BLOCKED_MESSAGE, ACCOUNT_DELETED_MESSAGE, DELETED_ACCOUNT_EMAIL
   isAccountBlockedError, SESSION_EXPIRED_MESSAGE, ACCOUNT_CHANGED_MESSAGE } from '../../../auth/auth-error.util';
 import { isQrJoinUrl, safeInternalReturnUrl } from '../../../auth/safe-return-url';
 
-@Component({ selector: 'app-login-pages', imports: [CommonModule, ReactiveFormsModule],
+@Component({ selector: 'app-login-pages', imports: [CommonModule, ReactiveFormsModule, RouterLink],
   templateUrl: './login-pages.html', styleUrl: './login-pages.css' })
 export class LoginPages implements OnInit {
   loginForm: FormGroup;

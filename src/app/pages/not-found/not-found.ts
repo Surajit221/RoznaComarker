@@ -17,7 +17,7 @@ interface Way { text: string; link: string; }
   template: `
     <main class="guest-page" aria-labelledby="not-found-title">
       <div class="guest-shell">
-        <app-public-brand />
+        <app-public-brand [homeLink]="true" />
         <section class="card content-card">
           <h1 id="not-found-title" #heading tabindex="-1">Page not found</h1>
           <p class="muted">This address does not exist on Rubrilo. Check it for typing mistakes, or use one of these links.</p>

@@ -13,6 +13,7 @@ import { ActivatedRoute, convertToParamMap, DefaultUrlSerializer, provideRouter,
 import { GuestSubmissionPage } from './guest-submission';
 import { AuthService } from '../../../auth/auth.service';
 import { environment } from '../../../../environments/environment';
+import { EXPECTED_HOME_LOGO_LINK, homeLogoLink, logoLinks } from '../../../../testing/home-logo-link';
 
 describe('guest assignment entry', () => {
   let page: GuestSubmissionPage;
@@ -284,6 +285,23 @@ describe('guest assignment page presentation', () => {
     expect(fixture.nativeElement.querySelector('input')).toBeNull();
     expect(fixture.nativeElement.querySelector('form')).toBeNull();
   });
+  it('the logo links to the home page only on the error states, never on the upload form or the loading state', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(logoLinks(root)).withContext('upload form').toEqual({ shown: true, linked: 0 });
+    page.authResolution = 'RESOLVING'; page.guestUnavailable = false; fixture.detectChanges();
+    expect(root.textContent).toContain('Opening your assignment');
+    expect(logoLinks(root)).withContext('opening').toEqual({ shown: true, linked: 0 });
+    page.authResolution = 'RECOVERY_FAILED'; fixture.detectChanges();
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('session not restored').toEqual(EXPECTED_HOME_LOGO_LINK);
+    page.authResolution = 'ANONYMOUS'; page.guestUnavailable = true; fixture.detectChanges();
+    expect(root.textContent).toContain('Guest submission is temporarily unavailable');
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('unavailable').toEqual(EXPECTED_HOME_LOGO_LINK);
+    page.guestUnavailable = false; page.linkInvalid = true; fixture.detectChanges();
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('link does not work').toEqual(EXPECTED_HOME_LOGO_LINK);
+    page.linkInvalid = false; page.membershipRequired = true; fixture.detectChanges();
+    expect(homeLogoLink(root.querySelector('app-public-brand'))).withContext('join the class').toEqual(EXPECTED_HOME_LOGO_LINK);
+  });
+
   it('uses the shared crop and sends the identical crop through guest checks and final submission', async () => {
     page.name = 'Student'; page.email = 'student@example.com'; page.continueWithIdentity(); fixture.detectChanges();
     const upload = fixture.debugElement.query(By.directive(UploadEssayForm)).componentInstance as UploadEssayForm;

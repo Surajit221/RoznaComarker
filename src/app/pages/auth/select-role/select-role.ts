@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { SubscriptionApiService } from '../../../api/subscription-api.service';
@@ -10,7 +10,7 @@ type OnboardingRole = 'teacher' | 'student';
 
 @Component({
   selector: 'app-select-role',
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   templateUrl: './select-role.html',
   styleUrl: './select-role.css'
 })

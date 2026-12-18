@@ -1,6 +1,6 @@
 <main class="guest-page" aria-labelledby="portal-title">
   <div class="guest-shell">
-    <app-public-brand />
+    <app-public-brand [homeLink]="true" />
 
     @switch (state) {
       @case ('loading') {

@@ -7,6 +7,7 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { AlertService } from '../../../services/alert.service';
 import { HttpErrorResponse } from '@angular/common/http';
+import { EXPECTED_HOME_LOGO_LINK, homeLogoLink } from '../../../../testing/home-logo-link';
 
 describe('LoginPages', () => {
   let component: LoginPages;
@@ -65,6 +66,10 @@ describe('LoginPages', () => {
     expect(title.querySelector('.login-title__accent')?.textContent).toBe('Marking!');
     expect(root.innerHTML).not.toMatch(/rozna/i);
     expect(root.textContent).not.toMatch(/\bRH\b/);
+  });
+
+  it('the logo in the page header links to the home page (sign in, sign up and forgot password all start on this page)', () => {
+    expect(homeLogoLink((fixture.nativeElement as HTMLElement).querySelector('header.login-brand'))).withContext('login').toEqual(EXPECTED_HOME_LOGO_LINK);
   });
 
   it('labels every field and gives the password toggle an accessible name and state', () => {

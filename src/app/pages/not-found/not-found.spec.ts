@@ -3,6 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { NotFoundPage } from './not-found';
+import { EXPECTED_HOME_LOGO_LINK, homeLogoLink } from '../../../testing/home-logo-link';
 
 /** A made-up, unsigned backend token: only its role and expiry are read in the browser. */
 function signIn(role: string | null): void {
@@ -17,7 +18,7 @@ describe('NotFoundPage', () => {
     await TestBed.configureTestingModule({ imports: [NotFoundPage], providers: [provideRouter([])] }).compileComponents();
     const fixture = TestBed.createComponent(NotFoundPage); fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    return { el, links: Array.from(el.querySelectorAll('a')).map(a => [a.textContent!.trim(), a.getAttribute('href')]) };
+    return { el, links: Array.from(el.querySelectorAll('.content-card a')).map(a => [a.textContent!.trim(), a.getAttribute('href')]) };
   }
 
   it('signed out: says the page does not exist, with links to the home page and to sign in', async () => {
@@ -39,6 +40,11 @@ describe('NotFoundPage', () => {
     signIn(null);
     const { links } = await render();
     expect(links[0]).toEqual(['Choose your role', '/select-role']);
+  });
+
+  it('the logo links to the home page', async () => {
+    const { el } = await render();
+    expect(homeLogoLink(el.querySelector('app-public-brand'))).withContext('not found').toEqual(EXPECTED_HOME_LOGO_LINK);
   });
 
   it('the heading takes the focus, so a screen reader announces it', async () => {

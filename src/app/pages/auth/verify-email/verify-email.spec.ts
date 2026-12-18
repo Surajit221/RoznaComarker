@@ -3,6 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { VerifyEmail } from './verify-email';
+import { EXPECTED_HOME_LOGO_LINK, homeLogoLink } from '../../../../testing/home-logo-link';
 
 describe('VerifyEmail', () => {
   let auth: jasmine.SpyObj<AuthService>;
@@ -95,5 +96,11 @@ describe('VerifyEmail', () => {
     expect(fixture.componentInstance.error).toContain('Resend verification email button below');
     expect(fixture.componentInstance.error).toContain('Spam or Junk');
     history.replaceState({}, '');
+  });
+
+  it('the logo links to the home page', () => {
+    const fixture = TestBed.createComponent(VerifyEmail);
+    fixture.detectChanges();
+    expect(homeLogoLink((fixture.nativeElement as HTMLElement).querySelector('.brand'))).withContext('verify email').toEqual(EXPECTED_HOME_LOGO_LINK);
   });
 });
