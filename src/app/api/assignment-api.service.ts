@@ -130,6 +130,30 @@ export interface SettingsReevaluationStartResult {
   replay: boolean;
 }
 
+/** GET /assignments/:id/evaluations/failed-summary: essays whose marking failed that one retry can re-score (read only). */
+export interface FailedEvaluationSummary {
+  assignmentId: string;
+  /** Re-scored by "Retry failed marking". */
+  eligibleCount: number;
+  eligibleSubmissionIds: string[];
+  /** The most credits the retry may use: 1 per essay, charged only when its marking completes. */
+  creditsNeeded: number;
+  /** Failed in another way (corrections, a transcription to review): retried from their own page. */
+  openIndividuallyCount: number;
+  /** null: the balance could not be checked. */
+  availableCredits: number | null;
+}
+
+export interface FailedEvaluationRetryResult {
+  assignmentId: string;
+  queuedCount: number;
+  submissionIds: string[];
+  refusedNoCreditsCount: number;
+  skippedProcessingCount: number;
+  openIndividuallyCount: number;
+  replay: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AssignmentApiService {
   constructor(private http: HttpClient) {}
@@ -353,6 +377,24 @@ export class AssignmentApiService {
     const apiBaseUrl = this.getApiBaseUrl();
     const resp = await firstValueFrom(this.http.post<BackendResponse<SettingsReevaluationStartResult>>(
       `${apiBaseUrl}/assignments/${encodeURIComponent(assignmentId)}/evaluations/settings-reevaluate`, body
+    ));
+    return resp.data;
+  }
+
+  /** Essays of an assignment whose marking failed at the scoring step, and the most credits a retry may use (nothing is changed by asking). */
+  async getFailedEvaluationSummary(assignmentId: string): Promise<FailedEvaluationSummary> {
+    const apiBaseUrl = this.getApiBaseUrl();
+    const resp = await firstValueFrom(this.http.get<BackendResponse<FailedEvaluationSummary>>(
+      `${apiBaseUrl}/assignments/${encodeURIComponent(assignmentId)}/evaluations/failed-summary`
+    ));
+    return resp.data;
+  }
+
+  /** Retries them. requestId: one per confirm (8 to 32 letters or digits); the same one again starts nothing. */
+  async retryFailedEvaluations(assignmentId: string, body: { requestId: string }): Promise<FailedEvaluationRetryResult> {
+    const apiBaseUrl = this.getApiBaseUrl();
+    const resp = await firstValueFrom(this.http.post<BackendResponse<FailedEvaluationRetryResult>>(
+      `${apiBaseUrl}/assignments/${encodeURIComponent(assignmentId)}/evaluations/retry-failed`, body
     ));
     return resp.data;
   }

@@ -49,6 +49,10 @@
         }
         @if (settingsRetryCount > 0) {
           <p class="text-sm text-red-700 mt-2" data-settings-retry><i class="bx bx-error-circle" aria-hidden="true"></i> {{ settingsRetryText }}</p>
+          @if (!speaking) {
+            <button type="button" class="view-action mt-2" [disabled]="isRetryingFailed || settingsRunIds.length > 0"
+              [attr.aria-busy]="isRetryingFailed" (click)="retryFailedMarking()" data-retry-failed>Retry failed marking</button>
+          }
         }
       </div>
     }
