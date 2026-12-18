@@ -1,0 +1,34 @@
+<a class="skip" [attr.href]="hrefFor('content')" (click)="goTo('content', $event)">Skip to content</a>
+<header class="bar"><div class="in">
+  <a class="home" routerLink="/" aria-label="Rubrilo home"><img src="logo_and_icon/logo/rubrilo-logo-horizontal-fullcolor@512w.png" width="512" height="164" alt="Rubrilo" /></a>
+  <nav aria-label="Legal documents">
+    <a class="tab" routerLink="/terms" [attr.aria-current]="page() === 'terms' ? 'page' : null">Terms of Use</a>
+    <a class="tab" routerLink="/privacy" [attr.aria-current]="page() === 'privacy' ? 'page' : null">Privacy Policy</a>
+  </nav>
+</div></header>
+
+<div class="hero"><div class="in">
+  <h1>{{ heading() }}</h1>
+  <p>{{ lead() }}</p>
+  <div class="meta"><span class="pill">Effective: <b data-effective>{{ effective }}</b></span><span class="pill">Last updated: <b data-updated>{{ updated }}</b></span><span class="pill">Version {{ version }}</span>
+    <button class="btn btn-y" type="button" data-print (click)="print()"><span aria-hidden="true">⎙</span> Print or save as PDF</button></div>
+</div></div>
+
+<div class="wrap">
+  <div class="side">
+    <button class="tocBtn" type="button" [attr.aria-expanded]="tocOpen()" aria-controls="toc" (click)="toggleToc()">Contents <span aria-hidden="true">▾</span></button>
+    <nav class="toc" id="toc" [class.open]="tocOpen()" aria-label="Contents"><h2>Contents</h2><ol>
+      @for (section of sections(); track section.id) {
+        <li><a [attr.href]="hrefFor(section.id)" [class.on]="active() === section.id" [attr.aria-current]="active() === section.id ? 'location' : null"
+          (click)="goTo(section.id, $event)">{{ section.title }}</a></li>
+      }
+    </ol></nav>
+  </div>
+  <main id="content" tabindex="-1"><ng-content /></main>
+</div>
+
+<footer class="foot"><div class="in">
+  <span>© 2026 Rubrilo.</span><span class="sp"></span>
+  <nav aria-label="Footer"><a routerLink="/terms">Terms of Use</a> · <a routerLink="/privacy">Privacy Policy</a> · <a [href]="mailto">Contact</a></nav>
+</div></footer>
+@if (showTop()) { <button class="top" type="button" aria-label="Back to top" data-top (click)="toTop()">↑</button> }

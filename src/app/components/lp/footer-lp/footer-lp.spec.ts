@@ -39,7 +39,7 @@ describe('FooterLp', () => {
     expect(links.map(link => link.textContent!.trim().replace(/\s+/g, ' '))).toEqual(
       ['Home', 'Privacy Policy', 'Terms of Use', 'support@roznahub.com', 'WhatsApp +968 90188959']);
     expect(links.map(link => link.getAttribute('href'))).toEqual(
-      ['/', '/privacy-policy', '/term-and-condition', 'mailto:support@roznahub.com', 'https://wa.me/96890188959']);
+      ['/', '/privacy', '/terms', 'mailto:support@roznahub.com', 'https://wa.me/96890188959']);
     expect(fixture.nativeElement.textContent).not.toContain('Term of Services');
     expect(fixture.nativeElement.textContent).not.toMatch(/Career|Blog|About Us|Help Center|Guides/u);
   });
