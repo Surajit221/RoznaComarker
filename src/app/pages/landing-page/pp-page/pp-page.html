@@ -17,7 +17,7 @@
     <div class="tw"><table>
       <thead><tr><th scope="col">Situation</th><th scope="col">Who decides how data is used (controller)</th><th scope="col">Our role</th></tr></thead>
       <tbody>
-        <tr><td>A school, university or training centre (“<b>Institution</b>”) provides Rubrilo to its teachers and students</td><td>The Institution</td><td>Processor / service provider, acting under a Data Processing Agreement and the Institution’s instructions. For US schools we act as a “school official” under FERPA.</td></tr>
+        <tr><td>A school, university or training centre (“<b>Institution</b>”) provides Rubrilo to its teachers and students</td><td>The Institution</td><td>Processor / service provider, acting under a Data Processing Agreement and the Institution’s instructions.</td></tr>
         <tr><td>A teacher signs up individually and adds their own students</td><td>The teacher, for student data they upload; us, for the teacher’s own account data</td><td>Processor for student data; controller for account, billing and usage data</td></tr>
         <tr><td>Visitors to our website, and our own billing, security and marketing</td><td>Us</td><td>Controller</td></tr>
       </tbody>
@@ -73,14 +73,15 @@
     <h2>{{ h['ai'] }}</h2>
     <ul>
       <li><b>What the AI does.</b> It reads the submission (using text recognition for handwriting and speech-to-text for recordings), compares it with the assignment, rubric and any reference files, and suggests corrections, scores and feedback.</li>
-      <li><b>Outside services.</b> To do this, content is sent to these outside services, which process it and return results to us:
+      <li><b>Outside services.</b> Content is sent to these outside services, only for the purpose shown:
         <ul data-outside-services>
           @for (service of outsideServices; track service.name) {
             <li><b>{{ service.name }}</b>: {{ service.use }}.</li>
           }
         </ul>
+        Student voice recordings for speaking tasks leave our servers for this purpose: they are sent to be turned into text.
+        Our pages also use icons and fonts loaded from third-party servers (unpkg and Google Fonts).
       </li>
-      <li><b>Clear labelling.</b> AI-generated content is labelled in the teacher’s view (for example “AI suggested” scores), in line with the EU AI Act’s transparency rules.</li>
       <li><b>Human review, not automated decisions.</b> Scores and feedback are suggestions. Teachers can edit, hide or remove corrections, change scores, and choose whether students see marks and suggested corrections. Unless the teacher changes these settings, students see the AI feedback once marking finishes. We do not make decisions based solely on automated processing that have legal or similarly significant effects on students. If you believe such a decision was made about you, you can ask your teacher or Institution for human review and to contest it.</li>
       <li><b>No training on your content.</b> We do not use your content to train our own AI models. Our AI providers process content to return results to us, under their own terms.</li>
       <li><b>Limits.</b> AI can make mistakes; see the <a routerLink="/terms" fragment="ai">Terms of Use</a>.</li>
@@ -105,7 +106,7 @@
     <p>We never sell personal data and we do not “share” it for cross-context behavioural advertising, as those terms are defined under the CCPA/CPRA. We share data only as follows:</p>
     <ul>
       <li><b>Within your class or Institution.</b> Teachers see their students’ submissions, scores and feedback. Students see their own feedback once marking finishes, within the settings their teacher chooses. Institution administrators may see data under their Institution’s account.</li>
-      <li><b>Service providers (processors)</b> who help us run the Service, under their own terms: hosting and storage (Hostinger, virtual private server), our database (MongoDB Atlas), the AI, text-recognition, grammar-checking, plagiarism-checking and image-search services listed under <a appLegalAnchor="ai">How our AI works with your data</a>, speech-to-text for recordings, payment processing (PayPal), email delivery (Hostinger SMTP) and customer support tools.</li>
+      <li><b>Service providers (processors)</b> who help us run the Service, under their own terms: hosting and storage (Hostinger, virtual private server), our database (MongoDB Atlas), the AI, text-recognition, speech-to-text, grammar-checking, plagiarism-checking and image-search services listed under <a appLegalAnchor="ai">How our AI works with your data</a>, payment processing (PayPal), email delivery (Hostinger SMTP) and support by email and WhatsApp.</li>
       <li><b>Legal and safety reasons</b> when required by law, court order or a lawful request from authorities, or to protect the rights, safety or property of students, users, us or the public.</li>
       <li><b>Business changes</b> such as a merger or acquisition, where the recipient must honour this Policy, and we will notify you.</li>
       <li><b>With your instruction or consent</b>, for example when you sign in with Google.</li>
@@ -135,7 +136,7 @@
     <h2>{{ h['security'] }}</h2>
     <ul>
       <li>Encryption in transit (HTTPS); our database provider encrypts stored data; access controls based on roles and least privilege. Passwords are handled by our sign-in provider; we never store them.</li>
-      <li>Separation of data between classes and Institutions, logging and monitoring, and regular backups.</li>
+      <li>Separation of data between classes and Institutions, and logging and monitoring. Our database provider may keep backups for a limited time.</li>
       <li>Staff access to student content only when needed for support or security, under confidentiality obligations.</li>
       <li><b>Breaches.</b> If a personal-data breach occurs, we notify the affected Institution or users, and the competent authorities within the time limits required by law (for example within 72 hours under the GDPR where required, and as required by the Oman PDPL and its Executive Regulation).</li>
     </ul>
@@ -168,7 +169,7 @@
         <tr><td><b>Payment and sign-in providers</b></td><td>PayPal and Google set their own cookies on their checkout and sign-in pages. Our pages load fonts from Google Fonts, which receives your IP address.</td><td>Governed by their own policies</td></tr>
       </tbody>
     </table></div>
-    <p>We do not use advertising or analytics cookies. You can clear stored data at any time in your browser. We honour Global Privacy Control (GPC) signals as an opt-out where the law requires.</p>
+    <p>We do not use advertising or analytics cookies. You can clear stored data at any time in your browser.</p>
   </section>
 
   <section class="s" id="changes">

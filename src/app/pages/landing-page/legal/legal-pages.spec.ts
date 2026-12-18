@@ -316,7 +316,9 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
     expect(text).toContain('hosting and storage (Hostinger, virtual private server), our database (MongoDB Atlas)');
     expect(text).toContain('email delivery (Hostinger SMTP)');
     expect(text).toContain('payment processing (PayPal)');
-    expect(text).toContain('the AI, text-recognition, grammar-checking, plagiarism-checking and image-search services listed under How our AI works with your data, speech-to-text for recordings, payment processing');
+    expect(text).toContain('the AI, text-recognition, speech-to-text, grammar-checking, plagiarism-checking and image-search services listed under How our AI works with your data, payment processing (PayPal), email delivery (Hostinger SMTP) and support by email and WhatsApp.');
+    expect(text).toContain('Separation of data between classes and Institutions, and logging and monitoring. Our database provider may keep backups for a limited time.');
+    expect(text).not.toMatch(/in line with the EU AI Act|Clear labelling|Global Privacy Control|GPC|school official|regular backups|customer support tools/);
     expect(text).toContain('where our hosting, database, AI and other outside service providers operate');
     expect(text).toContain('We do not use your content to train our own AI models. Our AI providers process content to return results to us, under their own terms.');
     expect(text).not.toContain('general-purpose AI models');
@@ -332,16 +334,23 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
       'Google Cloud Vision: reading handwriting from images.',
       'LanguageTool (the public LanguageTool service): grammar checks; the text being checked is sent to it.',
       'Copyleaks and Copyscape: plagiarism checks.',
+      'ElevenLabs (via OpenRouter): turns speaking recordings into text; recordings are sent to it, and zero data retention is requested.',
       'Unsplash: image search; only the search words are sent.',
+      'WhatsApp (Meta): support messages; used only if you contact us there.',
     ]);
-    expect(AI_PROVIDERS.map(service => service.name)).toEqual(['OpenRouter', 'Google Cloud Vision', 'LanguageTool (the public LanguageTool service)', 'Copyleaks and Copyscape', 'Unsplash']);
+    expect(AI_PROVIDERS.map(service => service.name)).toEqual(['OpenRouter', 'Google Cloud Vision', 'LanguageTool (the public LanguageTool service)', 'Copyleaks and Copyscape',
+      'ElevenLabs (via OpenRouter)', 'Unsplash', 'WhatsApp (Meta)']);
+    const section = root.querySelector('section[id="ai"]')!.textContent!.replace(/\s+/g, ' ');
+    expect(section).toContain('Student voice recordings for speaking tasks leave our servers for this purpose: they are sent to be turned into text.');
+    expect(section).toContain('Our pages also use icons and fonts loaded from third-party servers (unpkg and Google Fonts).');
+    expect(section).not.toMatch(/zero data retention is (guaranteed|ensured)|no data is (kept|retained)/i);
   });
 
   it('neither page names a provider that is not in use, or claims a contract about providers\' use of data', async () => {
     for (const url of ['/privacy', '/terms']) {
       const { root } = await open(url);
       const text = root.textContent!.replace(/\s+/g, ' ');
-      expect(text).withContext(url).not.toMatch(/OpenAI|Anthropic|Groq|Deepgram|ElevenLabs/);
+      expect(text).withContext(url).not.toMatch(/OpenAI|Anthropic|Groq|Deepgram/);
       expect(text).withContext(url).not.toMatch(/contracts? (that|which) (protect|limit|prohibit)/i);
     }
     const { root } = await open('/terms');
