@@ -50,9 +50,10 @@ export class MyClassesPages {
     id: string;
     image: string;
     title: string;
-    students: number;
-    assignments: number;
-    submissions: number;
+    /** null: not known yet, or the numbers could not be read (the card shows a dash, never 0). */
+    students: number | null;
+    assignments: number | null;
+    submissions: number | null;
     description: string;
     lastEdited: string;
     status: 'active' | 'archived';
@@ -119,8 +120,7 @@ export class MyClassesPages {
     // Render the authoritative POST/event payload immediately. Summary counts
     // enrich the same card afterward but are not a prerequisite for visibility.
     upsertCard(this.mapClassToCardItemFallback(updated));
-    const nextItem = await this.mapClassToCardItem(updated);
-    upsertCard(nextItem);
+    await this.loadNumbers(updated._id);
 
     if (this.selectedClass?._id === updated._id) {
       this.selectedClass = updated;
@@ -156,24 +156,18 @@ export class MyClassesPages {
     this.appliedSearchTerm.set(searchTerm);
   }
 
-  private async mapClassToCardItem(c: BackendClass) {
-    // Get class summary to get dynamic counts and last edited time
+  /** Raised by every list load: numbers asked for by an earlier load are ignored once a newer one has started. */
+  private listLoads = 0;
+
+  /** One class's numbers, added to the card that is already on the page. If they cannot be read, the card stays as it is. */
+  private async loadNumbers(id: string, load = this.listLoads): Promise<void> {
     try {
-      const summary = await this.classApi.getClassSummary(c._id);
-      return {
-        id: c._id,
-        image: c.bannerUrl || '',
-        title: c.name,
-        students: summary.studentsCount || 0,
-        assignments: summary.assignmentsCount || 0,
-        submissions: summary.submissionsCount || 0,
-        description: c.description || '',
-        lastEdited: summary.lastEdited || '',
-        status: c.status || 'active',
-        archivedAt: c.archivedAt || null
-      };
-    } catch (err) {
-      return this.mapClassToCardItemFallback(c);
+      const summary = await this.classApi.getClassSummary(id);
+      if (load !== this.listLoads) return;
+      this.classCards.update((items) => items.map((item) => item.id !== id ? item : { ...item, students: summary.studentsCount || 0,
+        assignments: summary.assignmentsCount || 0, submissions: summary.submissionsCount || 0, lastEdited: summary.lastEdited || '' }));
+    } catch {
+      // the card keeps its last known numbers, or its dashes
     }
   }
 
@@ -184,9 +178,11 @@ export class MyClassesPages {
     if (this.selectedClass?._id === id) this.selectedClass = null;
   }
 
+  /** The card from the class itself, with the numbers it already shows (if any) until new ones arrive. */
   private mapClassToCardItemFallback(c: BackendClass) {
-    return { id: c._id, image: c.bannerUrl || '', title: c.name, students: 0,
-      assignments: 0, submissions: 0, description: c.description || '', lastEdited: '',
+    const known = this.classCards().find((item) => item.id === c._id);
+    return { id: c._id, image: c.bannerUrl || '', title: c.name, students: known?.students ?? null,
+      assignments: known?.assignments ?? null, submissions: known?.submissions ?? null, description: c.description || '', lastEdited: known?.lastEdited ?? '',
       status: c.status || 'active', archivedAt: c.archivedAt || null };
   }
 
@@ -201,17 +197,11 @@ export class MyClassesPages {
         if (c && c._id) this.classesById.set(c._id, c);
       }
 
-      const classCards = await Promise.all(
-        (classes || []).map((c) => this.mapClassToCardItem(c))
-      );
-
-      const uniqueById = new Map<string, (typeof classCards)[number]>();
-      for (const item of classCards) {
-        uniqueById.set(item.id, item);
-      }
-
-      this.classCards.set(Array.from(uniqueById.values()));
+      // The cards first; each class's numbers follow on their own, so one slow class never holds back the page.
+      this.classCards.set(Array.from(this.classesById.values()).map((c) => this.mapClassToCardItemFallback(c)));
       this.appliedSearchTerm.set(this.searchTerm);
+      const load = ++this.listLoads;
+      for (const id of this.classesById.keys()) void this.loadNumbers(id, load);
     } catch (err: any) {
       this.alert.showError('Failed to load classes', err?.message || 'Please try again');
     } finally {

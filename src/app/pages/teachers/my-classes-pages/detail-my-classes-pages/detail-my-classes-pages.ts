@@ -29,7 +29,6 @@ import { WorksheetAssignModal } from '../../../../components/teacher/worksheet-a
 import { FlashcardAssignModal } from '../../../../components/teacher/flashcard-assign-modal/flashcard-assign-modal';
 import { WorksheetViewerComponent } from '../../../../components/worksheet-viewer/worksheet-viewer';
 import { ResourceStateService } from '../../../../services/resource-state.service';
-import { AuthService } from '../../../../auth/auth.service';
 import { DuplicateAssignmentForm, type AssignmentDuplicatedEvent } from './duplicate-assignment-form/duplicate-assignment-form';
 import { getAssignmentCapabilities } from '../../../../utils/assignment-capabilities';
 import { aiGradingLabel } from '../../../../utils/ai-grading';
@@ -103,7 +102,6 @@ export class DetailMyClassesPages {
   private classApi = inject(ClassApiService);
   private qrGenerator = inject(QrGeneratorService);
   private realtime = inject(NotificationRealtimeService);
-  private auth = inject(AuthService);
   private rubricLibraryState = inject(RubricLibraryStateService);
 
   private realtimeSub: Subscription | null = null;
@@ -352,17 +350,9 @@ export class DetailMyClassesPages {
       this.classId = null;
       return;
     }
-    const viewer = await this.auth.getMeProfile().catch(() => null);
-    if (this.destroyed) return;
-    if (viewer?.role !== 'teacher') {
-      if (viewer?.role === 'student' && this.classId) {
-        await this.router.navigate(['/student/classroom', this.classId]);
-      }
-      return;
-    }
-    await this.loadClassSummary();
-    await this.loadStudents();
-    await this.loadAssignments();
+    // Asked for together: none of them needs another's answer. The role needs no request: TeacherGuard has checked it, and the server
+    // refuses a token that still carries an old role.
+    await Promise.all([this.loadClassSummary(), this.loadStudents(), this.loadAssignments()]);
 
     /** Auto-open flashcard assign modal when returning from flashcard library */
     const openAssign = this.route.snapshot.queryParamMap.get('openFlashcardAssignModal') === 'true';
@@ -482,6 +472,19 @@ export class DetailMyClassesPages {
     await this.loadAssignments();
   }
 
+  private classIsGone = false;
+  /** The class no longer exists: says so and goes to My Classes, once, however many of the page's requests report it. */
+  private leaveIfClassIsGone(err: unknown): boolean {
+    if (!(err instanceof HttpErrorResponse) || err.status !== 404) return false;
+    if (!String(err.error?.message || err.message || '').toLowerCase().includes('class not found')) return false;
+    if (!this.classIsGone) {
+      this.classIsGone = true;
+      this.alert.showError('Class not found', 'Your class data was reset. Please navigate to My Classes.');
+      void this.router.navigate(['/teacher/my-classes']);
+    }
+    return true;
+  }
+
   private async loadClassSummary(forceRefresh = false) {
     const classId = this.classId;
     if (!classId) return;
@@ -489,14 +492,7 @@ export class DetailMyClassesPages {
       this.classSummary = await this.classApi.getClassSummary(classId, { forceRefresh });
     } catch (err: any) {
       this.noteRateLimit(err);
-      if (err instanceof HttpErrorResponse && err.status === 404) {
-        const errorMessage = err?.error?.message || err?.message || '';
-        if (errorMessage.toLowerCase().includes('class not found')) {
-          this.alert.showError('Class not found', 'Your class data was reset. Please navigate to My Classes.');
-          this.router.navigate(['/teacher/my-classes']);
-          return;
-        }
-      }
+      if (this.leaveIfClassIsGone(err)) return;
       if (!this.classSummary) {
         this.classSummary = null;
       }
@@ -695,14 +691,7 @@ export class DetailMyClassesPages {
         this.noteRateLimit(err);
       }
     } catch (err: any) {
-      if (err instanceof HttpErrorResponse && err.status === 404) {
-        const errorMessage = err?.error?.message || err?.message || '';
-        if (errorMessage.toLowerCase().includes('class not found')) {
-          this.alert.showError('Class not found', 'Your class data was reset. Please navigate to My Classes.');
-          this.router.navigate(['/teacher/my-classes']);
-          return;
-        }
-      }
+      if (this.leaveIfClassIsGone(err)) return;
       if (this.noteRateLimit(err) && background) return;
       this.errorModal = { open: true, title: 'Failed to load assignments', message: err?.message || 'Please try again' };
     } finally {
@@ -1137,14 +1126,7 @@ export class DetailMyClassesPages {
       this.students = (students || []).map((s) => this.mapStudent(s));
       this.applyStudentStats();
     } catch (err: any) {
-      if (err instanceof HttpErrorResponse && err.status === 404) {
-        const errorMessage = err?.error?.message || err?.message || '';
-        if (errorMessage.toLowerCase().includes('class not found')) {
-          this.alert.showError('Class not found', 'Your class data was reset. Please navigate to My Classes.');
-          this.router.navigate(['/teacher/my-classes']);
-          return;
-        }
-      }
+      if (this.leaveIfClassIsGone(err)) return;
       if (this.noteRateLimit(err) && background) return;
       this.alert.showError('Failed to load students', err?.error?.message || err?.message || 'Please try again');
     }

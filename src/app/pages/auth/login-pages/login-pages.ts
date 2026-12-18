@@ -6,6 +6,7 @@ import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { AlertService } from '../../../services/alert.service';
 import { DeviceService } from '../../../services/device.service';
+import { TeacherCodePreload } from '../../../services/teacher-code-preload.service';
 import { ACCOUNT_BLOCKED_MESSAGE, ACCOUNT_DELETED_MESSAGE, DELETED_ACCOUNT_EMAIL_MESSAGE, ROLE_CHANGED_MESSAGE, AuthErrorContext, authErrorMessage,
   isAccountBlockedError, SESSION_EXPIRED_MESSAGE, ACCOUNT_CHANGED_MESSAGE } from '../../../auth/auth-error.util';
 import { isQrJoinUrl, safeInternalReturnUrl } from '../../../auth/safe-return-url';
@@ -16,6 +17,7 @@ export class LoginPages implements OnInit {
   loginForm: FormGroup;
   showPassword = false;
   device = inject(DeviceService);
+  private readonly teacherCode = inject(TeacherCodePreload);
   isLoading = false;
   activeOperation: 'login' | 'signup' | 'google' | null = null;
   showForgotPassword = false;
@@ -74,6 +76,7 @@ export class LoginPages implements OnInit {
         await this.postAuth.navigate({ role: this.auth.getBackendRole() }, this.returnUrl());
         return;
       }
+      this.teacherCode.start();
       const response = await this.auth.completeGoogleRedirectIfPresent();
       if (response) await this.finishAuthentication(response);
     } catch (err: any) {

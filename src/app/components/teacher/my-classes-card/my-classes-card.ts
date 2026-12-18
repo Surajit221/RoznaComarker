@@ -14,9 +14,10 @@ export class MyClassesCard {
   @Input() id?: string;
   @Input() image!: string;
   @Input() title!: string;
-  @Input() students!: number;
-  @Input() assignments!: number;
-  @Input() submissions!: number;
+  /** null: not known (yet), shown as a dash. */
+  @Input() students: number | null = null;
+  @Input() assignments: number | null = null;
+  @Input() submissions: number | null = null;
   @Input() description!: string;
   @Input() lastEdited!: string;
   @Input() status: 'active' | 'archived' = 'active';
