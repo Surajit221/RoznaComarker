@@ -1,0 +1,338 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, tick } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { environment } from '../../../environments/environment';
+import { routes } from '../../app.routes';
+import { removeStorage } from '../../auth/safe-browser-storage';
+import { UnsavedWorkRegistry, unsavedWorkGuard } from '../../core/app-update/unsaved-work';
+import { FreeTrialPage, POLL_MS } from './free-trial';
+import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY } from './free-trial-api';
+import { FREE_TRIAL_CONSENT } from './free-trial-consent';
+
+const TOKEN = 't'.repeat(43);
+const VISITOR = 'v'.repeat(32);
+const result = {
+  text: 'She go home.', corrections: [{ symbol: 'VT', category: 'GRAMMAR', quotedText: 'go', suggestedText: 'goes', message: 'Agreement', startChar: 4, endChar: 6 }],
+  correctionsAvailable: true, words: { total: 67, shown: 3, locked: 64, label: '+64 more words locked' }, locked: { score: true, feedback: true, words: true },
+};
+
+describe('FreeTrialPage', () => {
+  let fixture: ComponentFixture<FreeTrialPage>, http: HttpTestingController;
+  const root = () => fixture.nativeElement as HTMLElement;
+  const find = <T extends HTMLElement>(selector: string) => root().querySelector<T>(selector);
+  const text = () => root().textContent!.replace(/\s+/g, ' ').trim();
+  const settle = () => { tick(); fixture.detectChanges(); tick(); };
+  const call = (path: string) => http.expectOne(`${environment.apiUrl}/trial/${path}`);
+  const answer = (request: TestRequest, data: unknown, status = 200) => { request.flush({ success: true, data }, { status, statusText: 'x' }); settle(); };
+  const refuse = (request: TestRequest, status: number, code: string, message = 'SERVER TEXT', data?: unknown) => {
+    request.flush({ success: false, code, message, ...(data ? { data } : {}) }, { status, statusText: 'x' }); settle();
+  };
+  const button = () => find<HTMLButtonElement>('.send')!;
+
+  beforeEach(() => {
+    removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY);
+    TestBed.configureTestingModule({ imports: [FreeTrialPage], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    http.verify();
+    fixture.destroy();
+    removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY);
+  });
+
+  function open(): void { fixture = TestBed.createComponent(FreeTrialPage); document.body.appendChild(fixture.nativeElement); fixture.detectChanges(); }
+  function openForm(): void { open(); answer(call('status'), { enabled: true, available: true }); }
+  function choose(file = new File(['x'], 'Sara Ali essay.jpg', { type: 'image/jpeg' })): File {
+    const files = new DataTransfer(); files.items.add(file);
+    const input = find<HTMLInputElement>('#trial-file')!;
+    input.files = files.files; input.dispatchEvent(new Event('change')); settle();
+    return file;
+  }
+  function agree(): void { find<HTMLInputElement>('#trial-consent')!.click(); settle(); }
+  /** Opens the form, fills it in and presses the button. */
+  function press(): void { openForm(); choose(); agree(); button().click(); settle(); }
+  function pressAndStart(): void { press(); answer(call('start'), { token: TOKEN, expiresAt: 'x' }, 201); }
+  function pressAndPass(): void { pressAndStart(); answer(call('image-check'), { status: 'ready', checksLeft: 1, message: 'ok' }); }
+  function saved(): void { localStorage.setItem(TRIAL_VISITOR_KEY, VISITOR); localStorage.setItem(TRIAL_TOKEN_KEY, TOKEN); }
+  const heading = () => find('h1')!.textContent!.trim();
+  const notice = () => find('[data-trial-notice]')!.textContent!.trim();
+
+  it('is loaded only when /try is opened, and asks before a file that is being sent is lost', async () => {
+    const route = routes.find(item => item.path === 'try')!;
+    expect(route.component).toBeUndefined();
+    expect(await (route.loadComponent!() as Promise<unknown>)).toBe(FreeTrialPage);
+    expect(route.canDeactivate).toEqual([unsavedWorkGuard]);
+    fixture = TestBed.createComponent(FreeTrialPage);
+  });
+
+  it('explains the free try, the limits of the file and the consent', fakeAsync(() => {
+    openForm();
+    expect(text()).toContain('We check the first 100 words');
+    expect(text()).toContain('The rest of the text, the score and the detailed feedback stay locked.');
+    expect(text()).toContain('One file: PDF, JPG, PNG or WEBP, up to 10 MB and 2 pages.');
+    expect(find('[data-trial-consent]')!.textContent!.trim()).toBe(FREE_TRIAL_CONSENT);
+    expect(FREE_TRIAL_CONSENT).toBe('I am 18 or older and this is my own writing, or I have permission to use it. I agree that it is sent to the outside AI services listed in the Privacy Policy to create this result, and deleted after 7 days.');
+    expect(find('.consent a')!.getAttribute('href')).toBe('/privacy');
+    expect(find<HTMLInputElement>('#trial-file')!.multiple).toBeFalse();
+  }));
+
+  it('sends nothing and stores nothing until a file is chosen AND the box is ticked', fakeAsync(() => {
+    openForm();
+    expect(button().disabled).toBeTrue();
+    choose();
+    expect(button().disabled).toBeTrue();
+    void fixture.componentInstance.send(); settle(); // also not from the code
+    agree();
+    expect(button().disabled).toBeFalse();
+    agree(); // unticked again
+    expect(button().disabled).toBeTrue();
+    void fixture.componentInstance.send(); settle();
+    expect(localStorage.getItem(TRIAL_VISITOR_KEY)).toBeNull();
+    expect(localStorage.getItem(TRIAL_TOKEN_KEY)).toBeNull();
+    http.expectNone(() => true);
+  }));
+
+  it('goes through start, check, submit and marking to the result, and keeps only the two keys in the browser', fakeAsync(() => {
+    const before = new Set(Object.keys(localStorage));
+    press();
+    const start = call('start');
+    const visitor = localStorage.getItem(TRIAL_VISITOR_KEY)!;
+    expect(visitor).toMatch(/^[\w-]{20,64}$/);
+    expect(start.request.body).toEqual({ visitorId: visitor });
+    answer(start, { token: TOKEN, expiresAt: 'x' }, 201);
+
+    const check = call('image-check');
+    expect(check.request.headers.get('X-Trial-Visitor')).toBe(visitor);
+    expect(check.request.headers.get('X-Trial-Token')).toBe(TOKEN);
+    expect((check.request.body.get('file') as File).name).toBe('essay.jpg'); // not "Sara Ali essay.jpg"
+    expect(find('li[aria-current="step"]')!.textContent).toContain('Checking your file');
+    expect(find('[data-trial-wait]')!.textContent).toContain('This can take a minute.');
+    expect(find('[data-trial-wait]')!.textContent).toContain('Please keep this page open.');
+    expect(TestBed.inject(UnsavedWorkRegistry).hasWork()).toBeTrue();
+    expect(find('.public-brand a')).toBeNull();
+    answer(check, { status: 'ready', checksLeft: 1, message: 'ok' });
+
+    const submit = call('submit');
+    expect(submit.request.headers.get('X-Trial-Token')).toBe(TOKEN);
+    expect((submit.request.body.get('file') as File).size).toBe(1);
+    answer(submit, { status: 'processing', token: TOKEN }, 202);
+    expect(find('li[aria-current="step"]')!.textContent).toContain('Marking the first 100 words');
+    expect(text()).toContain('You can close this page and open it again later in this browser.');
+    expect(TestBed.inject(UnsavedWorkRegistry).hasWork()).toBeFalse();
+
+    tick(POLL_MS); answer(call('result'), { status: 'processing' });
+    tick(POLL_MS); answer(call('result'), { status: 'ready', result });
+    expect(heading()).toBe('Your free result');
+    expect(document.activeElement).toBe(find('h1'));
+    expect(text()).toContain('+64 more words locked');
+    tick(POLL_MS * 3); // and no more questions
+
+    const added = Object.keys(localStorage).filter(key => !before.has(key)).sort();
+    expect(added).toEqual(['comarker:free-trial-token', 'comarker:free-trial-visitor']);
+    expect(JSON.stringify(localStorage)).not.toContain('She go home');
+  }));
+
+  for (const [state, status, title, retry] of [
+    ['the trial is off', { enabled: false, available: false }, 'The free try is not available right now', false],
+    ['it is on but nothing is free', { enabled: true, available: false }, 'No free tries available right now', false],
+  ] as const) it(`opening the page while ${state}: a plain message and no form`, fakeAsync(() => {
+    open(); answer(call('status'), status);
+    expect(heading()).toBe(title);
+    expect(find('[data-trial-form]')).toBeNull();
+    expect(find('.actions a')!.getAttribute('href')).toBe('/register');
+    expect(Boolean(find('.actions button'))).toBe(retry);
+  }));
+
+  it('no connection on opening: says so and tries again on request', fakeAsync(() => {
+    open(); call('status').error(new ProgressEvent('error')); settle();
+    expect(heading()).toBe('We could not reach Rubrilo');
+    find('.actions button')!.click(); settle();
+    answer(call('status'), { enabled: true, available: true });
+    expect(find('[data-trial-form]')).not.toBeNull();
+  }));
+
+  for (const [status, code, title, words] of [
+    [503, 'TRIAL_UNAVAILABLE', 'The free try is not available right now', 'create a free account'],
+    [404, 'TRIAL_NOT_FOUND', 'The free try is not available right now', 'create a free account'],
+    [429, 'TRIAL_FULL', 'No free tries left today', "Today's free tries are used up. Try again tomorrow or create a free account."],
+    [429, 'TRIAL_ADDRESS_LIMIT', 'No free tries left for your network today', 'Try again tomorrow or create a free account.'],
+    [409, 'TRIAL_ALREADY_USED', 'You have already used your free try', 'Create a free account to continue.'],
+    [409, 'TRIAL_EXPIRED', 'Your free try has ended', 'Sent too late.'],
+  ] as const) it(`start refused with ${code}: ends with "${title}" and never shows the code`, fakeAsync(() => {
+    press(); refuse(call('start'), status, code, 'Sent too late.');
+    expect(heading()).toBe(title);
+    expect(find('[data-trial-message]')!.textContent).toContain(words);
+    expect(root().outerHTML).not.toMatch(/TRIAL_/);
+    expect(document.activeElement).toBe(find('h1'));
+    expect(TestBed.inject(UnsavedWorkRegistry).hasWork()).toBeFalse();
+  }));
+
+  for (const [status, code, words] of [
+    [409, 'TRIAL_STARTING', 'already starting'], [403, 'TRIAL_CHECK_FAILED', 'could not confirm that you are a person'],
+    [429, 'RATE_LIMITED', 'Too many requests'], [500, 'INTERNAL_X', 'Something went wrong'],
+  ] as const) it(`start refused with ${code}: back to the form with the file kept`, fakeAsync(() => {
+    press(); refuse(call('start'), status, code);
+    expect(notice()).toContain(words);
+    expect(find('[data-trial-file]')!.textContent).toContain('Sara Ali essay.jpg');
+    expect(button().disabled).toBeFalse();
+    expect(root().outerHTML).not.toMatch(/TRIAL_|RATE_LIMITED|INTERNAL_X|SERVER TEXT/);
+  }));
+
+  for (const [status, code, words] of [
+    [422, 'TRIAL_TEXT_TOO_LONG', 'too long for a free try'], [413, 'TRIAL_FILE_TOO_LARGE', 'The limit is 10 MB'],
+    [400, 'TRIAL_TOO_MANY_PAGES', 'up to 2 pages'], [400, 'TRIAL_FILE_INVALID', 'could not open this file'], [400, 'TRIAL_ONE_FILE', 'Choose one file'],
+  ] as const) it(`file refused with ${code}: says what is wrong, and another file can be sent in the same try`, fakeAsync(() => {
+    pressAndStart(); refuse(call('image-check'), status, code, 'SERVER TEXT', { checksLeft: 1 });
+    expect(notice()).toContain(words);
+    expect(find('[data-trial-notice]')!.getAttribute('role')).toBe('alert');
+    button().click(); settle();
+    call('image-check').flush({ data: { status: 'ready', checksLeft: 0, message: '' } }); settle(); // no second start
+    answer(call('submit'), { status: 'failed' }, 202);
+  }));
+
+  it('too long with no check left: the try has ended', fakeAsync(() => {
+    pressAndStart(); refuse(call('image-check'), 422, 'TRIAL_TEXT_TOO_LONG', 'x', { checksLeft: 0 });
+    expect(heading()).toBe('This text is too long for a free try');
+    expect(text()).toContain('Both file checks of your free try are used.');
+  }));
+
+  it('a photo that cannot be read: shows the reason; with no check left the try has ended', fakeAsync(() => {
+    pressAndStart(); answer(call('image-check'), { status: 'needs_attention', checksLeft: 1, message: 'The photo is too dark.' });
+    expect(notice()).toBe('The photo is too dark. You have one more file check.');
+    button().click(); settle();
+    answer(call('image-check'), { status: 'try_again', checksLeft: 0, message: 'x' });
+    expect(heading()).toBe('Your free try has ended');
+    http.expectNone(`${environment.apiUrl}/trial/submit`);
+  }));
+
+  it('both checks used already: the try has ended', fakeAsync(() => {
+    pressAndStart(); refuse(call('image-check'), 429, 'TRIAL_CHECKS_USED');
+    expect(heading()).toBe('Your free try has ended');
+  }));
+
+  it('busy: the same button sends the checked file again without a second check', fakeAsync(() => {
+    pressAndPass(); refuse(call('submit'), 503, 'TRIAL_BUSY');
+    expect(notice()).toContain('Other free tries are being marked right now.');
+    button().click(); settle();
+    answer(call('submit'), { status: 'failed' }, 202);
+  }));
+
+  it('busy, then another file: the new file is checked first', fakeAsync(() => {
+    pressAndPass(); refuse(call('submit'), 503, 'TRIAL_BUSY');
+    choose(new File(['yy'], 'b.png', { type: 'image/png' }));
+    button().click(); settle();
+    refuse(call('image-check'), 429, 'TRIAL_CHECKS_USED');
+  }));
+
+  it('the server wants the file checked again: the next press checks it', fakeAsync(() => {
+    pressAndPass(); refuse(call('submit'), 422, 'TRIAL_CHECK_NEEDED');
+    expect(notice()).toContain('Please try again');
+    button().click(); settle();
+    refuse(call('image-check'), 429, 'TRIAL_CHECKS_USED');
+  }));
+
+  it('expired session during the check: says so, forgets the old key and starts again on the next press', fakeAsync(() => {
+    pressAndStart(); refuse(call('image-check'), 401, 'TRIAL_SESSION_INVALID');
+    expect(notice()).toContain('Your session has ended.');
+    expect(localStorage.getItem(TRIAL_TOKEN_KEY)).toBeNull();
+    expect(localStorage.getItem(TRIAL_VISITOR_KEY)).not.toBeNull();
+    button().click(); settle();
+    refuse(call('start'), 429, 'TRIAL_FULL');
+  }));
+
+  it('no connection during the check: back to the form; no answer within 4 minutes counts the same', fakeAsync(() => {
+    pressAndStart(); call('image-check').error(new ProgressEvent('error')); settle();
+    expect(notice()).toContain('Check your internet connection');
+    button().click(); settle();
+    const slow = call('image-check');
+    tick(240_000); settle();
+    expect(slow.cancelled).toBeTrue();
+    expect(notice()).toContain('Check your internet connection');
+  }));
+
+  it('connection lost while sending: goes on when the file did arrive, else back to the form', fakeAsync(() => {
+    pressAndPass();
+    call('submit').error(new ProgressEvent('error')); settle();
+    answer(call('result'), { status: 'reserved' });
+    expect(notice()).toContain('Check your internet connection');
+    button().click(); settle();
+    call('submit').error(new ProgressEvent('error')); settle();
+    answer(call('result'), { status: 'processing' });
+    expect(find('li[aria-current="step"]')!.textContent).toContain('Marking');
+    tick(POLL_MS); answer(call('result'), { status: 'ready', result });
+    expect(heading()).toBe('Your free result');
+  }));
+
+  it('marking failed: says so plainly', fakeAsync(() => {
+    pressAndPass(); answer(call('submit'), { status: 'processing' }, 202);
+    tick(POLL_MS); answer(call('result'), { status: 'failed' });
+    expect(heading()).toBe('We could not mark your text');
+    expect(find('.actions a')!.textContent!.trim()).toBe('Create a free account');
+  }));
+
+  it('no connection while waiting: says so and keeps asking until the result is there', fakeAsync(() => {
+    saved(); open(); answer(call('result'), { status: 'processing' });
+    tick(POLL_MS); call('result').error(new ProgressEvent('error')); settle();
+    expect(find('[data-trial-offline]')!.hidden).toBeFalse();
+    tick(POLL_MS * 2); refuse(call('result'), 429, 'RATE_LIMITED');
+    expect(find('[data-trial-offline]')!.hidden).toBeTrue();
+    tick(POLL_MS * 2); call('result').error(new ProgressEvent('error')); settle();
+    tick(POLL_MS * 2); answer(call('result'), { status: 'processing' });
+    expect(find('[data-trial-offline]')!.hidden).toBeTrue();
+    tick(POLL_MS); answer(call('result'), { status: 'ready', result });
+    expect(heading()).toBe('Your free result');
+  }));
+
+  it('opened again later in this browser: shows the result at once, with the saved keys and without a new try', fakeAsync(() => {
+    saved(); open();
+    const request = call('result');
+    expect(request.request.headers.get('X-Trial-Visitor')).toBe(VISITOR);
+    expect(request.request.headers.get('X-Trial-Token')).toBe(TOKEN);
+    answer(request, { status: 'ready', result });
+    expect(heading()).toBe('Your free result');
+  }));
+
+  it('opened again before anything was sent: the form, and the held try is used', fakeAsync(() => {
+    saved(); open(); answer(call('result'), { status: 'reserved' });
+    choose(); agree(); button().click(); settle();
+    refuse(call('image-check'), 429, 'TRIAL_CHECKS_USED');
+  }));
+
+  it('opened again after the 7 days: says what the server says', fakeAsync(() => {
+    saved(); open(); refuse(call('result'), 409, 'TRIAL_EXPIRED', 'Your free result is no longer available.');
+    expect(text()).toContain('Your free result is no longer available.');
+  }));
+
+  it('opened again with a key the server does not know: forgets it and shows the form', fakeAsync(() => {
+    saved(); open(); refuse(call('result'), 401, 'TRIAL_SESSION_INVALID');
+    expect(localStorage.getItem(TRIAL_TOKEN_KEY)).toBeNull();
+    answer(call('status'), { enabled: true, available: true });
+    expect(find('[data-trial-form]')).not.toBeNull();
+  }));
+
+  it('refuses a wrong type, an empty file and a file over 10 MB before anything is sent', fakeAsync(() => {
+    openForm(); agree();
+    const big = new File(['x'], 'a.pdf', { type: 'application/pdf' }); Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 });
+    for (const [file, words] of [[new File(['x'], 'a.docx', { type: 'application/msword' }), 'could not open this file'],
+      [new File([], 'a.jpg', { type: 'image/jpeg' }), 'could not open this file'], [big, 'The limit is 10 MB']] as const) {
+      fixture.componentInstance.choose({ target: { files: [file], value: 'x' } } as unknown as Event); settle();
+      expect(notice()).toContain(words);
+      expect(button().disabled).toBeTrue();
+    }
+    choose();
+    expect(notice()).toBe('');
+    expect(button().disabled).toBeFalse();
+  }));
+
+  it('leaving the page stops the questions, and nothing is paid for afterwards', fakeAsync(() => {
+    pressAndPass(); answer(call('submit'), { status: 'processing' }, 202);
+    fixture.destroy(); tick(POLL_MS * 3);
+    http.expectNone(`${environment.apiUrl}/trial/result`);
+    removeStorage(TRIAL_TOKEN_KEY);
+    press(); const start = call('start');
+    fixture.destroy(); start.flush({ data: { token: TOKEN } }); tick();
+    http.expectNone(`${environment.apiUrl}/trial/image-check`);
+    flush(); discardPeriodicTasks();
+  }));
+});

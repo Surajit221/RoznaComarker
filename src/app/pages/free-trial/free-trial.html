@@ -1,0 +1,71 @@
+<main class="page" aria-labelledby="trial-title">
+  <div class="shell">
+    <app-public-brand [homeLink]="view() !== 'waiting'" />
+
+    @switch (view()) {
+      @case ('loading') {
+        <section class="card" role="status"><h1 id="trial-title" tabindex="-1">Try Rubrilo for free</h1><p class="muted">Loading…</p></section>
+      }
+
+      @case ('form') {
+        <section class="card" data-trial-form>
+          <h1 id="trial-title" tabindex="-1">Try Rubrilo for free</h1>
+          <p>Upload one English essay, without an account. We check the first 100 words and show you the corrections. The rest of the text, the score and the detailed feedback stay locked.</p>
+
+          <p role="alert" class="notice error" [hidden]="!notice()" data-trial-notice>{{ notice() }}</p>
+
+          <div class="field">
+            <label for="trial-file">Your essay</label>
+            <input id="trial-file" type="file" [accept]="accept" (change)="choose($event)" aria-describedby="trial-file-help" />
+            <p id="trial-file-help" class="muted">One file: PDF, JPG, PNG or WEBP, up to {{ maxMb }} MB and {{ maxPages }} pages.</p>
+            @if (file(); as chosen) { <p class="muted" data-trial-file>Chosen file: {{ chosen.name }}</p> }
+          </div>
+
+          <div class="consent">
+            <input id="trial-consent" type="checkbox" required [checked]="agreed()" (change)="agreed.set($any($event.target).checked)" />
+            <div>
+              <label for="trial-consent" data-trial-consent>{{ consentText }}</label>
+              <p class="muted"><a routerLink="/privacy" target="_blank" rel="noopener">Read the Privacy Policy (opens in a new tab)</a></p>
+            </div>
+          </div>
+
+          <button type="button" class="button primary send" [disabled]="!agreed() || !file()" aria-describedby="trial-hint" (click)="send()">Check my writing</button>
+          <p id="trial-hint" class="muted hint">{{ !file() ? 'Choose a file and tick the box to start.' : !agreed() ? 'Tick the box to start.' : 'You get one free try.' }}</p>
+        </section>
+      }
+
+      @case ('waiting') {
+        <section class="card" data-trial-waiting>
+          <h1 id="trial-title" tabindex="-1">We are checking your writing</h1>
+          <ol class="steps">
+            @for (item of steps; track item.id) {
+              <li [class]="stepState(item.id)" [attr.aria-current]="stepState(item.id) === 'now' ? 'step' : null">
+                <span class="dot" aria-hidden="true">{{ stepState(item.id) === 'done' ? '✓' : '' }}</span>
+                {{ item.label }}@if (stepState(item.id) === 'done') { <span class="sr-only">(done)</span> }
+              </li>
+            }
+          </ol>
+          <p role="status" data-trial-wait>
+            This can take a minute.
+            @if (step() === 'mark') { You can close this page and open it again later in this browser. } @else { Please keep this page open. }
+          </p>
+          <p role="status" class="notice" [hidden]="!offline()" data-trial-offline>There is no connection at the moment. We keep trying.</p>
+        </section>
+      }
+
+      @case ('result') { <div><app-free-trial-result [result]="result()!" /></div> }
+
+      @case ('message') {
+        <section class="card" data-trial-message>
+          <h1 id="trial-title" tabindex="-1">{{ message().title }}</h1>
+          <p>{{ message().text }}</p>
+          <p class="actions">
+            @if (message().retry) { <button type="button" class="button primary" (click)="open()">Try again</button> }
+            @else { <a class="button primary" routerLink="/register">Create a free account</a> }
+            <a class="button" routerLink="/">Back to the home page</a>
+          </p>
+        </section>
+      }
+    }
+  </div>
+</main>
