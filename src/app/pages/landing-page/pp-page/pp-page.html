@@ -35,6 +35,7 @@
         <tr><td><b>Class and assignment data</b></td><td>Class names, descriptions, dates, class codes, assignment titles, genres, deadlines, settings, rubrics and reference files.</td></tr>
         <tr><td><b>Student submissions</b></td><td>Photos or scans of handwritten work (which may show a student’s name, handwriting and the date), typed text, audio recordings for speaking tasks, and any files attached.</td></tr>
         <tr><td><b>Guest submission data</b></td><td>Where a teacher allows submission without login: the student’s name and email address and their submission.</td></tr>
+        <tr><td><b>Free try data</b></td><td>If you use the free try without an account: the file you upload, the text read from it, the result we create, and a record that you agreed (the date and time, and which version of the sentence). We do not ask for your name or email address. To limit the number of free tries, we also keep a random number for your browser and your IP address, both in a scrambled form.</td></tr>
         <tr><td><b>Feedback and assessment data</b></td><td>Transcriptions, corrections, error labels, scores, grades, teacher edits and comments, improved writing models, similarity results, adaptive practice progress and change history.</td></tr>
         <tr><td><b>Payment data</b></td><td>Plan, Credits and payment records (amount, date and PayPal order reference). Card and bank details are handled by PayPal, not by us.</td></tr>
         <tr><td><b>Communications</b></td><td>Messages you send to support, survey answers and feedback.</td></tr>
@@ -58,6 +59,7 @@
       <tbody>
         <tr><td>Create and manage accounts, classes and assignments; deliver submissions to the right teacher</td><td>Performance of a contract; for Institutions, their instructions and legal basis (often public task or legitimate interests)</td></tr>
         <tr><td>Transcribe handwriting and speech, mark work, generate corrections, scores, rubrics, improved writing models and comments</td><td>Performance of a contract; the Institution’s or teacher’s instructions; consent where the law requires it (for example under the Oman PDPL)</td></tr>
+        <tr><td>Give you a free try without an account: read your file, mark its first words and show you the corrections</td><td>Your own consent, which you give by ticking the box before you upload</td></tr>
         <tr><td>Process payments, manage Credits and send invoices</td><td>Performance of a contract; legal obligation (tax and accounting)</td></tr>
         <tr><td>Keep the Service secure, prevent fraud and abuse, fix errors</td><td>Legitimate interests; legal obligation</td></tr>
         <tr><td>Measure and improve quality using de-identified, aggregated statistics</td><td>Legitimate interests</td></tr>
@@ -67,6 +69,7 @@
       </tbody>
     </table></div>
     <p>Where we rely on consent, you can withdraw it at any time without affecting processing that took place before.</p>
+    <p>For a free try, you can withdraw your consent, or have your upload and result deleted early, by emailing <a [href]="mailto">{{ email }}</a> with the date and time of your try. We ask for these because a free try holds no name or email address.</p>
   </section>
 
   <section class="s" id="ai">
@@ -82,7 +85,8 @@
         Student voice recordings for speaking tasks leave our servers for this purpose: they are sent to be turned into text.
         Our pages also use icons and fonts loaded from third-party servers (unpkg and Google Fonts).
       </li>
-      <li><b>Human review, not automated decisions.</b> Scores and feedback are suggestions. Teachers can edit, hide or remove corrections, change scores, and choose whether students see marks and suggested corrections. Unless the teacher changes these settings, students see the AI feedback once marking finishes. We do not make decisions based solely on automated processing that have legal or similarly significant effects on students. If you believe such a decision was made about you, you can ask your teacher or Institution for human review and to contest it.</li>
+      <li><b>Free try.</b> Your whole file is sent to an outside AI service that reads it and turns it into text. After that, only the first part of the text (up to 100 words) is sent on to be marked. The rest of the text is not sent to any AI service for marking. The outside services are the ones listed above.</li>
+      <li><b>Human review, not automated decisions.</b> Scores and feedback are suggestions. Teachers can edit, hide or remove corrections, change scores, and choose whether students see marks and suggested corrections. Unless the teacher changes these settings, students see the AI feedback once marking finishes. We do not make decisions based solely on automated processing that have legal or similarly significant effects on students. If you believe such a decision was made about you, you can ask your teacher or Institution for human review and to contest it. The free try is different: no teacher looks at its result.</li>
       <li><b>No training on your content.</b> We do not use your content to train our own AI models. Our AI providers process content to return results to us, under their own terms.</li>
       <li><b>Limits.</b> AI can make mistakes; see the <a routerLink="/terms" fragment="ai">Terms of Use</a>.</li>
     </ul>
@@ -90,9 +94,10 @@
 
   <section class="s" id="children">
     <h2>{{ h['children'] }}</h2>
-    <p class="short"><b>In short:</b> students use Rubrilo through their teacher or school, which is responsible for getting any consent the law requires.</p>
+    <p class="short"><b>In short:</b> students use Rubrilo through their teacher or school, which is responsible for getting any consent the law requires. The free try is the one exception: the visitor agrees for themselves.</p>
     <ul>
       <li>Rubrilo is designed for educators. Students can create an account, but they can only join a class or submit work when a teacher invites them (class code, class link, QR code or assignment link).</li>
+      <li><b>Free try (no school or teacher).</b> The free try works without an account, and no school or teacher asks for consent. The consent is your own: you must be 18 or older, or have permission, and you tick this sentence before you upload: “<span data-free-try-consent>{{ freeTryConsent }}</span>” The points below are about students who use Rubrilo through a school or teacher.</li>
       <li><b>United States (COPPA).</b> For children under 13 we rely on the school or teacher, acting for the parent, to authorise collection for educational purposes only, in line with the Federal Trade Commission’s guidance, or on verifiable parental consent. We use children’s data only for the educational service, never for advertising or unrelated commercial purposes, and parents may ask, through the school, to review or delete their child’s data.</li>
       <li><b>European Union and United Kingdom.</b> Where consent is the legal basis, children below the digital age of consent in their country (13 to 16) need consent from a parent or guardian, which the Institution or teacher must obtain.</li>
       <li><b>Sultanate of Oman.</b> Processing a child’s personal data requires the consent of the child’s guardian, which the Institution or teacher must obtain before adding the child’s work, unless another exception in the PDPL applies.</li>
@@ -125,6 +130,7 @@
       <tbody>
         <tr><td>Account, class and submission data (including feedback and scores)</td><td>Kept while the account exists. After the account is closed, or on a request to <a [href]="mailto">{{ email }}</a>, we delete or anonymise it after we verify your identity, within 30 days, except records the law requires us to keep</td></tr>
         <tr><td>Guest submissions</td><td>Same as the assignment they belong to</td></tr>
+        <tr><td>Free try (upload, text, result and the record of your consent)</td><td>Deleted after 7 days, or earlier if you ask us. To keep the limit of one free try, the scrambled browser number stays for about three more months and the scrambled IP address for about three days.</td></tr>
         <tr><td>Billing and invoice records</td><td>As long as tax and accounting laws require (typically 7 to 10 years)</td></tr>
         <tr><td>Backups and security logs</td><td>For a limited time, then overwritten or deleted</td></tr>
         <tr><td>De-identified, aggregated statistics</td><td>May be kept, as they no longer identify anyone</td></tr>
@@ -166,6 +172,7 @@
       <tbody>
         <tr><td><b>Strictly necessary</b></td><td>Browser storage that keeps you signed in and secure (used by us and our sign-in provider, Google Firebase)</td><td>Always on; the Service cannot work without it</td></tr>
         <tr><td><b>Preferences</b></td><td>Browser storage that remembers choices such as dismissed notices and view settings</td><td>You can clear it in your browser</td></tr>
+        <tr><td><b>Free try</b></td><td>Two entries in your browser’s storage, saved when you start a free try: “{{ freeTryVisitorKey }}” (a random number, so that each browser gets one free try) and “{{ freeTryTokenKey }}” (a key that lets you open your own result again). They hold no text from your file</td><td>You can clear them in your browser</td></tr>
         <tr><td><b>Payment and sign-in providers</b></td><td>PayPal and Google set their own cookies on their checkout and sign-in pages. Our pages load fonts from Google Fonts, which receives your IP address.</td><td>Governed by their own policies</td></tr>
       </tbody>
     </table></div>
