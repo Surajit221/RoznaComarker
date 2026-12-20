@@ -1,0 +1,49 @@
+<ng-template #lock><svg class="lock" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></ng-template>
+
+<section class="card" aria-labelledby="trial-title" data-trial-result>
+  <h1 id="trial-title" tabindex="-1">Your free result</h1>
+  @if (result().words.locked > 0) {
+    <p class="muted" data-trial-words>The first {{ result().words.shown }} of {{ result().words.total }} words were checked.</p>
+  } @else {
+    <p class="muted" data-trial-words>All {{ result().words.total }} words were checked.</p>
+  }
+
+  @if (!result().correctionsAvailable) {
+    <p class="notice" role="note" data-trial-no-corrections>The corrections for this text could not be prepared.</p>
+  } @else if (!result().corrections.length) {
+    <p class="notice" role="note" data-trial-no-corrections>No corrections were found in this part.</p>
+  } @else {
+    <p class="muted">Select a marked word to see its correction.</p>
+    <ul class="legend" aria-label="Correction colours">
+      @for (tone of legend(); track tone.key) {
+        <li><span class="swatch" [style.background]="tone.fill" [style.border-color]="tone.edge" aria-hidden="true"></span>{{ tone.name }}</li>
+      }
+    </ul>
+  }
+
+  <div class="text"><app-tokenized-transcript [ocrWords]="marks().words" [annotations]="marks().annotations" /></div>
+
+  @if (result().words.label) {
+    <div class="locked-words" data-trial-locked-words>
+      <span class="bars" aria-hidden="true"><i></i><i></i><i class="short"></i></span>
+      <strong><ng-container [ngTemplateOutlet]="lock" />{{ result().words.label }}</strong>
+    </div>
+  }
+</section>
+
+<div class="locked-cards">
+  @for (item of lockedCards; track item.id) {
+    <section class="card locked" [attr.data-trial-locked]="item.id" [attr.aria-label]="item.title + ', locked'">
+      <h2><ng-container [ngTemplateOutlet]="lock" />{{ item.title }}</h2>
+      <span class="bars" aria-hidden="true"><i></i><i></i><i class="short"></i></span>
+      <p class="muted">{{ item.text }}</p>
+    </section>
+  }
+</div>
+
+<section class="card next" aria-labelledby="trial-next">
+  <h2 id="trial-next">Mark full essays with Rubrilo</h2>
+  <p>Teachers with an account can mark whole essays, with a score and detailed feedback.</p>
+  <p class="actions"><a class="button primary" routerLink="/register">Create a free account</a><a class="button" routerLink="/pricing">See pricing</a></p>
+  <p class="muted">This free result is not moved into an account. Your text and this result are deleted after 7 days.</p>
+</section>

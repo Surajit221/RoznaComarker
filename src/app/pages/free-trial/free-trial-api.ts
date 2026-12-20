@@ -1,0 +1,79 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { Observable, firstValueFrom, map, timeout } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { readStorage, removeStorage, writeStorage } from '../../auth/safe-browser-storage';
+
+/** localStorage. A random number for this browser, so that it gets one free try. Not linked to a person or an account. */
+export const TRIAL_VISITOR_KEY = 'comarker:free-trial-visitor';
+/** localStorage. The key to this browser's own free try, so that its result can be opened again later. */
+export const TRIAL_TOKEN_KEY = 'comarker:free-trial-token';
+
+/** The file types the server accepts, with the extension each one is sent with. */
+export const TRIAL_FILE_TYPES: ReadonlyMap<string, string> = new Map([['application/pdf', 'pdf'], ['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp']]);
+export const TRIAL_MAX_MB = 10;
+export const TRIAL_MAX_PAGES = 2;
+
+export interface TrialCorrection {
+  symbol?: string; symbolLabel?: string; category?: string; quotedText?: string; suggestedText?: string; message?: string;
+  startChar: number; endChar: number;
+}
+export interface TrialResult {
+  text: string;
+  corrections: TrialCorrection[];
+  correctionsAvailable: boolean;
+  words: { total: number; shown: number; locked: number; label: string | null };
+}
+export interface TrialState { status: 'reserved' | 'processing' | 'ready' | 'failed'; result?: TrialResult; }
+export interface TrialCheck { status: 'ready' | 'needs_attention' | 'try_again'; checksLeft: number; message: string; }
+
+/** The server's TRIAL_ code of a refused call; 'NETWORK' when no answer came (offline, timeout), 'RATE_LIMIT', or 'OTHER'. Never shown. */
+export function trialErrorCode(error: unknown): string {
+  if (!(error instanceof HttpErrorResponse) || error.status === 0) return 'NETWORK';
+  const code: unknown = error.error?.code;
+  if (typeof code === 'string' && code.startsWith('TRIAL_')) return code;
+  return error.status === 429 ? 'RATE_LIMIT' : 'OTHER';
+}
+
+/** The free try's calls. Nothing is kept in the browser before start(), which runs only after the visitor agreed. */
+@Injectable({ providedIn: 'root' })
+export class FreeTrialApi {
+  private readonly http = inject(HttpClient);
+  private readonly base = `${environment.apiUrl}/trial`;
+
+  get hasTry(): boolean { return Boolean(readStorage(TRIAL_TOKEN_KEY) && readStorage(TRIAL_VISITOR_KEY)); }
+  /** The visitor number stays: the server allows one free try for it. */
+  forgetTry(): void { removeStorage(TRIAL_TOKEN_KEY); }
+
+  async start(): Promise<void> {
+    let visitorId = readStorage(TRIAL_VISITOR_KEY);
+    // Saved before the call: when its answer is lost, asking again with the same number takes no second slot.
+    if (!visitorId) { visitorId = randomId(); writeStorage(TRIAL_VISITOR_KEY, visitorId); }
+    const { token } = await this.send(this.http.post<{ data: { token: string } }>(`${this.base}/start`, { visitorId }), 30_000);
+    writeStorage(TRIAL_TOKEN_KEY, token);
+  }
+
+  /** Reading a photo or a PDF can take minutes. */
+  check(file: File): Promise<TrialCheck> { return this.upload<TrialCheck>('image-check', file, 240_000); }
+  submit(file: File): Promise<TrialState> { return this.upload<TrialState>('submit', file, 120_000); }
+  result(): Promise<TrialState> {
+    return this.send(this.http.get<{ data: TrialState }>(`${this.base}/result`, { headers: this.headers() }), 30_000);
+  }
+
+  private upload<T>(path: string, file: File, wait: number): Promise<T> {
+    const body = new FormData();
+    body.append('file', file, `essay.${TRIAL_FILE_TYPES.get(file.type)}`); // not the real file name: it often holds a person's name
+    return this.send(this.http.post<{ data: T }>(`${this.base}/${path}`, body, { headers: this.headers() }), wait);
+  }
+  private headers(): HttpHeaders {
+    return new HttpHeaders({ 'X-Trial-Visitor': readStorage(TRIAL_VISITOR_KEY) ?? '', 'X-Trial-Token': readStorage(TRIAL_TOKEN_KEY) ?? '' });
+  }
+  private send<T>(call: Observable<{ data: T }>, wait: number): Promise<T> {
+    return firstValueFrom(call.pipe(timeout(wait), map(answer => answer.data)));
+  }
+}
+
+/** 32 hex characters. Not crypto.randomUUID: older Safari versions do not have it. */
+function randomId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
