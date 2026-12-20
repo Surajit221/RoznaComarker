@@ -31,6 +31,7 @@ const NOTICES: Readonly<Record<string, string>> = {
   TRIAL_STARTING: 'Your free try is already starting. Please try again in a minute.',
   TRIAL_SESSION_INVALID: 'Your session has ended. Please press the button to start again.',
   TRIAL_CHECK_FAILED: 'We could not confirm that you are a person. Please try again.',
+  TRIAL_CONSENT_NEEDED: 'Please tick the box to agree, then press the button again.',
   TRIAL_FILE_TOO_LARGE: `The file is too large. The limit is ${TRIAL_MAX_MB} MB.`,
   TRIAL_ONE_FILE: 'Choose one file.',
   TRIAL_FILE_INVALID: 'We could not open this file. Choose a PDF, JPG, PNG or WEBP file.',
@@ -122,7 +123,7 @@ export class FreeTrialPage implements OnInit, OnDestroy {
     this.show('waiting');
     this.unsaved.register(SENDING, 'Your file is still being sent. Leave this page?');
     try {
-      if (!this.api.hasTry) await this.api.start();
+      if (!this.api.hasTry) await this.api.start(this.agreed());
       if (this.closed) return; // nothing is paid for after the visitor has left
       if (this.checkedFile !== file && !(await this.passes(file))) return;
       if (this.closed) return;

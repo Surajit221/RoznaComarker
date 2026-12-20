@@ -45,11 +45,12 @@ export class FreeTrialApi {
   /** The visitor number stays: the server allows one free try for it. */
   forgetTry(): void { removeStorage(TRIAL_TOKEN_KEY); }
 
-  async start(): Promise<void> {
+  /** The server starts no try without `consentAccepted: true`, and records it with the time and the version of the text. */
+  async start(consentAccepted: boolean): Promise<void> {
     let visitorId = readStorage(TRIAL_VISITOR_KEY);
     // Saved before the call: when its answer is lost, asking again with the same number takes no second slot.
     if (!visitorId) { visitorId = randomId(); writeStorage(TRIAL_VISITOR_KEY, visitorId); }
-    const { token } = await this.send(this.http.post<{ data: { token: string } }>(`${this.base}/start`, { visitorId }), 30_000);
+    const { token } = await this.send(this.http.post<{ data: { token: string } }>(`${this.base}/start`, { visitorId, consentAccepted }), 30_000);
     writeStorage(TRIAL_TOKEN_KEY, token);
   }
 

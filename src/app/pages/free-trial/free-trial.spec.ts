@@ -99,7 +99,7 @@ describe('FreeTrialPage', () => {
     const start = call('start');
     const visitor = localStorage.getItem(TRIAL_VISITOR_KEY)!;
     expect(visitor).toMatch(/^[\w-]{20,64}$/);
-    expect(start.request.body).toEqual({ visitorId: visitor });
+    expect(start.request.body).toEqual({ visitorId: visitor, consentAccepted: true });
     answer(start, { token: TOKEN, expiresAt: 'x' }, 201);
 
     const check = call('image-check');
@@ -169,7 +169,7 @@ describe('FreeTrialPage', () => {
   }));
 
   for (const [status, code, words] of [
-    [409, 'TRIAL_STARTING', 'already starting'], [403, 'TRIAL_CHECK_FAILED', 'could not confirm that you are a person'],
+    [409, 'TRIAL_STARTING', 'already starting'], [403, 'TRIAL_CHECK_FAILED', 'could not confirm that you are a person'], [400, 'TRIAL_CONSENT_NEEDED', 'tick the box'],
     [429, 'RATE_LIMITED', 'Too many requests'], [500, 'INTERNAL_X', 'Something went wrong'],
   ] as const) it(`start refused with ${code}: back to the form with the file kept`, fakeAsync(() => {
     press(); refuse(call('start'), status, code);
