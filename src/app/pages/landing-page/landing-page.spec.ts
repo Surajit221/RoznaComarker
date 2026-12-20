@@ -6,6 +6,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { environment } from '../../../environments/environment';
 import { DISMISSED_KEY } from '../../components/lp/guest-records-banner/guest-records-banner';
 import { removeStorage } from '../../auth/safe-browser-storage';
+import { provideRouter } from '@angular/router';
 
 describe('LandingPage', () => {
   let component: LandingPage;
@@ -15,7 +16,7 @@ describe('LandingPage', () => {
     localStorage.removeItem('backend_jwt'); removeStorage(DISMISSED_KEY);
     await TestBed.configureTestingModule({
       imports: [LandingPage],
-      providers: [provideHttpClient(), provideHttpClientTesting()]
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])]
     })
     .compileComponents();
 
@@ -31,6 +32,7 @@ describe('LandingPage', () => {
   it('shows the guest records strip above the hero while guest submission is on; after the X the focus goes to the page heading', async () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(`${environment.apiUrl}/guest/status`).flush({ success: true, data: { enabled: true } });
+    http.expectOne(`${environment.apiUrl}/trial/status`).flush({ success: true, data: { enabled: false, available: false } });
     await fixture.whenStable(); fixture.detectChanges();
     const banner = fixture.nativeElement.querySelector('[data-guest-records-banner]') as HTMLElement;
     const hero = fixture.nativeElement.querySelector('#home') as HTMLElement;
@@ -47,8 +49,44 @@ describe('LandingPage', () => {
   it('hides the banner while guest submission is off', async () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(`${environment.apiUrl}/guest/status`).flush({ success: true, data: { enabled: false } });
+    http.expectOne(`${environment.apiUrl}/trial/status`).flush({ success: true, data: { enabled: false, available: false } });
     await fixture.whenStable(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-guest-records-banner]')).toBeNull();
+  });
+
+  describe('the free try button', () => {
+    let http: HttpTestingController;
+    beforeEach(() => {
+      http = TestBed.inject(HttpTestingController);
+      http.expectOne(`${environment.apiUrl}/guest/status`).flush({ success: true, data: { enabled: false } });
+    });
+    const trial = () => http.expectOne(`${environment.apiUrl}/trial/status`);
+    const button = () => fixture.nativeElement.querySelector('[data-try-for-free]') as HTMLAnchorElement | null;
+    const settle = async () => { await fixture.whenStable(); fixture.detectChanges(); };
+    const heroParts = () => [...(fixture.nativeElement.querySelector('#home .text-center') as HTMLElement).children].map(child => child.tagName);
+
+    it('is a link to /try between the introduction and the picture when a free try is available', async () => {
+      expect(button()).toBeNull();
+      trial().flush({ success: true, data: { enabled: true, available: true } }); await settle();
+      expect(button()!.textContent!.trim()).toBe('Try for free');
+      expect(button()!.getAttribute('href')).toBe('/try');
+      expect(heroParts()).toEqual(['H1', 'P', 'A', 'FIGURE']);
+    });
+
+    for (const [name, data] of [['off', { enabled: false, available: false }], ['on but unavailable', { enabled: true, available: false }],
+      ['answered with something else', { enabled: true, available: 'yes' }], ['answered without data', undefined]] as const) {
+      it(`is not there while the trial is ${name}, and the top of the page has the same parts as before`, async () => {
+        trial().flush({ success: true, data }); await settle();
+        expect(button()).toBeNull();
+        expect(heroParts()).toEqual(['H1', 'P', 'FIGURE']);
+        expect(fixture.nativeElement.textContent).not.toContain('Try for free');
+      });
+    }
+
+    it('is not there when the status cannot be read', async () => {
+      trial().flush('x', { status: 500, statusText: 'Server Error' }); await settle();
+      expect(button()).toBeNull();
+    });
   });
 
   it('promises nothing it cannot prove: the card reads "Built for Real Classrooms" with a plain line, and nothing says "guaranteed"', () => {
