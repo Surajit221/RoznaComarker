@@ -1,0 +1,16 @@
+<!-- A modal <dialog>: the browser moves the focus inside it; the handlers are for Escape, the backdrop and Tab. -->
+<!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+<dialog #dialog class="pdf-dialog" aria-labelledby="trial-pdf-title" aria-describedby="trial-pdf-text" aria-modal="true"
+  (cancel)="onCancelEvent($event)" (click)="onDialogClick($event)" (keydown)="onKeydown($event)" data-trial-pdf-dialog>
+  @if (open()) {
+    <div class="pdf-dialog__card">
+      <h2 id="trial-pdf-title" class="pdf-dialog__title">Feedback PDF</h2>
+      <p id="trial-pdf-text" class="pdf-dialog__text">Feedback PDFs come with a free account. The free try has no PDF.</p>
+      <div class="pdf-dialog__actions">
+        <a class="pdf-dialog__button pdf-dialog__button--primary" routerLink="/register" data-pdf-account>Create a free account</a>
+        <a class="pdf-dialog__button" routerLink="/login">Log in</a>
+        <button type="button" class="pdf-dialog__button pdf-dialog__button--quiet" data-pdf-close (click)="closed.emit()">Close</button>
+      </div>
+    </div>
+  }
+</dialog>

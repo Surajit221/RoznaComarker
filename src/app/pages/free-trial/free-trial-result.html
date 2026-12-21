@@ -7,7 +7,10 @@
       <button type="button" class="btn-info trial-button" data-trial-evaluation-button aria-describedby="trial-evaluation-note" (click)="toEvaluation()">
         <svg class="trial-lock" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>View AI-assisted Evaluation
       </button>
-      <a class="btn-primary trial-button" routerLink="/register">Create a free account</a>
+      <button #pdfButton type="button" class="btn-primary trial-button" data-trial-pdf-button aria-haspopup="dialog" (click)="pdfOpen.set(true)">
+        <svg class="trial-lock" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>Download Feedback PDF
+      </button>
+      <a class="trial-button trial-account" routerLink="/register">Create a free account</a>
     </div>
     <span id="trial-evaluation-note" class="sr-only">Not part of the free try</span>
   </div>
@@ -178,6 +181,8 @@
     <p class="actions"><a class="button primary" routerLink="/register">Create a free account</a><a class="button" routerLink="/pricing">See pricing</a></p>
     <p class="muted">This free result is not moved into an account. Your text and this result are deleted after 7 days.</p>
   </section>
+
+  <app-trial-pdf-dialog [open]="pdfOpen()" (closed)="closePdf()" />
 
   <div class="trial-sticky" data-trial-sticky><a class="btn-primary trial-button" routerLink="/register">Create a free account</a></div>
 </div>

@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, input, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CorrectionStatistics } from '../../components/correction-statistics/correction-statistics';
 import { TokenizedTranscript } from '../../components/submission-details/tokenized-transcript/tokenized-transcript';
@@ -9,6 +9,7 @@ import { trialMarks } from './free-trial-marks';
 import { LOCKED_DASH, PLACEHOLDER_FEEDBACK_CARDS, PLACEHOLDER_RUBRIC, PLACEHOLDER_SENTENCE } from './free-trial-placeholders';
 import { trialBarWidths, trialFeedbackAreas, trialLegendItems, trialStatisticsState } from './free-trial-view';
 import { LockedBlock } from './locked-block/locked-block';
+import { TrialPdfDialog } from './trial-pdf-dialog/trial-pdf-dialog';
 import { TrialStudioTeaser } from './trial-studio-teaser/trial-studio-teaser';
 
 /**
@@ -19,7 +20,7 @@ import { TrialStudioTeaser } from './trial-studio-teaser/trial-studio-teaser';
  */
 @Component({
   selector: 'app-free-trial-result',
-  imports: [RouterLink, TokenizedTranscript, CorrectionStatistics, LockedBlock, TrialStudioTeaser],
+  imports: [RouterLink, TokenizedTranscript, CorrectionStatistics, LockedBlock, TrialStudioTeaser, TrialPdfDialog],
   templateUrl: './free-trial-result.html',
   styleUrls: [
     '../students/my-class-student-pages/detail-my-class-student-pages/my-submission-page/my-submission-page.css',
@@ -47,7 +48,12 @@ export class FreeTrialResult {
   readonly lockedCards = PLACEHOLDER_FEEDBACK_CARDS;
   readonly sentence = PLACEHOLDER_SENTENCE;
 
+  /** The free try has no PDF: the button opens a dialog that says so. Nothing is made and nothing is asked. */
+  readonly pdfOpen = signal(false);
+
   private readonly evaluation = viewChild.required<ElementRef<HTMLElement>>('evaluation');
+  private readonly pdfButton = viewChild.required<ElementRef<HTMLButtonElement>>('pdfButton');
+  private readonly injector = inject(Injector);
 
   /** The header button goes to the (locked) AI-assisted Evaluation, as on the real page, and moves the focus there. */
   toEvaluation(): void {
@@ -55,5 +61,11 @@ export class FreeTrialResult {
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     section.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
     section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+  }
+
+  /** Closed by Escape, Close or the backdrop: the focus goes back to the button. */
+  closePdf(): void {
+    this.pdfOpen.set(false);
+    afterNextRender(() => this.pdfButton().nativeElement.focus(), { injector: this.injector });
   }
 }

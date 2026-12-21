@@ -195,6 +195,76 @@ describe('FreeTrialResult', () => {
     expect(note()).toBe('The corrections for this text could not be prepared.');
   });
 
+  describe('Download Feedback PDF', () => {
+    const pdfButton = () => section('header').querySelector('[data-trial-pdf-button]') as HTMLButtonElement;
+    const dialog = () => root().querySelector('dialog[data-trial-pdf-dialog]') as HTMLDialogElement;
+    const settle = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
+    afterEach(() => { if (dialog()?.open) dialog().close(); fixture.destroy(); });
+
+    it('sits in the header after the evaluation button, with a lock, as a button that opens a dialog', () => {
+      show(result);
+      const buttons = [...section('header').querySelectorAll('button, a')].map(element => words(element));
+      expect(buttons).toEqual(['View AI-assisted Evaluation', 'Download Feedback PDF', 'Create a free account']);
+      expect(pdfButton().getAttribute('aria-haspopup')).toBe('dialog');
+      expect(pdfButton().querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      expect(dialog().open).toBeFalse();
+    });
+
+    it('says that PDFs come with an account, offers the account and the log in, and makes no file and no call', async () => {
+      const objectUrl = spyOn(URL, 'createObjectURL').and.callThrough(), popup = spyOn(window, 'open'), fetcher = spyOn(window, 'fetch').and.callThrough();
+      show(result);
+      document.body.appendChild(fixture.nativeElement);
+      pdfButton().click();
+      await settle();
+      expect(dialog().open).toBeTrue();
+      expect(words(dialog().querySelector('p')!)).toBe('Feedback PDFs come with a free account. The free try has no PDF.');
+      expect([...dialog().querySelectorAll('a')].map(link => [words(link), link.getAttribute('href')])).toEqual([['Create a free account', '/register'], ['Log in', '/login']]);
+      expect(dialog().getAttribute('aria-labelledby')).toBe(dialog().querySelector('h2')!.id);
+      expect(document.activeElement).toBe(dialog().querySelector('a[href="/register"]'));
+      expect(words(dialog())).not.toMatch(/\bunlock|upgrade|\bbuy/i);
+      TestBed.inject(HttpTestingController).verify();
+      expect(objectUrl).not.toHaveBeenCalled();
+      expect(popup).not.toHaveBeenCalled();
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(root().querySelector('a[download]')).toBeNull();
+    });
+
+    it('closes with Escape, with Close and on the backdrop, and gives the focus back to the button', async () => {
+      show(result);
+      document.body.appendChild(fixture.nativeElement);
+      for (const close of [
+        () => dialog().dispatchEvent(new Event('cancel', { cancelable: true })),
+        () => (dialog().querySelector('[data-pdf-close]') as HTMLButtonElement).click(),
+        () => dialog().dispatchEvent(new MouseEvent('click', { bubbles: true })),
+      ]) {
+        pdfButton().click();
+        await settle();
+        expect(dialog().open).toBeTrue();
+        close();
+        await settle();
+        expect(dialog().open).toBeFalse();
+        expect(document.activeElement).toBe(pdfButton());
+        expect(document.documentElement.style.overflow).not.toBe('hidden');
+      }
+    });
+
+    it('keeps Tab inside the dialog', async () => {
+      show(result);
+      document.body.appendChild(fixture.nativeElement);
+      pdfButton().click();
+      await settle();
+      const close = dialog().querySelector('[data-pdf-close]') as HTMLButtonElement, account = dialog().querySelector('a[href="/register"]') as HTMLElement;
+      close.focus();
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      close.dispatchEvent(tab);
+      expect(tab.defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(account);
+      const back = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+      account.dispatchEvent(back);
+      expect(document.activeElement).toBe(close);
+    });
+  });
+
   it('offers an account first and the prices second, and never says that either unlocks this result', () => {
     show(result);
     const links = [...root().querySelectorAll<HTMLAnchorElement>('.next a')];

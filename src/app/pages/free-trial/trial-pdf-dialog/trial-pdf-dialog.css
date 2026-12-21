@@ -1,0 +1,29 @@
+:host { display: contents; }
+/* margin: auto undoes Tailwind's reset (margin: 0), which would put a modal dialog in the top-left corner. */
+.pdf-dialog {
+  position: fixed; inset: 0; margin: auto; padding: 0; border: 0; border-radius: 16px;
+  width: min(420px, 92vw); max-height: calc(100dvh - 32px); overflow: auto;
+  background: #fff; color: #1e293b; box-shadow: 0 24px 48px rgb(15 23 42 / 22%), 0 2px 6px rgb(15 23 42 / 12%);
+}
+.pdf-dialog[open] { animation: pdf-dialog-in 160ms ease-out; }
+.pdf-dialog::backdrop { background: rgb(15 23 42 / 50%); }
+.pdf-dialog__card { padding: 22px 22px 18px; }
+.pdf-dialog__title { margin: 0 0 8px; font-size: 1.15rem; font-weight: 700; line-height: 1.35; color: #0f2a4a; }
+.pdf-dialog__text { margin: 0 0 18px; font-size: .95rem; line-height: 1.55; color: #334155; }
+.pdf-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.pdf-dialog__button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px;
+  border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #1e293b; font-weight: 600; font-size: .925rem; text-decoration: none; cursor: pointer;
+}
+.pdf-dialog__button:hover { background: #f1f5f9; }
+.pdf-dialog__button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+/* The real page's primary colour. #008081 with white text is 4.6:1. */
+.pdf-dialog__button--primary { background: #008081; border-color: #136c6d; color: #fff; }
+.pdf-dialog__button--primary:hover { background: #079696; }
+.pdf-dialog__button--quiet { border-color: transparent; color: #475569; }
+@media (max-width: 480px) {
+  .pdf-dialog__actions { flex-direction: column; }
+  .pdf-dialog__button { width: 100%; }
+}
+@keyframes pdf-dialog-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pdf-dialog[open] { animation: none; } }
