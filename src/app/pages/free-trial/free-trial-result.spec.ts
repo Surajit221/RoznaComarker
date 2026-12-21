@@ -1,38 +1,62 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import type { TrialResult } from './free-trial-api';
 import { FreeTrialResult } from './free-trial-result';
+import { trialLegendItems } from './free-trial-view';
 
+// Invented sample texts, not a student's.
 const result: TrialResult = {
   text: 'She go to school. It is <b>nice</b> there.',
   corrections: [{ symbol: 'VT', symbolLabel: 'Verb tense', category: 'GRAMMAR', quotedText: 'go', suggestedText: 'goes', message: 'Use the third person.', startChar: 4, endChar: 6 }],
   correctionsAvailable: true, words: { total: 72, shown: 8, locked: 64, label: '+64 more words locked' },
 };
+/** A second visitor: another text, other words, other corrections. */
+const other: TrialResult = {
+  text: 'My brother swim every day and he are happy.',
+  corrections: [
+    { symbol: 'VT', category: 'GRAMMAR', quotedText: 'swim', suggestedText: 'swims', message: 'Use the third person.', startChar: 11, endChar: 15 },
+    { symbol: 'SVA', category: 'GRAMMAR', quotedText: 'are', suggestedText: 'is', message: 'One person, one verb.', startChar: 33, endChar: 36 },
+    { symbol: 'WC', category: 'VOCABULARY', quotedText: 'happy', suggestedText: 'cheerful', message: 'Try a stronger word.', startChar: 37, endChar: 42 },
+  ],
+  correctionsAvailable: true, words: { total: 300, shown: 9, locked: 291, label: '+291 more words locked' },
+};
+/** What the server must never send. If it ever did, none of it may reach the page. */
+const planted = { ...other, score: 8787, grade: 'SECRETGRADE', feedback: 'SECRETFEEDBACK', hiddenText: 'SECRETWORDS',
+  detailedFeedback: { areasForImprovement: [{ category: 'CONTENT', explanation: 'SECRETEXPLANATION' }] } } as TrialResult;
 
 describe('FreeTrialResult', () => {
   let fixture: ComponentFixture<FreeTrialResult>;
   const root = () => fixture.nativeElement as HTMLElement;
   const text = () => root().textContent!.replace(/\s+/g, ' ').trim();
   const show = (value: TrialResult) => {
-    TestBed.configureTestingModule({ imports: [FreeTrialResult], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ imports: [FreeTrialResult], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     fixture = TestBed.createComponent(FreeTrialResult);
     fixture.componentRef.setInput('result', value);
     fixture.detectChanges();
   };
+  const section = (name: string) => root().querySelector(`[data-trial-section="${name}"]`) as HTMLElement;
+  const placeholders = () => [...root().querySelectorAll<HTMLElement>('[data-locked-placeholder]')];
+  const words = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim();
 
-  it('shows the text as plain text, with the mark on the wrong word and the colour explained in words', () => {
+  it('shows the text as plain text, with the mark on the wrong word, and how many words were checked', () => {
     show(result);
     expect([...root().querySelectorAll('.correction-highlight')].map(mark => mark.textContent!.trim())).toEqual(['go']);
     expect(root().querySelector('.text')!.textContent).toContain('<b>nice</b>');
     expect(root().querySelector('.text b')).toBeNull();
-    expect([...root().querySelectorAll('.legend li')].map(item => item.textContent!.trim())).toEqual(['Grammar']);
     expect(root().querySelector('[data-trial-words]')!.textContent).toBe('The first 8 of 72 words were checked.');
   });
 
-  it('names each category once', () => {
-    const [go] = result.corrections;
-    show({ ...result, corrections: [go, { ...go, startChar: 0, endChar: 3 }, { ...go, category: 'Mechanics', startChar: 7, endChar: 9 }] });
-    expect([...root().querySelectorAll('.legend li')].map(item => item.textContent!.trim())).toEqual(['Grammar', 'Mechanics']);
+  it('shows the real page\'s fixed Correction Legend: every symbol, with its category colours', () => {
+    show(result);
+    const badges = [...section('legend').querySelectorAll<HTMLElement>('.correction-badge')];
+    expect(badges.map(badge => badge.textContent!.trim())).toEqual(trialLegendItems().map(item => item.symbol));
+    expect(getComputedStyle(badges[0]).backgroundColor).toBe('rgb(255, 194, 133)');
+    expect(words(section('legend'))).toContain('Correction Legend');
+    // As on the real page, the long legend is for wide screens only; the karma window is narrower than 768 px.
+    expect(innerWidth).withContext('karma window must be 768 px or narrower here').toBeLessThanOrEqual(768);
+    expect(getComputedStyle(section('legend')).display).toBe('none');
   });
 
   it('opens the correction from the keyboard', () => {
@@ -44,19 +68,116 @@ describe('FreeTrialResult', () => {
     expect(tooltip.textContent).toContain('goes');
   });
 
-  it('shows how many words are locked, and locked cards for the score and the feedback, without any data', () => {
-    show({ ...result, score: 87, grade: 'B+', feedback: 'SECRET feedback' } as TrialResult); // even if the server sent it by mistake
-    expect(root().querySelector('[data-trial-locked-words]')!.textContent).toContain('+64 more words locked');
-    for (const [id, title] of [['score', 'Score'], ['feedback', 'Detailed feedback']]) {
-      const card = root().querySelector(`[data-trial-locked="${id}"]`)!;
-      expect(card.getAttribute('aria-label')).toBe(`${title}, locked`);
-      expect(card.querySelector('svg')).not.toBeNull();
-      expect(card.querySelectorAll('.bars[aria-hidden="true"] i').length).toBe(3);
-      expect(card.querySelector('.bars')!.textContent).toBe('');
-      expect(card.textContent).not.toMatch(/\d/);
+  it('has the parts of the real result page, in its order', () => {
+    show(result);
+    expect([...root().querySelectorAll('[data-trial-section]')].map(element => element.getAttribute('data-trial-section')))
+      .toEqual(['header', 'info', 'score', 'statistics', 'legend', 'text', 'feedback', 'strengths', 'evaluation', 'studio', 'next']);
+    // The real page's frame: the score, statistics and legend in the narrow column, the text and the feedback in the wide one.
+    expect(section('score').closest('.lg\\:col-span-1')).not.toBeNull();
+    expect(section('feedback').closest('.lg\\:col-span-3')).not.toBeNull();
+    expect(root().querySelector('.submission-review-page')).not.toBeNull();
+  });
+
+  it('has the real header: "Your free result", a locked "View AI-assisted Evaluation" that goes to it, and a free account', () => {
+    show(result);
+    const header = section('header');
+    expect(header.querySelector('h1')!.textContent!.trim()).toBe('Your free result');
+    const evaluation = header.querySelector('[data-trial-evaluation-button]') as HTMLButtonElement;
+    expect(words(evaluation)).toBe('View AI-assisted Evaluation');
+    expect(evaluation.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    const scroll = spyOn(section('evaluation'), 'scrollIntoView');
+    evaluation.click();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    const account = header.querySelector('a[href="/register"]')!;
+    expect(words(account)).toBe('Create a free account');
+  });
+
+  it('locks the score: a fixed ring that shows "–", never a number', () => {
+    show(other);
+    const score = section('score');
+    expect(score.querySelector('app-locked-block [data-locked-label]')!.textContent!.trim()).toBe('Score');
+    expect(words(score.querySelector('[data-locked-placeholder]')!)).toContain('Overall Score');
+    expect(words(score.querySelector('[data-locked-placeholder]')!)).toContain('–');
+    expect(score.textContent).not.toMatch(/\d/);
+  });
+
+  it('counts the Correction Statistics from the shown corrections only, and says so', () => {
+    show(other);
+    const statistics = section('statistics');
+    const value = (category: string) => statistics.querySelector(`[data-statistic="${category}"] [data-statistic-value]`)!.textContent!.trim();
+    expect(['grammar', 'vocabulary', 'mechanics', 'content', 'organization'].map(value)).toEqual(['2', '1', '0', '0', '0']);
+    expect(statistics.querySelector('[data-statistic="grammar"] [data-statistic-codes]')!.textContent!.trim()).toBe('SVA 1 · VT 1');
+    expect(words(statistics)).toContain('In the first 9 words');
+    expect(statistics.querySelector('app-locked-block')).toBeNull();
+  });
+
+  it('shows the two real feedback cards and the locked cards in one grid', () => {
+    show(other);
+    const grid = section('feedback').querySelector('.feedback-grid')!;
+    const cards = [...grid.children] as HTMLElement[];
+    expect(cards.slice(0, 2).map(card => card.querySelector('h5')!.textContent!.trim())).toEqual(['Grammar', 'Vocabulary']);
+    expect(cards.slice(0, 2).every(card => card.tagName === 'ARTICLE' && card.classList.contains('feedback-card'))).toBeTrue();
+    expect(words(cards[0])).toContain('2 issues');
+    expect(words(cards[0])).toContain('“swim”');
+    expect(words(cards[0])).toContain('Suggested: swims');
+    expect(cards[0].querySelector('.score-badge')).toBeNull();
+    const locked = cards.slice(2);
+    expect(locked.length).toBe(3);
+    expect(locked.every(card => card.tagName === 'APP-LOCKED-BLOCK' && card.classList.contains('feedback-card'))).toBeTrue();
+    expect(words(section('feedback'))).toContain('From the corrections in the first 9 words');
+  });
+
+  it('locks the strengths, the action steps, the AI-assisted Evaluation and the Adaptive Writing Studio', () => {
+    show(other);
+    for (const [name, label] of [['strengths', 'Strengths and action steps'], ['evaluation', 'Rubric scores'], ['studio', 'Adaptive Writing Studio']]) {
+      expect(section(name).querySelector('app-locked-block [data-locked-label]')!.textContent!.trim()).withContext(name).toBe(label);
     }
-    expect(text()).not.toMatch(/SECRET|87|B\+/);
-    expect([...root().querySelectorAll('*')].some(element => getComputedStyle(element).filter.includes('blur'))).toBeFalse();
+    expect(words(section('strengths').querySelector('[data-locked-placeholder]')!)).toContain('Evidence-based Strengths');
+    expect(words(section('strengths').querySelector('[data-locked-placeholder]')!)).toContain('Prioritized Action Steps');
+    expect(words(section('evaluation'))).toContain('AI-assisted Evaluation');
+    expect(section('evaluation').textContent).not.toMatch(/\d/);
+    expect(words(section('studio').querySelector('[data-locked-placeholder] app-trial-studio-teaser')!)).toContain('Writing Skill Analysis');
+    expect(section('studio').textContent).not.toMatch(/\d/);
+  });
+
+  it('asks the server nothing', () => {
+    show(other);
+    TestBed.inject(HttpTestingController).verify();
+    expect(section('studio')).not.toBeNull();
+  });
+
+  it('leaves out Teacher Comments, Similarity, the assignment card and the uploaded file', () => {
+    show(other);
+    expect(section('header')).not.toBeNull();
+    expect(text()).not.toMatch(/Teacher Comments|Similarity|Uploaded File|Assignment\b|Class:/);
+    expect(root().querySelector('[data-assignment-brief], app-similarity-percent-card, app-correction-overlay, textarea')).toBeNull();
+  });
+
+  it('puts exactly the same placeholder in every lock, whatever the visitor sent', () => {
+    show(result);
+    const first = placeholders().map(element => element.innerHTML);
+    TestBed.resetTestingModule();
+    show(other);
+    const second = placeholders().map(element => element.innerHTML);
+    expect(first.length).toBeGreaterThanOrEqual(8);
+    expect(second).toEqual(first);
+  });
+
+  it('never puts a score, feedback or hidden word in the page, even if the server sent one by mistake; only the locks are blurred', () => {
+    show(planted);
+    expect(root().innerHTML).not.toMatch(/8787|SECRET/);
+    const blurred = [...root().querySelectorAll('*')].filter(element => getComputedStyle(element).filter.includes('blur'));
+    expect(blurred.length).toBeGreaterThanOrEqual(8);
+    expect(blurred.every(element => element.hasAttribute('data-locked-placeholder'))).toBeTrue();
+    expect(blurred.every(element => element.getAttribute('aria-hidden') === 'true' && element.hasAttribute('inert'))).toBeTrue();
+  });
+
+  it('offers a free account in a bar at the bottom of phones only', () => {
+    show(result);
+    const bar = root().querySelector('[data-trial-sticky]') as HTMLElement;
+    expect([words(bar.querySelector('a')!), bar.querySelector('a')!.getAttribute('href')]).toEqual(['Create a free account', '/register']);
+    expect(innerWidth).withContext('karma window must be at least 640 px wide here').toBeGreaterThanOrEqual(640);
+    expect(getComputedStyle(bar).display).toBe('none');
   });
 
   it('has no locked bar when the whole text was checked', () => {
@@ -72,6 +193,76 @@ describe('FreeTrialResult', () => {
     fixture.componentRef.setInput('result', { ...result, corrections: [], correctionsAvailable: false });
     fixture.detectChanges();
     expect(note()).toBe('The corrections for this text could not be prepared.');
+  });
+
+  describe('Download Feedback PDF', () => {
+    const pdfButton = () => section('header').querySelector('[data-trial-pdf-button]') as HTMLButtonElement;
+    const dialog = () => root().querySelector('dialog[data-trial-pdf-dialog]') as HTMLDialogElement;
+    const settle = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
+    afterEach(() => { if (dialog()?.open) dialog().close(); fixture.destroy(); });
+
+    it('sits in the header after the evaluation button, with a lock, as a button that opens a dialog', () => {
+      show(result);
+      const buttons = [...section('header').querySelectorAll('button, a')].map(element => words(element));
+      expect(buttons).toEqual(['View AI-assisted Evaluation', 'Download Feedback PDF', 'Create a free account']);
+      expect(pdfButton().getAttribute('aria-haspopup')).toBe('dialog');
+      expect(pdfButton().querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      expect(dialog().open).toBeFalse();
+    });
+
+    it('says that PDFs come with an account, offers the account and the log in, and makes no file and no call', async () => {
+      const objectUrl = spyOn(URL, 'createObjectURL').and.callThrough(), popup = spyOn(window, 'open'), fetcher = spyOn(window, 'fetch').and.callThrough();
+      show(result);
+      document.body.appendChild(fixture.nativeElement);
+      pdfButton().click();
+      await settle();
+      expect(dialog().open).toBeTrue();
+      expect(words(dialog().querySelector('p')!)).toBe('Feedback PDFs come with a free account. The free try has no PDF.');
+      expect([...dialog().querySelectorAll('a')].map(link => [words(link), link.getAttribute('href')])).toEqual([['Create a free account', '/register'], ['Log in', '/login']]);
+      expect(dialog().getAttribute('aria-labelledby')).toBe(dialog().querySelector('h2')!.id);
+      expect(document.activeElement).toBe(dialog().querySelector('a[href="/register"]'));
+      expect(words(dialog())).not.toMatch(/\bunlock|upgrade|\bbuy/i);
+      TestBed.inject(HttpTestingController).verify();
+      expect(objectUrl).not.toHaveBeenCalled();
+      expect(popup).not.toHaveBeenCalled();
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(root().querySelector('a[download]')).toBeNull();
+    });
+
+    it('closes with Escape, with Close and on the backdrop, and gives the focus back to the button', async () => {
+      show(result);
+      document.body.appendChild(fixture.nativeElement);
+      for (const close of [
+        () => dialog().dispatchEvent(new Event('cancel', { cancelable: true })),
+        () => (dialog().querySelector('[data-pdf-close]') as HTMLButtonElement).click(),
+        () => dialog().dispatchEvent(new MouseEvent('click', { bubbles: true })),
+      ]) {
+        pdfButton().click();
+        await settle();
+        expect(dialog().open).toBeTrue();
+        close();
+        await settle();
+        expect(dialog().open).toBeFalse();
+        expect(document.activeElement).toBe(pdfButton());
+        expect(document.documentElement.style.overflow).not.toBe('hidden');
+      }
+    });
+
+    it('keeps Tab inside the dialog', async () => {
+      show(result);
+      document.body.appendChild(fixture.nativeElement);
+      pdfButton().click();
+      await settle();
+      const close = dialog().querySelector('[data-pdf-close]') as HTMLButtonElement, account = dialog().querySelector('a[href="/register"]') as HTMLElement;
+      close.focus();
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      close.dispatchEvent(tab);
+      expect(tab.defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(account);
+      const back = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+      account.dispatchEvent(back);
+      expect(document.activeElement).toBe(close);
+    });
   });
 
   it('offers an account first and the prices second, and never says that either unlocks this result', () => {

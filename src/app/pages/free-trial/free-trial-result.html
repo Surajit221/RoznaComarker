@@ -1,49 +1,188 @@
-<ng-template #lock><svg class="lock" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></ng-template>
+<!-- The real student result page (my-submission-page.html), as far as a free try has it. Locked parts are fixed placeholders. -->
+<div class="submission-review-page" data-trial-result>
 
-<section class="card" aria-labelledby="trial-title" data-trial-result>
-  <h1 id="trial-title" tabindex="-1">Your free result</h1>
-  @if (result().words.locked > 0) {
-    <p class="muted" data-trial-words>The first {{ result().words.shown }} of {{ result().words.total }} words were checked.</p>
-  } @else {
-    <p class="muted" data-trial-words>All {{ result().words.total }} words were checked.</p>
-  }
-
-  @if (!result().correctionsAvailable) {
-    <p class="notice" role="note" data-trial-no-corrections>The corrections for this text could not be prepared.</p>
-  } @else if (!result().corrections.length) {
-    <p class="notice" role="note" data-trial-no-corrections>No corrections were found in this part.</p>
-  } @else {
-    <p class="muted">Select a marked word to see its correction.</p>
-    <ul class="legend" aria-label="Correction colours">
-      @for (tone of legend(); track tone.key) {
-        <li><span class="swatch" [style.background]="tone.fill" [style.border-color]="tone.edge" aria-hidden="true"></span>{{ tone.name }}</li>
-      }
-    </ul>
-  }
-
-  <div class="text"><app-tokenized-transcript [ocrWords]="marks().words" [annotations]="marks().annotations" /></div>
-
-  @if (result().words.label) {
-    <div class="locked-words" data-trial-locked-words>
-      <span class="bars" aria-hidden="true"><i></i><i></i><i class="short"></i></span>
-      <strong><ng-container [ngTemplateOutlet]="lock" />{{ result().words.label }}</strong>
+  <div class="mb-6 flex flex-row justify-between items-center" data-trial-section="header">
+    <h1 id="trial-title" tabindex="-1" class="text-4xl text-center font-bold text-gray-800">Your free result</h1>
+    <div class="flex flex-row gap-2">
+      <button type="button" class="btn-info trial-button" data-trial-evaluation-button aria-describedby="trial-evaluation-note" (click)="toEvaluation()">
+        <svg class="trial-lock" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>View AI-assisted Evaluation
+      </button>
+      <button #pdfButton type="button" class="btn-primary trial-button" data-trial-pdf-button aria-haspopup="dialog" (click)="pdfOpen.set(true)">
+        <svg class="trial-lock" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>Download Feedback PDF
+      </button>
+      <a class="trial-button trial-account" routerLink="/register">Create a free account</a>
     </div>
-  }
-</section>
+    <span id="trial-evaluation-note" class="sr-only">Not part of the free try</span>
+  </div>
 
-<div class="locked-cards">
-  @for (item of lockedCards; track item.id) {
-    <section class="card locked" [attr.data-trial-locked]="item.id" [attr.aria-label]="item.title + ', locked'">
-      <h2><ng-container [ngTemplateOutlet]="lock" />{{ item.title }}</h2>
-      <span class="bars" aria-hidden="true"><i></i><i></i><i class="short"></i></span>
-      <p class="muted">{{ item.text }}</p>
-    </section>
-  }
+  <section class="assignment-brief" aria-labelledby="trial-info-label" data-trial-section="info">
+    <h2 id="trial-info-label" class="assignment-brief__label">Free try</h2>
+    @if (result().words.locked > 0) {
+      <p class="assignment-brief__title" data-trial-words>The first {{ result().words.shown }} of {{ result().words.total }} words were checked.</p>
+    } @else {
+      <p class="assignment-brief__title" data-trial-words>All {{ result().words.total }} words were checked.</p>
+    }
+    <p class="assignment-brief__class">The corrections, the statistics and the first feedback cards come from these words. The other parts are not part of the free try.</p>
+  </section>
+
+  <div class="w-full mb-4">
+    <div class="w-full bg-white p-6 rounded-3xl flex flex-col gap-4">
+      <div class="flex flex-row justify-between items-center">
+        <h2 class="text-2xl font-bold">Your Transcribed Text</h2>
+      </div>
+
+      <div class="bg-[#F3F3F3] p-4 rounded-2xl">
+        <div class="grid lg:grid-cols-4 gap-4">
+
+          <!-- Sidebar -->
+          <div class="lg:col-span-1 space-y-4">
+            <section class="gradient-card p-6 hover-lift trial-locked-card" aria-label="Overall Score" data-trial-section="score">
+              <app-locked-block label="Score">
+                <div class="flex items-center justify-between mb-4">
+                  <h3 class="font-semibold text-gray-700">Overall Score</h3>
+                  <span class="text-blue-500 text-xl font-bold">{{ dash }}</span>
+                </div>
+                <div class="relative w-32 h-32 mx-auto mb-4">
+                  <svg class="progress-ring w-32 h-32" width="120" height="120">
+                    <circle class="text-gray-200" stroke-width="10" stroke="currentColor" fill="transparent" r="52" cx="60" cy="60" />
+                    <circle class="progress-ring-circle text-blue-500" stroke-width="10" stroke-dasharray="326.56" stroke-dashoffset="114" stroke-linecap="round" stroke="currentColor" fill="transparent" r="52" cx="60" cy="60" />
+                  </svg>
+                  <div class="absolute inset-0 flex items-center justify-center"><span class="text-2xl font-bold text-gray-700">{{ dash }}</span></div>
+                </div>
+                <p class="text-center text-sm text-gray-600">{{ sentence }}</p>
+              </app-locked-block>
+            </section>
+
+            <section class="gradient-card p-6 hover-lift" aria-labelledby="trial-statistics-title" data-trial-section="statistics">
+              <h3 id="trial-statistics-title" class="font-semibold text-gray-700 mb-1">Correction Statistics</h3>
+              <p class="text-sm text-gray-500 mb-4">In {{ scope() }}</p>
+              <app-correction-statistics [state]="statistics()" [corrections]="codes()" [barWidths]="barWidths()" />
+            </section>
+
+            <section class="gradient-card p-6 hover-lift desktop-correction-legend" aria-labelledby="trial-legend-title" data-trial-section="legend">
+              <h3 id="trial-legend-title" class="font-semibold text-gray-700 mb-4">Correction Legend</h3>
+              <ul class="space-y-3 trial-legend">
+                @for (item of legendItems; track item.symbol) {
+                  <li class="flex items-center">
+                    <span class="correction-badge" [style.background]="item.fill" [style.color]="item.text" [style.border]="'1px solid ' + item.edge">{{ item.symbol }}</span>
+                    <span class="text-sm text-gray-600 ml-2">{{ item.label }}</span>
+                  </li>
+                }
+              </ul>
+            </section>
+          </div>
+
+          <!-- Main Content -->
+          <div class="lg:col-span-3 space-y-8">
+            <section class="gradient-card hover-lift fade-in p-4" aria-label="Your text with corrections" data-trial-section="text">
+              @if (!result().correctionsAvailable) {
+                <p class="notice" role="note" data-trial-no-corrections>The corrections for this text could not be prepared.</p>
+              } @else if (!result().corrections.length) {
+                <p class="notice" role="note" data-trial-no-corrections>No corrections were found in this part.</p>
+              } @else {
+                <p class="text-sm text-gray-600 mb-3">Select a marked word to see its correction.</p>
+              }
+              <article class="text-gray-700 leading-relaxed text-lg">
+                <div class="text p-4 rounded-lg bg-white border border-gray-200">
+                  <app-tokenized-transcript class="text-sm leading-relaxed text-gray-700 font-sans" [ocrWords]="marks().words" [annotations]="marks().annotations" />
+                </div>
+              </article>
+              @if (result().words.label; as label) {
+                <app-locked-block class="trial-locked-words" data-trial-locked-words [label]="label" [action]="false">
+                  <div class="trial-lines"><i></i><i></i><i></i><i class="short"></i></div>
+                </app-locked-block>
+              }
+            </section>
+
+            <div class="gradient-card hover-lift fade-in p-4">
+              <section aria-labelledby="trial-feedback-title" class="detailed-feedback" data-trial-section="feedback">
+                <div class="section-title">
+                  <span class="title-icon" aria-hidden="true"><i class="bx bx-message-rounded-dots"></i></span>
+                  <h3 id="trial-feedback-title">Detailed Feedback &amp; Suggestions</h3>
+                </div>
+                <section class="feedback-group" aria-labelledby="trial-improvement-title">
+                  <h4 id="trial-improvement-title"><i class="bx bx-edit-alt" aria-hidden="true"></i>Areas for Improvement</h4>
+                  @if (areas().length) { <p class="text-sm text-gray-600 mb-3">From the corrections in {{ scope() }}</p> }
+                  <div class="feedback-grid">
+                    @for (area of areas(); track area.id) {
+                      <article class="feedback-card" [attr.data-category]="area.category">
+                        <header><h5>{{ area.title }}</h5><div class="card-badges"><span class="issue-badge">{{ area.issueCount }} issue{{ area.issueCount === 1 ? '' : 's' }}</span></div></header>
+                        <p class="summary">{{ area.issueCount }} distinct issues affected this category.</p>
+                        @if (area.dominantSymbols.length) {<div class="symbols" aria-label="Dominant correction symbols">@for (symbol of area.dominantSymbols; track symbol) {<span>{{ symbol }}</span>}</div>}
+                        @for (example of area.examples; track example.correctionId) {
+                          <div class="evidence-panel"><div class="evidence-symbol"><b>{{ example.symbol }}</b>@if (example.symbolLabel) {<small>{{ example.symbolLabel }}</small>}</div><blockquote>“{{ example.quotedText }}”</blockquote>
+                            @if (example.message) {<p>{{ example.message }}</p>}
+                            @if (example.suggestedText) {<p class="suggestion"><strong>Suggested:</strong> {{ example.suggestedText }}</p>}
+                          </div>
+                        }
+                      </article>
+                    }
+                    @for (card of lockedCards; track card) {
+                      <app-locked-block class="feedback-card trial-locked-feedback" label="Another area" [action]="false">
+                        <header><h5>Area for improvement</h5><div class="card-badges"><span class="issue-badge">Issues</span></div></header>
+                        <p class="summary">{{ sentence }}</p>
+                        <div class="evidence-panel"><blockquote>{{ sentence }}</blockquote><p class="suggestion"><strong>Suggested:</strong> {{ sentence }}</p></div>
+                      </app-locked-block>
+                    }
+                  </div>
+                </section>
+              </section>
+
+              <section class="trial-strengths" aria-label="Strengths and action steps" data-trial-section="strengths">
+                <app-locked-block label="Strengths and action steps">
+                  <section class="feedback-group"><h4><i class="bx bxs-star" aria-hidden="true"></i>Evidence-based Strengths</h4>
+                    <div class="feedback-grid strengths-grid">
+                      <article class="feedback-card strength-card"><header><h5>A strength</h5></header><p class="summary">{{ sentence }}</p></article>
+                      <article class="feedback-card strength-card"><header><h5>A strength</h5></header><p class="summary">{{ sentence }}</p></article>
+                    </div>
+                  </section>
+                  <section class="actions-panel"><h4><i class="bx bx-list-check" aria-hidden="true"></i>Prioritized Action Steps for Improvement</h4>
+                    <ol><li><span>{{ dash }}</span><div><strong>An action step</strong><p>{{ sentence }}</p></div></li><li><span>{{ dash }}</span><div><strong>An action step</strong><p>{{ sentence }}</p></div></li></ol>
+                  </section>
+                </app-locked-block>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section #evaluation id="trial-ai-evaluation" class="flex flex-col gap-4 trial-evaluation" aria-labelledby="trial-evaluation-title" data-trial-section="evaluation">
+    <div class="w-full bg-white p-6 rounded-3xl flex flex-col gap-6">
+      <div class="flex flex-row justify-between items-center">
+        <h2 id="trial-evaluation-title" tabindex="-1" class="text-2xl font-bold">AI-assisted Evaluation</h2>
+      </div>
+      <app-locked-block label="Rubric scores">
+        <div class="w-full flex flex-col gap-3">
+          @for (row of rubric; track row) {
+            <div class="w-full flex flex-col gap-1 py-4 px-6 bg-[#F3F3F3] rounded-xl">
+              <div class="flex flex-row gap-2 items-center flex-wrap">
+                <p class="text-xl font-bold mb-1">{{ row }}</p>
+                <div class="rounded-full bg-[#008081] flex items-center justify-center h-10 w-10"><p class="font-bold text-white text-sm">{{ dash }}</p></div>
+              </div>
+              <p>{{ sentence }}</p>
+            </div>
+          }
+        </div>
+      </app-locked-block>
+    </div>
+  </section>
+
+  <section class="w-full mt-6 trial-studio" aria-label="Adaptive Writing Studio" data-trial-section="studio">
+    <app-locked-block label="Adaptive Writing Studio">
+      <app-trial-studio-teaser />
+    </app-locked-block>
+  </section>
+
+  <section class="card next" aria-labelledby="trial-next" data-trial-section="next">
+    <h2 id="trial-next">Mark full essays with Rubrilo</h2>
+    <p>Teachers with an account can mark whole essays, with a score and detailed feedback.</p>
+    <p class="actions"><a class="button primary" routerLink="/register">Create a free account</a><a class="button" routerLink="/pricing">See pricing</a></p>
+    <p class="muted">This free result is not moved into an account. Your text and this result are deleted after 7 days.</p>
+  </section>
+
+  <app-trial-pdf-dialog [open]="pdfOpen()" (closed)="closePdf()" />
+
+  <div class="trial-sticky" data-trial-sticky><a class="btn-primary trial-button" routerLink="/register">Create a free account</a></div>
 </div>
-
-<section class="card next" aria-labelledby="trial-next">
-  <h2 id="trial-next">Mark full essays with Rubrilo</h2>
-  <p>Teachers with an account can mark whole essays, with a score and detailed feedback.</p>
-  <p class="actions"><a class="button primary" routerLink="/register">Create a free account</a><a class="button" routerLink="/pricing">See pricing</a></p>
-  <p class="muted">This free result is not moved into an account. Your text and this result are deleted after 7 days.</p>
-</section>
