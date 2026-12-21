@@ -6,7 +6,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { environment } from '../../../environments/environment';
 import { DISMISSED_KEY } from '../../components/lp/guest-records-banner/guest-records-banner';
 import { removeStorage } from '../../auth/safe-browser-storage';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 describe('LandingPage', () => {
   let component: LandingPage;
@@ -54,7 +54,7 @@ describe('LandingPage', () => {
     expect(fixture.nativeElement.querySelector('[data-guest-records-banner]')).toBeNull();
   });
 
-  describe('the free try button', () => {
+  describe('the hero buttons', () => {
     let http: HttpTestingController;
     beforeEach(() => {
       http = TestBed.inject(HttpTestingController);
@@ -64,29 +64,81 @@ describe('LandingPage', () => {
     const button = () => fixture.nativeElement.querySelector('[data-try-for-free]') as HTMLAnchorElement | null;
     const settle = async () => { await fixture.whenStable(); fixture.detectChanges(); };
     const heroParts = () => [...(fixture.nativeElement.querySelector('#home .text-center') as HTMLElement).children].map(child => child.tagName);
+    const row = () => fixture.nativeElement.querySelector('#home [data-hero-actions]') as HTMLElement | null;
+    /** Text and link of every button in the row, in order. */
+    const rowLinks = () => [...row()!.querySelectorAll('a')].map(link => [link.textContent!.trim(), link.getAttribute('href')]);
+    const pictureTop = () => (fixture.nativeElement.querySelector('#home figure') as HTMLElement).getBoundingClientRect().top;
 
-    it('is a link to /try between the introduction and the picture when a free try is available', async () => {
+    it('puts "Try for free" (to /try) beside "Get Started" (to /login), in one row between the introduction and the picture, when a free try is available', async () => {
       expect(button()).toBeNull();
       trial().flush({ success: true, data: { enabled: true, available: true } }); await settle();
       expect(button()!.textContent!.trim()).toBe('Try for free');
-      expect(button()!.getAttribute('href')).toBe('/try');
-      expect(heroParts()).toEqual(['H1', 'P', 'A', 'FIGURE']);
+      expect(row()!.contains(button())).toBeTrue();
+      expect(rowLinks()).toEqual([['Get Started', '/login'], ['Try for free', '/try']]);
+      expect(heroParts()).toEqual(['H1', 'P', 'DIV', 'FIGURE']);
+    });
+
+    it('moves nothing when "Try for free" appears: the row and the picture keep their place and height', async () => {
+      const req = trial();
+      // Let the guest strip's own (already sent) answer land first: while it waits it holds its place, which is not ours to measure.
+      await new Promise(resolve => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(rowLinks()).withContext('before the status answer').toEqual([['Get Started', '/login']]);
+      const before = { top: pictureTop(), height: row()!.getBoundingClientRect().height };
+      req.flush({ success: true, data: { enabled: true, available: true } }); await settle();
+      expect(button()).not.toBeNull();
+      const widths = `window ${innerWidth} px, row ${row()!.getBoundingClientRect().width} px, buttons ${[...row()!.querySelectorAll('a')].map(link => link.getBoundingClientRect().width).join(' + ')} px`;
+      expect(pictureTop()).withContext(widths).toBe(before.top);
+      expect(row()!.getBoundingClientRect().height).toBe(before.height);
     });
 
     for (const [name, data] of [['off', { enabled: false, available: false }], ['on but unavailable', { enabled: true, available: false }],
       ['answered with something else', { enabled: true, available: 'yes' }], ['answered without data', undefined]] as const) {
-      it(`is not there while the trial is ${name}, and the top of the page has the same parts as before`, async () => {
+      it(`shows only "Get Started" (to /login) while the trial is ${name}`, async () => {
         trial().flush({ success: true, data }); await settle();
         expect(button()).toBeNull();
-        expect(heroParts()).toEqual(['H1', 'P', 'FIGURE']);
+        expect(rowLinks()).toEqual([['Get Started', '/login']]);
+        expect(heroParts()).toEqual(['H1', 'P', 'DIV', 'FIGURE']);
         expect(fixture.nativeElement.textContent).not.toContain('Try for free');
       });
     }
 
-    it('is not there when the status cannot be read', async () => {
+    it('shows only "Get Started" when the status cannot be read', async () => {
       trial().flush('x', { status: 500, statusText: 'Server Error' }); await settle();
       expect(button()).toBeNull();
+      expect(rowLinks()).toEqual([['Get Started', '/login']]);
     });
+
+    it('opens the sign-in page from the hero "Get Started"', async () => {
+      trial().flush({ success: true, data: { enabled: false, available: false } }); await settle();
+      const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+      (row()!.querySelector('a') as HTMLAnchorElement).click();
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(String(navigate.calls.mostRecent().args[0])).toBe('/login');
+    });
+  });
+
+  it('the "Get Started Today" button at the bottom opens the sign-in page', () => {
+    const section = fixture.nativeElement.querySelector('section[aria-labelledby="cta-heading"]') as HTMLElement;
+    const links = [...section.querySelectorAll('a, button')] as HTMLElement[];
+    expect(links.length).toBe(1);
+    expect(links[0].tagName).toBe('A');
+    expect(links[0].textContent!.trim()).toBe('Get Started');
+    expect(links[0].getAttribute('href')).toBe('/login');
+    expect(links[0].getAttribute('aria-label')).toBe('Get started with Rubrilo');
+    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    links[0].click();
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(String(navigate.calls.mostRecent().args[0])).toBe('/login');
+  });
+
+  it('shows the whole dashboard picture: the green section starts below it, not over it', () => {
+    const img = (fixture.nativeElement.querySelector('#home picture img') as HTMLImageElement).getBoundingClientRect();
+    const green = (fixture.nativeElement.querySelector('#about-us') as HTMLElement).getBoundingClientRect();
+    // The height the picture takes at its width (1637 x 961), whether or not the file has loaded yet.
+    const bottom = img.top + img.width * 961 / 1637;
+    expect(img.width).toBeGreaterThan(100);
+    expect(green.top).toBeGreaterThanOrEqual(Math.floor(bottom));
   });
 
   it('promises nothing it cannot prove: the card reads "Built for Real Classrooms" with a plain line, and nothing says "guaranteed"', () => {
