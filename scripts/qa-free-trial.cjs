@@ -157,8 +157,17 @@ async function main() {
 
     // 3. The result.
     const html = await way.page.content(), text = await words(way.page);
-    check(`${width} result: no score, no feedback, no hidden words anywhere in the page`, !/8787|SECRET/.test(html) && !/\b\d+\s*(%|\/\s*\d+)/.test(text));
-    check(`${width} result: the three marks, the locked bar and both lock cards`, (await way.page.$$('.correction-highlight')).length === 4 && text.includes('+64 more words locked') && (await way.page.$$('[data-trial-locked]')).length === 2, text);
+    // The locks hold fixed placeholders (free-trial-placeholders.ts, the same for everyone); the rest of the page may show no score.
+    const unlocked = await way.page.evaluate(() => {
+      const walker = document.createTreeWalker(document.querySelector('app-free-trial'), NodeFilter.SHOW_TEXT);
+      let all = '';
+      while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('[data-locked-placeholder]')) all += ` ${walker.currentNode.nodeValue}`;
+      return all.replace(/\s+/g, ' ');
+    });
+    const locks = await way.page.$$eval('[data-locked-placeholder]', nodes => nodes.map(node => node.getAttribute('aria-hidden') === 'true' && node.hasAttribute('inert')));
+    check(`${width} result: no score, no feedback, no hidden words anywhere in the page`, !/8787|SECRET/.test(html) && !/\b\d+\s*(%|\/\s*\d+)/.test(unlocked));
+    check(`${width} result: the three marks, the locked words and the locked parts, each hidden from screen readers and the keyboard`,
+      (await way.page.$$('.correction-highlight')).length === 4 && text.includes('+64 more words locked') && locks.length >= 8 && locks.every(Boolean), { locks, text: text.slice(0, 200) });
     check(`${width} result: the heading has the focus, no sideways scrolling`, await way.page.evaluate(() => document.activeElement.textContent === 'Your free result') && await overflow(way.page) <= 0);
     check(`${width} result: does not say that anything unlocks it`, !/\bunlock|upgrade|\bbuy/i.test(text));
     await way.page.evaluate(() => scrollTo(0, 0)); await shot(way.page, width, 'result');
