@@ -109,6 +109,21 @@ describe('LandingPage', () => {
       expect(rowLinks()).toEqual([['Get Started', '/login']]);
     });
 
+    it('narrows the buttons and their gap below 640 px (so both fit on a 360 px phone) and keeps them as they were from 640 px up', async () => {
+      trial().flush({ success: true, data: { enabled: true, available: true } }); await settle();
+      const links = [...row()!.querySelectorAll('a')] as HTMLElement[];
+      expect(links.length).toBe(2);
+      // Below 640 px: 16 px side padding and an 8 px gap. Karma's window is wider, so these are read from the classes.
+      for (const link of links) expect([...link.classList]).withContext(link.textContent!.trim()).toEqual(jasmine.arrayContaining(['px-4', 'sm:px-6']));
+      expect([...row()!.classList]).toEqual(jasmine.arrayContaining(['gap-2', 'sm:gap-4']));
+      // From 640 px up the look is unchanged: 24 px side padding (btn-3d-style) and a 16 px gap, read from the page.
+      expect(innerWidth).withContext('karma window must be at least 640 px wide for this part').toBeGreaterThanOrEqual(640);
+      for (const link of links) {
+        expect([getComputedStyle(link).paddingLeft, getComputedStyle(link).paddingRight]).withContext(link.textContent!.trim()).toEqual(['24px', '24px']);
+      }
+      expect(getComputedStyle(row()!).columnGap).toBe('16px');
+    });
+
     it('opens the sign-in page from the hero "Get Started"', async () => {
       trial().flush({ success: true, data: { enabled: false, available: false } }); await settle();
       const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);

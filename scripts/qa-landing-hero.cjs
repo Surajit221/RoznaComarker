@@ -75,7 +75,7 @@ async function main() {
     return {
       pictureTop: Math.round(img.top + scrollY), pictureHeight: Math.round(img.height), greenTop: Math.round(green.top + scrollY),
       hidden: Math.round(img.bottom - green.top),
-      row: row ? { height: Math.round(box(row).height), room: Math.round(box(row.parentElement).width), widths: [...row.querySelectorAll('a')].map(a => Math.round(box(a).width)), links: [...row.querySelectorAll('a')].map(a => [a.textContent.trim(), a.getAttribute('href')]) } : null,
+      row: row ? { height: Math.round(box(row).height), gap: parseFloat(getComputedStyle(row).columnGap) || 0, padding: [...row.querySelectorAll('a')].map(a => parseFloat(getComputedStyle(a).paddingLeft)), room: Math.round(box(row.parentElement).width), widths: [...row.querySelectorAll('a')].map(a => Math.round(box(a).width)), links: [...row.querySelectorAll('a')].map(a => [a.textContent.trim(), a.getAttribute('href')]) } : null,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       font: getComputedStyle(document.querySelector('#home h1')).fontFamily,
     };
@@ -108,6 +108,8 @@ async function main() {
       check(`${width} on: nothing moves when Try for free appears`, before.pictureTop === after.pictureTop && before.greenTop === after.greenTop && before.row?.height === after.row?.height,
         { before: [before.pictureTop, before.greenTop, before.row?.height], after: [after.pictureTop, after.greenTop, after.row?.height] });
       check(`${width} off and on: the green section starts at the same place`, offAt.greenTop === after.greenTop, [offAt.greenTop, after.greenTop]);
+      const narrow = width < 640, want = narrow ? { padding: 16, gap: 8 } : { padding: 24, gap: 16 };
+      check(`${width} on: buttons have ${want.padding} px side padding and a ${want.gap} px gap`, after.row && after.row.padding.every(p => p === want.padding) && after.row.gap === want.gap, after.row && { padding: after.row.padding, gap: after.row.gap });
       check(`${width} off and on: no sideways scrolling`, offAt.overflow <= 0 && after.overflow <= 0, [offAt.overflow, after.overflow]);
       report.info.push(item);
     }
@@ -123,7 +125,7 @@ async function main() {
     fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 1));
     const failed = report.checks.filter(item => !item.ok).length;
     console.log(`${report.checks.length - failed} of ${report.checks.length} checks passed (font stand-in ${FONT[0]})`);
-    for (const item of report.info) console.log(`${item.width}: off ${JSON.stringify({ hidden: item.off.hidden, greenTop: item.off.greenTop, row: item.off.row?.height, overflow: item.off.overflow })} on ${JSON.stringify({ hidden: item.on.hidden, greenTop: item.on.greenTop, row: item.on.row?.height, buttons: item.on.row?.widths, room: item.on.row?.room, overflow: item.on.overflow, movedBy: item.on.pictureTop - item.beforeAnswer.pictureTop })}`);
+    for (const item of report.info) console.log(`${item.width}: off ${JSON.stringify({ hidden: item.off.hidden, greenTop: item.off.greenTop, row: item.off.row?.height, overflow: item.off.overflow })} on ${JSON.stringify({ hidden: item.on.hidden, greenTop: item.on.greenTop, row: item.on.row?.height, buttons: item.on.row?.widths, gap: item.on.row?.gap, needed: item.on.row && item.on.row.widths.reduce((a, b) => a + b, 0) + item.on.row.gap, room: item.on.row?.room, overflow: item.on.overflow, movedBy: item.on.pictureTop - item.beforeAnswer.pictureTop })}`);
     console.log('console errors:', JSON.stringify(report.console));
     process.exitCode = failed ? 1 : 0;
   } finally { await browser.close(); server.close(); }
