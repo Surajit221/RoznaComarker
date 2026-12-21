@@ -1,5 +1,7 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY } from '../../free-trial/free-trial-api';
+import { FREE_TRIAL_CONSENT } from '../../free-trial/free-trial-consent';
 import { LegalAnchor, LegalDocument, LegalSection, useLegalPageMeta } from '../legal/legal-document';
 import { AI_PROVIDERS } from '../legal/legal-providers';
 import { SUPPORT_EMAIL, SUPPORT_MAILTO, WHATSAPP_DISPLAY, WHATSAPP_URL } from '../../../shared/rubrilo-contact';
@@ -40,6 +42,10 @@ export class PpPage {
   readonly whatsappUrl = WHATSAPP_URL;
   /** The AI providers' names after "speech-to-text providers" (legal-providers.ts), or nothing while that list is empty. */
   readonly outsideServices = AI_PROVIDERS;
+  /** The very sentence and browser entries that /try uses. */
+  readonly freeTryConsent = FREE_TRIAL_CONSENT;
+  readonly freeTryVisitorKey = TRIAL_VISITOR_KEY;
+  readonly freeTryTokenKey = TRIAL_TOKEN_KEY;
 
   constructor() { useLegalPageMeta(PRIVACY_TITLE, PRIVACY_DESCRIPTION); }
 }

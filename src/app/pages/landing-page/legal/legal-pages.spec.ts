@@ -80,10 +80,12 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
         expect(text).toContain(page.name);
         expect(text.match(/\[[^\]]*\]/g)).withContext('bracketed text').toBeNull();
         expect(root.querySelector('mark')).withContext('highlighted fill-in').toBeNull();
+        // No trial of a paid plan is offered; the names of the free try's two browser entries are the one place for that word.
+        const own = text.replace('comarker:free-trial-visitor', '').replace('comarker:free-trial-token', '');
         for (const banned of ['yourdomain', 'your-website', 'e.g. Stripe', 'Stripe', 'Company legal name', 'registered address', 'commercial registration',
           'CR number', 'country of registration', 'DPO', 'data protection officer', 'Representative', 'Cookie settings', 'sub-processor',
           'trademark', '17 December', '90 days', '35 days', 'and renew automatically', 'paid plans renew until you cancel', 'trial', 'online dispute-resolution']) {
-          expect(text.toLowerCase()).withContext(banned).not.toContain(banned.toLowerCase());
+          expect(own.toLowerCase()).withContext(banned).not.toContain(banned.toLowerCase());
         }
         expect(Array.from(root.querySelectorAll('td')).some(cell => cell.textContent!.trim() === 'Analytics')).withContext('analytics row').toBeFalse();
         expect(root.querySelector('[data-effective]')?.textContent).toBe('18 December 2026');
