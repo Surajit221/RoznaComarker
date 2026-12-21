@@ -15,6 +15,10 @@
         performance with AI-powered analysis of writing and speaking tasks.
       </p>
 
+      @if (tryForFree()) {
+        <a routerLink="/try" class="btn-3d-style inline-flex text-lg" data-try-for-free>Try for free</a>
+      }
+
       <figure class="relative w-full">
         <picture>
           <source type="image/webp" srcset="img/landing/rubrilo-dashboard-hero.webp" />

@@ -34,6 +34,12 @@ describe('authenticated backend request classification', () => {
     expect(classifyBackendRequest(`https://evil.example/api/guest/submissions/id`).access).toBe('external');
   });
 
+  it('keeps the free try anonymous: its calls never carry the account of someone who is signed in', () => {
+    expect(classifyBackendRequest(`${backend}/api/trial/status`).access).toBe('public');
+    expect(classifyBackendRequest(`${backend}/api/trials/x`).access).toBe('authenticated');
+    expect(classifyBackendRequest('https://evil.example/api/trial/status').access).toBe('external');
+  });
+
   it('fails closed for external, deceptive, protocol-relative, and malformed URLs', () => {
     for (const url of [
       'https://example.com/api/users/me',

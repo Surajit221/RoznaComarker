@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { TeacherGuard } from './auth/teacher.guard';
 import { AdminGuard } from './auth/admin.guard';
 import { AdminLayout } from './layouts/admin-layout/admin-layout';
+import { unsavedWorkGuard } from './core/app-update/unsaved-work';
 
 export const routes: Routes = [
   { path: 'student/assignments/qr/:qrToken', loadComponent: () =>
@@ -18,6 +19,8 @@ export const routes: Routes = [
     import('./pages/recovery/recovery-portal').then(m => m.RecoveryPortalPage) },
   { path: 'recover/portal', data: { mode: 'portal' }, loadComponent: () =>
     import('./pages/recovery/recovery-portal').then(m => m.RecoveryPortalPage) },
+  // One free try without an account (the server decides whether it is offered).
+  { path: 'try', canDeactivate: [unsavedWorkGuard], loadComponent: () => import('./pages/free-trial/free-trial').then(m => m.FreeTrialPage) },
   { path: 'institution/invites/:token', canActivate: [TeacherGuard], loadComponent: () =>
     import('./pages/teachers/institution/institution-invite').then((m) => m.InstitutionInvitePage) },
   {
