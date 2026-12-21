@@ -1,0 +1,16 @@
+:host { display: block; }
+.locked-block { position: relative; overflow: hidden; border-radius: inherit; isolation: isolate; min-height: 10rem; }
+.locked-block.compact { min-height: 3.5rem; }
+/* The fixed placeholder: seen as a shape only. */
+.locked-placeholder { filter: blur(5px); opacity: .55; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.locked-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem;
+  padding: .75rem; text-align: center; background: rgb(255 255 255 / .35); }
+.locked-chip { display: inline-flex; align-items: center; gap: .4rem; margin: 0; padding: .3rem .8rem; border-radius: 999px; background: #1f2937; color: #fff;
+  font-size: .8125rem; font-weight: 600; line-height: 1.3; max-width: 100%; overflow-wrap: anywhere; }
+.locked-icon { flex: none; }
+.locked-reason { margin: 0; color: #1f2937; font-size: .875rem; font-weight: 600; }
+/* The real page's primary button (styles.css .btn-primary), one size smaller. #008081 with white text is 4.6:1. */
+.locked-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .5rem 1rem; border: 2px solid #136c6d; border-radius: .75rem;
+  background: #008081; box-shadow: 0 3px 0 #136c6d; color: #fff; font-size: .875rem; font-weight: 600; text-decoration: none; }
+.locked-action:hover { background: #079696; }
+.locked-action:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 3px; }
