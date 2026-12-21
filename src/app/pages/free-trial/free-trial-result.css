@@ -1,0 +1,51 @@
+/* The free result. The real page's own CSS (my-submission-page.css, canonical-detailed-feedback.css) comes first; this adds only what a
+   free try needs. No element rules (p, h2 …): they would beat the Tailwind classes of the real page's markup. */
+:host { display: block; color: var(--color-text); font-family: var(--font-main); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 4px; border-radius: 6px; }
+h2[tabindex='-1'], h1[tabindex='-1'] { outline: none; }
+
+.trial-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; text-align: center; text-decoration: none; }
+.trial-lock { flex: none; }
+.trial-legend { list-style: none; margin: 0; padding: 0; }
+
+.notice { border: 1px solid #b7d9d9; background: var(--color-primary-bg); border-radius: 12px; padding: 14px 18px; margin: 0 0 12px; font-size: 15px; }
+/* The shared transcript draws a space around every word; here they fall together, and paragraphs stay. */
+.text { font-size: 16px; line-height: 1.9; }
+.text ::ng-deep .tokenized-transcript { white-space: pre-line; }
+
+/* Locked parts: fixed shapes behind a LockedBlock. */
+.trial-locked-words { margin-top: 12px; border: 1px solid #d5dadd; border-radius: 12px; background: #f3f5f6; }
+.trial-lines { display: grid; gap: 10px; padding: 16px 20px; }
+.trial-lines i { display: block; height: 10px; border-radius: 5px; background: #9aa5ae; }
+.trial-lines .short { width: 60%; }
+.trial-locked-card { padding: 0; overflow: hidden; }
+.trial-locked-card ::ng-deep .locked-placeholder { padding: 1.5rem; }
+.feedback-card.trial-locked-feedback { --category: #cbd5e1; padding: 0; overflow: hidden; }
+.trial-locked-feedback ::ng-deep .locked-placeholder { padding: 1rem; }
+.trial-strengths { margin-top: 1.5rem; border-radius: .875rem; overflow: hidden; }
+.trial-evaluation { margin-top: 1rem; }
+.trial-evaluation app-locked-block, .trial-studio app-locked-block { border-radius: 1rem; }
+
+/* The closing card, as on the rest of the free try. */
+.card { background: var(--color-white); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: 32px; min-width: 0; margin-top: 24px; }
+.next h2 { font-size: 20px; line-height: 1.4; font-weight: 600; color: var(--color-navy); }
+.next p { font-size: 15px; line-height: 1.7; margin-top: 8px; white-space: normal; }
+.next .muted { color: #596572; font-size: 14px; }
+.next .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 10px 24px; border: 2px solid #b7cdcd; border-radius: 12px;
+  background: white; color: var(--color-primary-dark); font-size: 15px; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+.button:hover { background: var(--color-primary-bg); }
+/* #377E80 with white text is 4.7:1. */
+.button.primary { background: #377e80; border-color: #136c6d; color: white; }
+.button.primary:hover { background: #2c6566; }
+
+/* Phones: the account is one tap away at the bottom; the page leaves room for the bar. */
+.trial-sticky { display: none; }
+@media (max-width: 639.98px) {
+  :host { padding-bottom: 76px; }
+  .trial-sticky { display: block; position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: rgb(255 255 255 / .96); border-top: 1px solid var(--color-border); box-shadow: 0 -4px 12px rgb(15 23 42 / .08); }
+  .trial-sticky a { width: 100%; }
+  .card { padding: 24px 20px; }
+  .next .actions .button { width: 100%; }
+}

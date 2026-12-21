@@ -293,6 +293,19 @@ describe('FreeTrialPage', () => {
     expect(heading()).toBe('Your free result');
   }));
 
+  it('widens the frame for the result only, and the result still fits a phone', fakeAsync(() => {
+    openForm();
+    expect(getComputedStyle(find('.shell')!).maxWidth).toBe('800px');
+    fixture.destroy();
+    saved(); open();
+    (fixture.nativeElement as HTMLElement).style.cssText = 'display: block; width: 360px';
+    answer(call('result'), { status: 'ready', result });
+    expect(getComputedStyle(find('.shell')!).maxWidth).toBe('1240px');
+    const shell = find('.shell')!.getBoundingClientRect(), page = find('[data-trial-result]')!.getBoundingClientRect();
+    expect(shell.width).toBeLessThanOrEqual(360);
+    expect(page.right).toBeLessThanOrEqual(shell.right + 0.5);
+  }));
+
   it('opened again before anything was sent: the form, and the held try is used', fakeAsync(() => {
     saved(); open(); answer(call('result'), { status: 'reserved' });
     choose(); agree(); button().click(); settle();

@@ -1,5 +1,5 @@
 <main class="page" aria-labelledby="trial-title">
-  <div class="shell">
+  <div class="shell" [class.wide]="view() === 'result'">
     <app-public-brand [homeLink]="view() !== 'waiting'" />
 
     @switch (view()) {
