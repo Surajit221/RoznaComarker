@@ -54,6 +54,37 @@ describe('trialPhotoPages', () => {
     }
   });
 
+  it('never blurs a checked word of the line above, even when the word boxes are taller than the line spacing', () => {
+    // Handwriting boxes often reach into the next line (tall letters, a tilted photo). The last line holds one word, so the line above
+    // reaches over the place where the rest of the last line is blurred.
+    const tall = (index: number, column: number, row: number, separatorBefore: string): TrialPhotoWord =>
+      ({ id: `w${index}`, page: 1, text: `word${index}`, bbox: { x: 10 + column * 20, y: 10 + row * 6, w: 15, h: 8 }, separatorBefore });
+    const words = [tall(1, 0, 0, ''), tall(2, 1, 0, ' '), tall(3, 2, 0, ' '), tall(4, 0, 1, '\n')];
+    const { lock } = trialPhotoPages(result({ words: { total: 40, shown: 4, locked: 36, label: '+36 more words locked' }, photo: { ...result().photo!, words } }))[0];
+    expect(lock!.areas.length).toBe(2);
+    for (const shown of words) {
+      const { x, y, w, h } = shown.bbox!;
+      for (const area of lock!.areas) {
+        const overlaps = x < area.left + area.width && x + w > area.left && y < area.top + area.height && y + h > area.top;
+        expect(overlaps).withContext(shown.text).toBeFalse();
+      }
+    }
+    // The rest of the last line is still blurred: from under the line above to under the last word.
+    const [line, below] = lock!.areas;
+    expect(line.top).toBeCloseTo(18, 5);
+    expect(line.top + line.height).toBeCloseTo(below.top, 5);
+    expect(below.top).toBeGreaterThanOrEqual(16 + 8);
+  });
+
+  it('a checked word lower on the photo than the last one (a tilted page, a note in the margin) does not take away the blur of the line', () => {
+    const note: TrialPhotoWord = { id: 'w6', page: 1, text: 'note', bbox: { x: 80, y: 30, w: 10, h: 4 }, separatorBefore: ' ' };
+    const words = [...WORDS.slice(0, 5), note, WORDS[5]];
+    const { lock } = trialPhotoPages(result({ photo: { ...result().photo!, words } }))[0];
+    const last = WORDS[5].bbox!;
+    const line = lock!.areas[0], expected = { left: last.x + last.w + 0.3, top: last.y - last.h * 0.35, width: 100 - (last.x + last.w + 0.3), height: last.h * 1.7 };
+    for (const key of ['left', 'top', 'width', 'height'] as const) expect(line[key]).withContext(key).toBeCloseTo(expected[key], 6);
+  });
+
   it('when the last checked word has no position, blurs only below the line of the last word that has one', () => {
     const words = [...WORDS.slice(0, 5), { ...WORDS[5], bbox: null }];
     const { lock } = trialPhotoPages(result({ photo: { ...result().photo!, words } }))[0];

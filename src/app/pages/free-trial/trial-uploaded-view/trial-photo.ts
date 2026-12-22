@@ -27,14 +27,20 @@ export interface TrialPhotoPageView {
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 const separator = (text: string): OcrWord['separatorBefore'] => /\n[^\S\n]*\n/u.test(text) ? '\n\n' : text.includes('\n') ? '\n' : text ? ' ' : '';
 
-/** The words after the last placed word are not checked: blur the rest of its line (a little higher and lower than the word) and all below. */
-function lockAfter(word: TrialPhotoWord, last: boolean): PhotoLock | null {
+/**
+ * The words after the last placed word are not checked: blur the rest of its line (a little higher and lower than the word) and all below.
+ * Never a checked word: handwriting boxes can be taller than the line spacing, so the rest of the line starts under every checked word of
+ * an earlier line that reaches over it.
+ */
+function lockAfter(word: TrialPhotoWord, last: boolean, shown: readonly TrialPhotoWord[]): PhotoLock | null {
   const box = word.bbox;
   if (!box) return null;
-  const lineTop = clamp(box.y - box.h * 0.35), lineBottom = clamp(box.y + box.h * 1.35), left = clamp(box.x + box.w + 0.3);
+  const left = clamp(box.x + box.w + 0.3), lineBottom = clamp(box.y + box.h * 1.35);
+  const above = shown.flatMap(item => item.bbox && item !== word && item.bbox.y + item.bbox.h / 2 < box.y && item.bbox.x + item.bbox.w > left ? [item.bbox.y + item.bbox.h] : []);
+  const lineTop = clamp(Math.max(box.y - box.h * 0.35, ...above));
   const areas: PhotoArea[] = [];
   // When the last checked word has no position, the blur starts below the line of the last word that has one: nothing checked is hidden.
-  if (last && left < 100) areas.push({ left, top: lineTop, width: 100 - left, height: lineBottom - lineTop });
+  if (last && left < 100 && lineTop < lineBottom) areas.push({ left, top: lineTop, width: 100 - left, height: lineBottom - lineTop });
   if (lineBottom < 100) areas.push({ left: 0, top: lineBottom, width: 100, height: 100 - lineBottom });
   return areas.length ? { areas, whole: false } : null;
 }
@@ -60,7 +66,7 @@ export function trialPhotoPages(result: TrialResult): TrialPhotoPageView[] {
     let lock: PhotoLock | null = null;
     if (placed && moreWords && lastWord?.page === page) {
       const anchor = [...own].reverse().find(word => word.bbox);
-      lock = anchor ? lockAfter(anchor, anchor === lastWord) : null;
+      lock = anchor ? lockAfter(anchor, anchor === lastWord, own) : null;
     }
     const geometry: AnnotationImageGeometry | null = width && height ? { version: 1, fileId: TRIAL_FILE_ID, pageNumber: page, width, height,
       orientation: 1, coordinateSpace: 'display-image', ambiguous: false } : null;
