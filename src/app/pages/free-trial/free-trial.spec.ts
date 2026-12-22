@@ -1,7 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, tick } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { ImageCrop } from '../../components/image-crop/image-crop';
 import { environment } from '../../../environments/environment';
 import { routes } from '../../app.routes';
 import { removeStorage } from '../../auth/safe-browser-storage';
@@ -43,12 +45,17 @@ describe('FreeTrialPage', () => {
 
   function open(): void { fixture = TestBed.createComponent(FreeTrialPage); document.body.appendChild(fixture.nativeElement); fixture.detectChanges(); }
   function openForm(): void { open(); answer(call('status'), { enabled: true, available: true }); }
-  function choose(file = new File(['x'], 'Sara Ali essay.jpg', { type: 'image/jpeg' })): File {
+  /** Chooses a file. A photo opens the crop step first: unless `crop` is false, "Use full image" is pressed, as most visitors do. */
+  function choose(file = new File(['x'], 'Sara Ali essay.jpg', { type: 'image/jpeg' }), crop = true): File {
     const files = new DataTransfer(); files.items.add(file);
     const input = find<HTMLInputElement>('#trial-file')!;
     input.files = files.files; input.dispatchEvent(new Event('change')); settle();
+    if (crop) cropButton('Use full image')?.click(); settle();
     return file;
   }
+  const cropButton = (label: string) => [...root().querySelectorAll<HTMLButtonElement>('app-image-crop button, [data-trial-crop-actions] button')]
+    .find(item => item.textContent!.trim() === label);
+  const cropper = () => fixture.debugElement.query(By.directive(ImageCrop))?.componentInstance as ImageCrop | undefined;
   function agree(): void { find<HTMLInputElement>('#trial-consent')!.click(); settle(); }
   /** Opens the form, fills it in and presses the button. */
   function press(): void { openForm(); choose(); agree(); button().click(); settle(); }
@@ -348,4 +355,107 @@ describe('FreeTrialPage', () => {
     http.expectNone(`${environment.apiUrl}/trial/image-check`);
     flush(); discardPeriodicTasks();
   }));
+  describe('the crop step, as in the ordinary upload', () => {
+    const cropped = new File(['cropped'], 'Sara Ali essay-cropped.jpg', { type: 'image/jpeg' });
+
+    it('a photo opens the crop step first; nothing can be sent and nothing is asked until it is cropped or kept whole', fakeAsync(() => {
+      openForm(); agree();
+      const photo = choose(undefined, false);
+      expect(cropper()?.original).toBe(photo);
+      expect(find('app-image-crop h3')!.textContent!.trim()).toBe('Crop your image');
+      expect(cropButton('Crop & Continue')).toBeDefined();
+      expect(cropButton('Cancel')).toBeUndefined();
+      expect(button().disabled).toBeTrue();
+      cropButton('Use full image')!.click(); settle();
+      expect(cropper()).toBeUndefined();
+      expect(cropButton('Crop')).toBeDefined();
+      expect(cropButton('Reset to Original')).toBeUndefined();
+      expect(button().disabled).toBeFalse();
+    }));
+
+    it('"Crop & Continue" sends the cropped picture; "Crop" opens it again where it was; "Reset to Original" sends the whole photo', fakeAsync(() => {
+      openForm(); agree();
+      const photo = choose(undefined, false);
+      cropper()!.applied.emit({ file: cropped, rect: { x: 0.1, y: 0.2, width: 0.5, height: 0.6 } }); settle();
+      expect(cropper()).toBeUndefined();
+      expect(find('[data-trial-file]')!.textContent).toContain('Sara Ali essay-cropped.jpg');
+      cropButton('Crop')!.click(); settle();
+      expect(cropper()!.original).toBe(photo);
+      expect(cropper()!.initial).toEqual({ x: 0.1, y: 0.2, width: 0.5, height: 0.6 });
+      expect(find('app-image-crop h3')!.textContent!.trim()).toBe('Crop Image');
+      // A file is chosen, but while the crop is open again nothing is sent: not by the button, not from the code.
+      expect(button().disabled).toBeTrue();
+      void fixture.componentInstance.send(); settle();
+      http.expectNone(() => true);
+      cropButton('Cancel')!.click(); settle();
+      expect(find('[data-trial-file]')!.textContent).toContain('Sara Ali essay-cropped.jpg');
+      button().click(); settle();
+      answer(call('start'), { token: TOKEN, expiresAt: 'x' }, 201);
+      const check = call('image-check');
+      expect((check.request.body.get('file') as File).size).toBe(cropped.size);
+      refuse(check, 400, 'TRIAL_FILE_INVALID', 'x', { checksLeft: 1 });
+      cropButton('Reset to Original')!.click(); settle();
+      expect(cropButton('Reset to Original')).toBeUndefined();
+      button().click(); settle();
+      const again = call('image-check');
+      expect((again.request.body.get('file') as File).size).toBe(photo.size);
+      refuse(again, 429, 'TRIAL_CHECKS_USED');
+    }));
+
+    it('a PDF has no crop step', fakeAsync(() => {
+      openForm(); agree();
+      choose(new File(['%PDF-1.7'], 'essay.pdf', { type: 'application/pdf' }), false);
+      expect(cropper()).toBeUndefined();
+      expect(cropButton('Crop')).toBeUndefined();
+      expect(button().disabled).toBeFalse();
+    }));
+
+    it('a photo over 10 MB is made smaller first, as in the ordinary upload; over 50 MB, or when it cannot be opened, it is refused', fakeAsync(() => {
+      openForm(); agree();
+      const page = fixture.componentInstance, smaller = new File(['small'], 'big-compressed.jpg', { type: 'image/jpeg' });
+      const big = (megabytes: number, name: string) => { const file = new File(['x'], name, { type: 'image/jpeg' }); Object.defineProperty(file, 'size', { value: megabytes * 1024 * 1024 }); return file; };
+      const prepare = spyOn(page as unknown as { prepare(file: File): Promise<File> }, 'prepare').and.resolveTo(smaller);
+      const photo = big(12, 'big.jpg');
+      choose(photo, false);
+      expect(prepare).toHaveBeenCalledOnceWith(photo);
+      expect(cropper()!.original).toBe(smaller);
+      cropButton('Use full image')!.click(); settle();
+      expect(find('[data-trial-file]')!.textContent).toContain('big-compressed.jpg');
+      prepare.calls.reset();
+      choose(big(51, 'huge.jpg'), false);
+      expect(prepare).not.toHaveBeenCalled();
+      expect(notice()).toBe('This image is too large to process. Choose a smaller photo.');
+      expect([cropper(), button().disabled]).toEqual([undefined, true]);
+      prepare.and.rejectWith(new Error('Unable to open this image. Choose another JPG or PNG.'));
+      choose(big(12, 'broken.jpg'), false);
+      expect(notice()).toBe('Unable to open this image. Choose another JPG or PNG.');
+      expect([cropper(), button().disabled]).toEqual([undefined, true]);
+    }));
+
+    it('changing a picture that was already checked says that it will be checked again', fakeAsync(() => {
+      openForm(); agree();
+      choose(undefined, false);
+      expect(find('[data-trial-recheck]')).toBeNull(); // nothing is checked yet
+      cropButton('Use full image')!.click(); settle();
+      button().click(); settle();
+      answer(call('start'), { token: TOKEN, expiresAt: 'x' }, 201);
+      answer(call('image-check'), { status: 'ready', checksLeft: 1, message: 'ok' });
+      refuse(call('submit'), 503, 'TRIAL_BUSY');
+      cropButton('Crop')!.click(); settle();
+      expect(find('[data-trial-recheck]')!.textContent).toContain('it is checked again');
+      cropButton('Cancel')!.click(); settle();
+      button().click(); settle(); // the same file: sent without a second check
+      answer(call('submit'), { status: 'failed' }, 202);
+    }));
+
+    it('with no file check left, it says that a changed picture cannot be checked again', fakeAsync(() => {
+      openForm(); agree(); choose(); button().click(); settle();
+      answer(call('start'), { token: TOKEN, expiresAt: 'x' }, 201);
+      answer(call('image-check'), { status: 'ready', checksLeft: 0, message: 'ok' });
+      refuse(call('submit'), 503, 'TRIAL_BUSY');
+      cropButton('Crop')!.click(); settle();
+      expect(find('[data-trial-recheck]')!.textContent).toContain('a changed picture cannot be checked again');
+      cropButton('Cancel')!.click(); settle();
+    }));
+  });
 });

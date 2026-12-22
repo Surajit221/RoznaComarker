@@ -18,7 +18,23 @@
             <label for="trial-file">Your essay</label>
             <input id="trial-file" type="file" [accept]="accept" (change)="choose($event)" aria-describedby="trial-file-help" />
             <p id="trial-file-help" class="muted">One file: PDF, JPG, PNG or WEBP, up to {{ maxMb }} MB and {{ maxPages }} pages.</p>
+            @if (preparing()) { <p class="muted" role="status" data-trial-preparing>Preparing large image…</p> }
             @if (file(); as chosen) { <p class="muted" data-trial-file>Chosen file: {{ chosen.name }}</p> }
+            @if (cropping(); as step) {
+              @if (checkedFile()) {
+                <p class="notice" role="note" data-trial-recheck>{{ checksLeft() > 0
+                  ? 'Your file is already checked. If you change the picture, it is checked again, and that uses your other file check.'
+                  : 'Your file is already checked and both file checks are used: a changed picture cannot be checked again. Press Cancel to keep the checked picture.' }}</p>
+              }
+              <app-image-crop [original]="photo()!" [initial]="crop()" [headingText]="step === 'first' ? 'Crop your image' : 'Crop Image'"
+                [applyLabel]="step === 'first' ? 'Crop & Continue' : 'Apply Crop'" [skipLabel]="step === 'first' ? 'Use full image' : ''" [showCancel]="step !== 'first'"
+                (applied)="applyCrop($event)" (skipped)="useFullImage()" (cancelled)="cancelCrop()" />
+            } @else if (photo()) {
+              <div class="crop-actions" data-trial-crop-actions>
+                <button type="button" (click)="openCrop()">Crop</button>
+                @if (crop()) { <button type="button" (click)="useFullImage()">Reset to Original</button> }
+              </div>
+            }
           </div>
 
           <div class="consent">
@@ -29,8 +45,8 @@
             </div>
           </div>
 
-          <button type="button" class="button primary send" [disabled]="!agreed() || !file()" aria-describedby="trial-hint" (click)="send()">Check my writing</button>
-          <p id="trial-hint" class="muted hint">{{ !file() ? 'Choose a file and tick the box to start.' : !agreed() ? 'Tick the box to start.' : 'You get one free try.' }}</p>
+          <button type="button" class="button primary send" [disabled]="!agreed() || !file() || !!cropping() || preparing()" aria-describedby="trial-hint" (click)="send()">Check my writing</button>
+          <p id="trial-hint" class="muted hint">{{ cropping() ? 'Crop the picture, or keep the whole image, to go on.' : !file() ? 'Choose a file and tick the box to start.' : !agreed() ? 'Tick the box to start.' : 'You get one free try.' }}</p>
         </section>
       }
 

@@ -32,6 +32,10 @@ input[type='file']::file-selector-button { margin-right: 12px; padding: 8px 16px
 .consent input { flex: none; width: 22px; height: 22px; margin-top: 2px; accent-color: #377e80; }
 .consent label { font-size: 14px; line-height: 1.6; }
 .send { width: 100%; margin-top: 20px; }
+/* The crop buttons of the ordinary upload. */
+.crop-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.crop-actions button { min-height: 40px; border: 1px solid #008081; border-radius: 8px; padding: 6px 14px; background: white; color: #006d6e; font-weight: 600; font-size: 14px; cursor: pointer; }
+app-image-crop { display: block; margin-top: 12px; }
 .hint { margin-top: 10px; text-align: center; }
 
 .notice { border: 1px solid #b7d9d9; background: var(--color-primary-bg); border-radius: 12px; padding: 14px 18px; margin: 16px 0; }
