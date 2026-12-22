@@ -17,12 +17,22 @@ export const TRIAL_MAX_PAGES = 2;
 export interface TrialCorrection {
   symbol?: string; symbolLabel?: string; category?: string; quotedText?: string; suggestedText?: string; message?: string;
   startChar: number; endChar: number;
+  /** The shown words it covers, by their names in `photo.words`. */
+  wordIds?: string[];
 }
+/** A shown word on the photo: its position in percent of the picture, or null when it could not be placed. */
+export interface TrialPhotoWord { id: string; page: number; text: string; bbox: { x: number; y: number; w: number; h: number } | null; separatorBefore: string; }
+/** A page of the uploaded file. A page after the checked part is only listed, as locked, without its size. */
+export interface TrialPhotoPage { page: number; width?: number | null; height?: number | null; locked: boolean; }
+/** The visitor's own photo with the shown words; "unavailable" when no word could be placed (then there are no marks on it). */
+export interface TrialPhoto { status: 'ready' | 'unavailable'; pages: TrialPhotoPage[]; words: TrialPhotoWord[]; }
 export interface TrialResult {
   text: string;
   corrections: TrialCorrection[];
   correctionsAvailable: boolean;
   words: { total: number; shown: number; locked: number; label: string | null };
+  /** Not sent by an older server: then the result opens on the transcribed text only. */
+  photo?: TrialPhoto;
 }
 export interface TrialState { status: 'reserved' | 'processing' | 'ready' | 'failed'; result?: TrialResult; }
 export interface TrialCheck { status: 'ready' | 'needs_attention' | 'try_again'; checksLeft: number; message: string; }
@@ -59,6 +69,12 @@ export class FreeTrialApi {
   submit(file: File): Promise<TrialState> { return this.upload<TrialState>('submit', file, 120_000); }
   result(): Promise<TrialState> {
     return this.send(this.http.get<{ data: TrialState }>(`${this.base}/result`, { headers: this.headers() }), 30_000);
+  }
+  /** The visitor's own photo (for a PDF: the picture of one page), with this browser's key only. Anything but a picture is refused. */
+  async photo(page: number): Promise<Blob> {
+    const picture = await firstValueFrom(this.http.get(`${this.base}/photo/${page}`, { headers: this.headers(), responseType: 'blob' }).pipe(timeout(60_000)));
+    if (!/^image\/(jpeg|png|webp)$/u.test(picture.type)) throw new Error('Not a picture');
+    return picture;
   }
 
   private upload<T>(path: string, file: File, wait: number): Promise<T> {
