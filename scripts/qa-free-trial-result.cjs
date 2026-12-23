@@ -51,15 +51,16 @@ const HAND_PAGE_TWO = 'My mother bought small presents for our grandparents. I h
 const HAND_MARKS = [['go', 'T', 'GRAMMAR', 'went', 'Use the past tense for a finished time.'], ['was', 'AGR', 'GRAMMAR', 'were', 'Use "were" with "we".'],
   ['very happy', 'WC', 'VOCABULARY', 'delighted', 'Choose a stronger word.'], ['becaus', 'SP', 'MECHANICS', 'because', 'Check the spelling.'], ['swim', 'T', 'GRAMMAR', 'swam', 'Use the past tense.']];
 const PAGE = { width: 1100, height: 1420 };
-function handPage(text, title) {
-  const words = text.split(' ').map((word, index) => `<span data-word="${index}">${word}</span>`).join(' ');
+/** `tilt`: the writing turned by that many degrees (lines that slope, as on a photo taken at an angle), with every fourth word larger. */
+function handPage(text, title, tilt = 0) {
+  const words = text.split(' ').map((word, index) => `<span data-word="${index}"${tilt && index % 4 === 3 ? ' style="font-size:48px"' : ''}>${word}</span>`).join(' ');
   return `<!DOCTYPE html><html><head><style>body{margin:0;background:#fff}
     #page{width:${PAGE.width}px;height:${PAGE.height}px;box-sizing:border-box;padding:150px 90px 0 150px;position:relative;
       background:#fdfcf7 repeating-linear-gradient(#fdfcf7 0 63px,#9cc3e6 63px 65px);background-position:0 120px;
       font-family:'Segoe Print','Ink Free','Comic Sans MS',cursive;font-size:40px;line-height:65px;color:#1e3a8a;letter-spacing:.5px}
     #page::before{content:'';position:absolute;left:120px;top:0;bottom:0;width:2px;background:#f2a1a1}
     #title{position:absolute;top:52px;left:150px;font-size:44px}</style></head>
-    <body><div id="page">${title ? `<div id="title">${title}</div>` : ''}${words}</div></body></html>`;
+    <body><div id="page">${title ? `<div id="title">${title}</div>` : ''}${tilt ? `<div style="transform:rotate(${tilt}deg);transform-origin:0 0">${words}</div>` : words}</div></body></html>`;
 }
 /** Draws the two invented pages; returns their pictures and each word's box in percent of its page, as the server stores them. */
 async function drawPages(browser) {
@@ -68,8 +69,8 @@ async function drawPages(browser) {
     await page.setViewport(PAGE);
     await page.setRequestInterception(true);
     page.on('request', request => (request.url().startsWith('data:') || request.url() === 'about:blank' ? request.continue() : request.abort()));
-    const draw = async (text, title, type) => {
-      await page.setContent(handPage(text, title), { waitUntil: 'load' });
+    const draw = async (text, title, type, tilt = 0) => {
+      await page.setContent(handPage(text, title, tilt), { waitUntil: 'load' });
       await page.evaluate(() => document.fonts.ready);
       const boxes = await page.evaluate(() => {
         const frame = document.getElementById('page').getBoundingClientRect();
@@ -78,16 +79,17 @@ async function drawPages(browser) {
       });
       return { boxes, bytes: await (await page.$('#page')).screenshot({ type, ...(type === 'jpeg' ? { quality: 85 } : {}) }) };
     };
-    return { one: await draw(`${HAND_SHOWN} ${HAND_LOCKED}`, 'My summer holiday', 'png'), two: await draw(HAND_PAGE_TWO, '', 'jpeg') };
+    return { one: await draw(`${HAND_SHOWN} ${HAND_LOCKED}`, 'My summer holiday', 'png'), two: await draw(HAND_PAGE_TWO, '', 'jpeg'),
+      tilted: await draw(`${HAND_SHOWN} ${HAND_LOCKED}`, 'My summer holiday', 'png', 2.5) };
   } finally { await page.close(); }
 }
 /** The result the server sends for that page: the shown words only, with their boxes (or none), and each mark's words. */
-function photoResult(boxes, { pages = 1, placed = true } = {}) {
+function photoResult(boxes, { pages = 1, placed = true, marks = HAND_MARKS } = {}) {
   const shown = HAND_SHOWN.split(' ');
   let at = 0;
   const words = shown.map((text, index) => { const start = HAND_SHOWN.indexOf(text, at); at = start + text.length;
     return { id: `w${index + 1}`, page: 1, text, start, bbox: placed ? boxes[index] : null, separatorBefore: index ? ' ' : '' }; });
-  const corrections = HAND_MARKS.map(([quotedText, symbol, category, suggestedText, message]) => {
+  const corrections = marks.map(([quotedText, symbol, category, suggestedText, message]) => {
     const startChar = HAND_SHOWN.indexOf(quotedText), endChar = startChar + quotedText.length;
     return { symbol, category, quotedText, suggestedText, message, startChar, endChar,
       wordIds: words.filter(word => word.start < endChar && word.start + word.text.length > startChar).map(word => word.id) };
@@ -269,7 +271,9 @@ async function main() {
       image: rect(image), natural: [image.naturalWidth, image.naturalHeight],
       markers: [...document.querySelectorAll('app-trial-uploaded-view .correction-overlay__marker')].map(marker => ({ symbol: marker.textContent.trim(), ...rect(marker) })),
       blur: [...document.querySelectorAll('[data-trial-photo-blur]')].map(element => ({ ...rect(element), hidden: element.getAttribute('aria-hidden') === 'true',
-        filter: getComputedStyle(element).backdropFilter || getComputedStyle(element).getPropertyValue('-webkit-backdrop-filter') })),
+        filter: getComputedStyle(element).backdropFilter || getComputedStyle(element).getPropertyValue('-webkit-backdrop-filter'),
+        mask: getComputedStyle(element).maskImage || getComputedStyle(element).getPropertyValue('-webkit-mask-image') })),
+      strokes: [...document.querySelectorAll('app-trial-uploaded-view .correction-overlay__underline, app-trial-uploaded-view .correction-overlay__semantic-rail')].map(rect),
       lockText: text && { ...rect(text), onPhoto: Boolean(text.closest('[data-trial-photo-lock]')), label: text.getAttribute('aria-label'),
         chip: text.querySelector('[data-locked-label]').textContent.trim(), link: text.querySelector('a').getAttribute('href') },
       note: document.querySelector('[data-trial-photo-note]')?.textContent.trim() ?? null,
@@ -280,6 +284,24 @@ async function main() {
       count,
     };
   }, shownCount);
+
+  /**
+   * The part that was not checked: one blur, the full width of the picture, from one straight edge to the bottom, fading in; no checked
+   * word, underline, bracket or badge is under it or under its fade (in px of the page); hidden from screen readers.
+   */
+  function blurChecks(name, facts, answer) {
+    const [blur] = facts.blur;
+    check(`${name}: one blur over the full width, from one straight edge to the bottom of the picture, fading in, hidden from screen readers`,
+      facts.blur.length === 1 && blur.hidden && /blur/.test(blur.filter) && /^linear-gradient\(rgba\(0, 0, 0, 0\), rgb\(0, 0, 0\) .+\)$/.test(blur.mask)
+      && Math.abs(blur.left - facts.image.left) <= 1 && Math.abs(blur.right - facts.image.right) <= 1 && Math.abs(blur.bottom - facts.image.bottom) <= 1, { blur: facts.blur, image: facts.image });
+    // Each box against each blurred element (its fade included), in px of the page.
+    const under = box => facts.blur.some(area => box.left < area.right - 0.5 && box.right > area.left + 0.5 && box.top < area.bottom - 0.5 && box.bottom > area.top + 0.5);
+    const covered = answer.photo.words.filter(item => item.bbox && under({ left: facts.image.left + item.bbox.x / 100 * facts.image.width, right: facts.image.left + (item.bbox.x + item.bbox.w) / 100 * facts.image.width,
+      top: facts.image.top + item.bbox.y / 100 * facts.image.height, bottom: facts.image.top + (item.bbox.y + item.bbox.h) / 100 * facts.image.height })).map(item => item.text);
+    check(`${name}: no checked word is under the blur or its fade`, covered.length === 0, { covered, blur: facts.blur.map(area => [area.left, area.top]) });
+    const marks = [...facts.markers, ...facts.strokes].filter(under);
+    check(`${name}: no badge, underline or bracket is under the blur or its fade`, facts.markers.length > 0 && facts.strokes.length > 0 && marks.length === 0, { marks, blur: facts.blur.map(area => [area.left, area.top]) });
+  }
 
   async function uploaded(width) {
     const answer = photoResult(drawn.one.boxes);
@@ -305,25 +327,14 @@ async function main() {
       return marker.right >= left - slack && marker.left <= right + slack && marker.bottom >= top - slack && marker.top <= bottom + slack;
     });
     check(`${width} uploaded: every mark is at its words on the picture`, near.every(Boolean), near);
-    const last = answer.photo.words[shownCount - 1].bbox, lastRight = facts.image.left + (last.x + last.w) / 100 * facts.image.width, lastBottom = facts.image.top + (last.y + last.h) / 100 * facts.image.height;
-    const [line, below] = facts.blur;
-    check(`${width} uploaded: the part that was not checked is blurred (the rest of the last line and everything under it), hidden from screen readers`,
-      facts.blur.length === 2 && facts.blur.every(area => area.hidden && /blur/.test(area.filter)) && line.left >= lastRight - 1 && Math.abs(line.right - facts.image.right) <= 1
-      && below.top >= lastBottom - 2 && Math.abs(below.bottom - facts.image.bottom) <= 1 && Math.abs(below.left - facts.image.left) <= 1, { blur: facts.blur, lastRight, lastBottom, image: facts.image });
-    // No checked word is under the blur (handwriting boxes can be taller than the line spacing): each box against each blurred area, in px.
-    const covered = answer.photo.words.filter(item => facts.blur.some(area => {
-      const left = facts.image.left + item.bbox.x / 100 * facts.image.width, top = facts.image.top + item.bbox.y / 100 * facts.image.height;
-      const right = left + item.bbox.w / 100 * facts.image.width, bottom = top + item.bbox.h / 100 * facts.image.height;
-      return left < area.right - 1 && right > area.left + 1 && top < area.bottom - 1 && bottom > area.top + 1;
-    })).map(item => item.text);
-    check(`${width} uploaded: no checked word is under the blur`, covered.length === 0, covered);
-    check(`${width} uploaded: no mark is under the blur`, facts.markers.every(marker => !facts.blur.some(area => marker.left >= area.left && marker.right <= area.right && marker.top >= area.top && marker.bottom <= area.bottom)));
+    blurChecks(`${width} uploaded`, facts, answer);
     check(`${width} uploaded: the lock says what is locked, why, and offers a free account`, facts.lockText && facts.lockText.chip === answer.words.label
       && facts.lockText.label === `${answer.words.label}: not part of the free try` && facts.lockText.link === '/register', facts.lockText);
     check(`${width} uploaded: no score or feedback in the page; no sideways scrolling`, !/8787|SECRET/.test(html) && await overflow(page) <= 0);
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: path.join(outDir, `uploaded-top-${width}.png`) });
     await page.screenshot({ path: path.join(outDir, `uploaded-full-${width}.png`), fullPage: true });
+    await (await page.$('app-trial-uploaded-view')).screenshot({ path: path.join(outDir, `uploaded-photo-${width}.png`) });
 
     // A mark opens its correction from the keyboard.
     await page.focus('app-trial-uploaded-view .correction-overlay__marker'); await page.keyboard.press('Enter');
@@ -364,6 +375,17 @@ async function main() {
     check(`${width} PDF: no sideways scrolling`, await overflow(pdf.page) <= 0);
     await (await pdf.page.$('app-trial-uploaded-view')).screenshot({ path: path.join(outDir, `uploaded-pdf-page-2-${width}.png`) });
     await pdf.close();
+
+    // Writing that slopes, with larger words (a photo taken at an angle): the edge is still one straight line under every checked word.
+    // With a mark on the last checked word too: its underline is under the lowest checked line, right above the edge.
+    const tiltedAnswer = photoResult(drawn.tilted.boxes, { marks: [...HAND_MARKS, ['beach.', 'P', 'MECHANICS', 'beach!', 'Invented mark on the last checked word.']] });
+    const tilted = await open(width, tiltedAnswer, { 1: { type: 'image/png', bytes: drawn.tilted.bytes } });
+    await photoShown(tilted.page); await settle(tilted.page);
+    await tilted.page.waitForFunction(() => document.querySelectorAll('app-trial-uploaded-view .correction-overlay__marker').length > 0
+      && document.querySelector('[data-trial-photo-lock-text]'), { timeout: 20000 }).catch(() => undefined);
+    blurChecks(`${width} sloping writing`, await layout(tilted.page), tiltedAnswer);
+    await (await tilted.page.$('app-trial-uploaded-view')).screenshot({ path: path.join(outDir, `uploaded-sloping-${width}.png`) });
+    await tilted.close();
 
     // Without word positions: the photo without marks, nothing blurred, and the note.
     const plain = await open(width, photoResult(drawn.one.boxes, { placed: false }), PHOTOS);
