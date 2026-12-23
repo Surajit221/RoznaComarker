@@ -15,11 +15,10 @@ import { TRIAL_FILE_ID, trialPhotoPages } from './trial-photo';
  * when the page changes or the view closes. When the words could not be placed: the photo without marks, nothing blurred, and a note.
  */
 /**
- * The room under the lowest checked line when one of its words has a mark: the overlay draws an underline at most 0.18 percent of the
- * picture under the word (computeUnderlineClearance), 2 px high, 3 px when selected, with a half-pixel halo; a missing-word tick is 5 px
- * from the word. Without a mark there: 1 px. On a phone the gap between two lines is only a few pixels, so this room is kept small.
+ * The blur starts 1 px under the lowest checked word. The checked words' underlines, brackets and badges are drawn above the blur
+ * (trial-uploaded-view.css), so they need no room under the word: on a phone the gap between two lines is only a few pixels.
  */
-const UNDERLINE_GAP_PERCENT = 0.18, MARK_ROOM_PX = 6, PLAIN_ROOM_PX = 1;
+const ROOM_PX = 1;
 /** The shortest fade (px), when the lines have no white gap between them. */
 const MIN_FADE_PX = 4;
 /** The height (px) the lock's chip, sentence and button need on the fully blurred part, also when they wrap on a phone. */
@@ -46,16 +45,14 @@ export class TrialUploadedView implements OnDestroy {
   /** What the lock says: the words that were not checked ("+49 more words locked"), or for a whole page "Page 2". */
   readonly lockLabel = computed(() => this.current()?.lock?.whole ? `Page ${this.current()!.page}` : this.result().words.label ?? '');
   /**
-   * The blur: where it starts (CSS top, under the lowest checked word and its marks) and where its fade ends, for its mask (in the blur's
-   * own height): at the top of the next line, so the fade stays in the gap between the lines.
+   * The blur: where it starts (CSS top, under the lowest checked word) and where its fade ends, for its mask (in the blur's own height):
+   * at the top of the next line, so the fade stays in the gap between the lines.
    */
   readonly blur = computed(() => {
     const lock = this.current()?.lock;
     if (!lock) return null;
     if (lock.whole) return { top: '0px', fadeEnd: '0px' };
-    const extra = lock.marked ? UNDERLINE_GAP_PERCENT : 0, room = lock.marked ? MARK_ROOM_PX : PLAIN_ROOM_PX;
-    const top = lock.top + extra, gap = Math.max(0, lock.fade - extra);
-    return { top: `calc(${top}% + ${room}px)`, fadeEnd: `max(${MIN_FADE_PX}px, calc(${(gap / (100 - top)) * 100}% - ${room}px))` };
+    return { top: `calc(${lock.top}% + ${ROOM_PX}px)`, fadeEnd: `max(${MIN_FADE_PX}px, calc(${(lock.fade / (100 - lock.top)) * 100}% - ${ROOM_PX}px))` };
   });
   /** The picture's height on screen (px), measured; null before it is measured. */
   readonly frameHeight = signal<number | null>(null);
@@ -69,8 +66,7 @@ export class TrialUploadedView implements OnDestroy {
     if (lock.whole) return '0px';
     const height = this.frameHeight();
     if (height === null) return undefined;
-    const start = Math.max(lock.top + lock.fade, lock.top + UNDERLINE_GAP_PERCENT);
-    const room = MARK_ROOM_PX + MIN_FADE_PX;
+    const start = lock.top + lock.fade, room = ROOM_PX + MIN_FADE_PX;
     return height * (100 - start) / 100 - room >= MIN_LOCK_TEXT_PX ? `calc(${start}% + ${room}px)` : null;
   });
   private readonly frame = viewChild<ElementRef<HTMLElement>>('frame');

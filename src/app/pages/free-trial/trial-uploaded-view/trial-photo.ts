@@ -10,11 +10,10 @@ export const TRIAL_FILE_ID = 'trial';
 
 /**
  * What is blurred on one page: the full width of the picture from `top` (percent of its height, under every checked word) to the bottom,
- * fading in over `fade` percent (the usual gap between two lines), or the whole page (a page after the checked part). `marked`: a word of
- * the lowest checked line has a mark, whose underline needs room under the word. Null: nothing (every word was checked, or the words could
- * not be placed on the picture).
+ * fading in over `fade` percent (the usual gap between two lines), or the whole page (a page after the checked part). Null: nothing
+ * (every word was checked, or the words could not be placed on the picture).
  */
-export interface PhotoLock { top: number; fade: number; marked: boolean; whole: boolean; }
+export interface PhotoLock { top: number; fade: number; whole: boolean; }
 export interface TrialPhotoPageView {
   page: number;
   words: OcrWord[];
@@ -53,15 +52,11 @@ function lineGap(boxes: readonly OcrBBox[]): number {
  * word (a tilted line, a note in the margin, a box taller than the line spacing), and none of its underlines or badges, is ever under
  * the blur. The rest of the last checked line stays clear. One straight edge; the blur fades in over the gap to the next line.
  */
-function lockBelow(shown: readonly TrialPhotoWord[], marks: readonly FeedbackAnnotation[]): PhotoLock | null {
+function lockBelow(shown: readonly TrialPhotoWord[]): PhotoLock | null {
   const boxes = shown.flatMap(word => (word.bbox ? [word.bbox] : []));
   if (!boxes.length) return null;
   const top = clamp(Math.max(...boxes.map(box => box.y + box.h)));
-  if (top >= 100) return null;
-  // A mark on the lowest line (a word ending less than half a word's height above the edge) draws its underline under the edge.
-  const marked = new Set(marks.flatMap(mark => mark.wordIds ?? [])), height = median(boxes.map(box => box.h));
-  const low = shown.some(word => word.bbox && marked.has(word.id) && word.bbox.y + word.bbox.h >= top - height / 2);
-  return { top, fade: Math.min(lineGap(boxes), 100 - top), marked: low, whole: false };
+  return top < 100 ? { top, fade: Math.min(lineGap(boxes), 100 - top), whole: false } : null;
 }
 
 /** The marks on the photo, page by page, from the shown words and the corrections that name them. Nothing else is read. */
@@ -72,7 +67,7 @@ export function trialPhotoPages(result: TrialResult): TrialPhotoPageView[] {
   const lastWord = photo.words.at(-1);
   const corrections = result.correctionsAvailable ? result.corrections : [];
   return photo.pages.map(({ page, width, height, locked }) => {
-    if (locked) return { page, words: [], annotations: [], geometry: null, lock: { top: 0, fade: 0, marked: false, whole: true } };
+    if (locked) return { page, words: [], annotations: [], geometry: null, lock: { top: 0, fade: 0, whole: true } };
     const own = photo.words.filter(word => word.page === page);
     const ids = new Set(own.map(word => word.id));
     const words: OcrWord[] = own.map(word => ({ id: word.id, text: word.text, bbox: word.bbox as OcrBBox | null, separatorBefore: separator(word.separatorBefore) }));
@@ -82,7 +77,7 @@ export function trialPhotoPages(result: TrialResult): TrialPhotoPageView[] {
         symbol: item.symbol ?? '', category: item.category, group: item.category ?? '', color: '#FF0000', message: item.message || item.symbolLabel || '',
         suggestedText: item.suggestedText ?? '', quotedText: item.quotedText, startChar: item.startChar, endChar: item.endChar }] : [];
     }), DEFAULT_CORRECTION_LEGEND);
-    const lock = placed && moreWords && lastWord?.page === page ? lockBelow(own, annotations) : null;
+    const lock = placed && moreWords && lastWord?.page === page ? lockBelow(own) : null;
     const geometry: AnnotationImageGeometry | null = width && height ? { version: 1, fileId: TRIAL_FILE_ID, pageNumber: page, width, height,
       orientation: 1, coordinateSpace: 'display-image', ambiguous: false } : null;
     return { page, words, annotations, geometry, lock };

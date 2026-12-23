@@ -39,13 +39,8 @@ describe('trialPhotoPages', () => {
 
   it('blurs the full width under the lowest checked word, with one straight edge, and fades in over the gap to the next line', () => {
     const { lock } = trialPhotoPages(result())[0];
-    // Two rows of boxes 4 high, 6 apart: the second row ends at 20, the usual gap between the rows is 2. "was" on the lowest row has a mark.
-    expect(lock).toEqual({ top: 20, fade: 2, marked: true, whole: false });
-    // Without a mark on the lowest row, its underline needs no room.
-    expect(trialPhotoPages(result({ corrections: [result().corrections[0]] }))[0].lock).toEqual({ top: 20, fade: 2, marked: false, whole: false });
-    // A mark on a word of the lowest row that is a little higher than the lowest word (a sloping line) still counts.
-    const sloping = [...WORDS.slice(0, 4), { ...WORDS[4], bbox: { ...WORDS[4].bbox!, y: 14.5 } }, WORDS[5]];
-    expect(trialPhotoPages(result({ photo: { ...result().photo!, words: sloping } }))[0].lock!.marked).toBeTrue();
+    // Two rows of boxes 4 high, 6 apart: the second row ends at 20, the usual gap between the rows is 2.
+    expect(lock).toEqual({ top: 20, fade: 2, whole: false });
   });
 
   it('never blurs a checked word: a tilted line, a note in the margin, or boxes taller than the line spacing', () => {
@@ -57,7 +52,7 @@ describe('trialPhotoPages', () => {
       ({ id: `w${index}`, page: 1, text: `word${index}`, bbox: { x: 10 + column * 20, y: 10 + row * 6, w: 15, h: 8 }, separatorBefore: index > 1 ? ' ' : '' });
     const words = [tall(1, 0, 0), tall(2, 1, 0), tall(3, 2, 0), tall(4, 0, 1)];
     expect(trialPhotoPages(result({ words: { total: 40, shown: 4, locked: 36, label: '+36 more words locked' }, photo: { ...result().photo!, words } }))[0].lock)
-      .toEqual({ top: 24, fade: 0, marked: false, whole: false });
+      .toEqual({ top: 24, fade: 0, whole: false });
     // Any invented page (random boxes, sloping lines): every checked box ends at or above the blur.
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -83,13 +78,13 @@ describe('trialPhotoPages', () => {
 
   it('a single row has no gap to fade in; a wide gap fades over one and a half words\' height at most, never past the bottom', () => {
     const one = [word(1, 'She', ''), word(2, 'go', ' ')];
-    expect(trialPhotoPages(result({ photo: { ...result().photo!, words: one } }))[0].lock).toEqual({ top: 14, fade: 0, marked: true, whole: false });
+    expect(trialPhotoPages(result({ photo: { ...result().photo!, words: one } }))[0].lock).toEqual({ top: 14, fade: 0, whole: false });
     const far: TrialPhotoWord[] = [{ id: 'w1', page: 1, text: 'one', bbox: { x: 10, y: 10, w: 10, h: 4 }, separatorBefore: '' },
       { id: 'w2', page: 1, text: 'two', bbox: { x: 10, y: 30, w: 10, h: 4 }, separatorBefore: '\n' }];
-    expect(trialPhotoPages(result({ photo: { ...result().photo!, words: far } }))[0].lock).toEqual({ top: 34, fade: 6, marked: true, whole: false });
+    expect(trialPhotoPages(result({ photo: { ...result().photo!, words: far } }))[0].lock).toEqual({ top: 34, fade: 6, whole: false });
     const low: TrialPhotoWord[] = [{ id: 'w1', page: 1, text: 'one', bbox: { x: 10, y: 80, w: 10, h: 4 }, separatorBefore: '' },
       { id: 'w2', page: 1, text: 'two', bbox: { x: 10, y: 94, w: 10, h: 4 }, separatorBefore: '\n' }];
-    expect(trialPhotoPages(result({ photo: { ...result().photo!, words: low } }))[0].lock).toEqual({ top: 98, fade: 2, marked: true, whole: false });
+    expect(trialPhotoPages(result({ photo: { ...result().photo!, words: low } }))[0].lock).toEqual({ top: 98, fade: 2, whole: false });
     const bottom: TrialPhotoWord[] = [{ id: 'w1', page: 1, text: 'end', bbox: { x: 10, y: 90, w: 10, h: 10 }, separatorBefore: '' }];
     expect(trialPhotoPages(result({ photo: { ...result().photo!, words: bottom } }))[0].lock).toBeNull();
   });
@@ -106,7 +101,7 @@ describe('trialPhotoPages', () => {
     const twoPages = result({ photo: { status: 'ready', words: WORDS, pages: [{ page: 1, width: 800, height: 1000, locked: false }, { page: 2, locked: true }] } });
     const [first, second] = trialPhotoPages(twoPages);
     expect(first.lock!.whole).toBeFalse();
-    expect(second).toEqual({ page: 2, words: [], annotations: [], geometry: null, lock: { top: 0, fade: 0, marked: false, whole: true } });
+    expect(second).toEqual({ page: 2, words: [], annotations: [], geometry: null, lock: { top: 0, fade: 0, whole: true } });
     const onSecond = result({ photo: { status: 'ready', pages: [{ page: 1, width: 800, height: 1000, locked: false }, { page: 2, width: 800, height: 1000, locked: false }],
       words: [word(1, 'She', ''), word(2, 'go', ' ', 2)] } });
     const [one, two] = trialPhotoPages(onSecond);

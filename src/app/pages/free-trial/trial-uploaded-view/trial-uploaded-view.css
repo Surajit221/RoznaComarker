@@ -1,8 +1,9 @@
 :host { display: block; }
 .trial-photo-stage { position: relative; }
-/* The size of the picture (top left of the overlay's frame), above the picture and its underlines (z 2), below the marks (z 5) and the
-   correction popup. Only the blurred parts and the lock's text take clicks; the checked words stay free. */
-.trial-photo-lock { position: absolute; top: 0; left: 0; width: 100%; z-index: 4; pointer-events: none; container-type: inline-size; }
+/* The size of the picture (top left of the overlay's frame). z 1, the picture's own, and later in the page than the overlay: above the
+   picture, below the checked words' underlines and brackets (z 2), their badges (z 5) and the correction popup, so the marks of the
+   lowest checked line stay sharp over the start of the fade. Only the blurred part and the lock's text take clicks. */
+.trial-photo-lock { position: absolute; top: 0; left: 0; width: 100%; z-index: 1; pointer-events: none; container-type: inline-size; }
 .trial-photo-lock:not([style*='aspect-ratio']) { bottom: 0; }
 /* One element, the full width, from its top (inline) to the bottom: one straight edge, no seams. It fades in (its mask) down to
    --trial-fade-end, the usual gap between two lines. The blur grows with the picture's width, so large pictures stay unreadable. */

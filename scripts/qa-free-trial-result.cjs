@@ -273,7 +273,8 @@ async function main() {
       blur: [...document.querySelectorAll('[data-trial-photo-blur]')].map(element => ({ ...rect(element), hidden: element.getAttribute('aria-hidden') === 'true',
         filter: getComputedStyle(element).backdropFilter || getComputedStyle(element).getPropertyValue('-webkit-backdrop-filter'),
         mask: getComputedStyle(element).maskImage || getComputedStyle(element).getPropertyValue('-webkit-mask-image') })),
-      strokes: [...document.querySelectorAll('app-trial-uploaded-view .correction-overlay__underline, app-trial-uploaded-view .correction-overlay__semantic-rail')].map(rect),
+      strokes: [...document.querySelectorAll('app-trial-uploaded-view .correction-overlay__underline, app-trial-uploaded-view .correction-overlay__semantic-rail')]
+        .map(element => ({ ...rect(element), color: getComputedStyle(element).backgroundColor })),
       lockText: text && { ...rect(text), onPhoto: Boolean(text.closest('[data-trial-photo-lock]')), label: text.getAttribute('aria-label'),
         chip: text.querySelector('[data-locked-label]').textContent.trim(), link: text.querySelector('a').getAttribute('href') },
       note: document.querySelector('[data-trial-photo-note]')?.textContent.trim() ?? null,
@@ -287,9 +288,10 @@ async function main() {
 
   /**
    * The part that was not checked: one blur, the full width of the picture, from one straight edge to the bottom, fading in; no checked
-   * word, underline, bracket or badge is under it or under its fade (in px of the page); hidden from screen readers.
+   * word or badge is under it or under its fade (in px of the page); an underline or bracket that reaches into it is drawn sharp above it
+   * (its middle pixel on screen has its own colour); hidden from screen readers.
    */
-  function blurChecks(name, facts, answer) {
+  async function blurChecks(name, facts, answer, page) {
     const [blur] = facts.blur;
     check(`${name}: one blur over the full width, from one straight edge to the bottom of the picture, fading in, hidden from screen readers`,
       facts.blur.length === 1 && blur.hidden && /blur/.test(blur.filter) && /^linear-gradient\(rgba\(0, 0, 0, 0\), rgb\(0, 0, 0\) .+\)$/.test(blur.mask)
@@ -299,8 +301,19 @@ async function main() {
     const covered = answer.photo.words.filter(item => item.bbox && under({ left: facts.image.left + item.bbox.x / 100 * facts.image.width, right: facts.image.left + (item.bbox.x + item.bbox.w) / 100 * facts.image.width,
       top: facts.image.top + item.bbox.y / 100 * facts.image.height, bottom: facts.image.top + (item.bbox.y + item.bbox.h) / 100 * facts.image.height })).map(item => item.text);
     check(`${name}: no checked word is under the blur or its fade`, covered.length === 0, { covered, blur: facts.blur.map(area => [area.left, area.top]) });
-    const marks = [...facts.markers, ...facts.strokes].filter(under);
-    check(`${name}: no badge, underline or bracket is under the blur or its fade`, facts.markers.length > 0 && facts.strokes.length > 0 && marks.length === 0, { marks, blur: facts.blur.map(area => [area.left, area.top]) });
+    const badges = facts.markers.filter(under);
+    check(`${name}: no badge is under the blur or its fade`, facts.markers.length > 0 && badges.length === 0, { badges, blur: facts.blur.map(area => [area.left, area.top]) });
+    const reaching = facts.strokes.filter(under), blurred = [];
+    for (const stroke of reaching) {
+      const x = Math.floor((stroke.left + stroke.right) / 2), y = Math.floor((stroke.top + stroke.bottom) / 2);
+      const shot = await page.screenshot({ encoding: 'base64', clip: { x, y, width: 1, height: 1 } });
+      const seen = await page.evaluate(async data => { const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode();
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1; const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); }, shot);
+      const own = stroke.color.match(/\d+/g).slice(0, 3).map(Number);
+      if (own.some((value, index) => Math.abs(value - seen[index]) > 40)) blurred.push({ stroke, seen, own });
+    }
+    check(`${name}: every underline or bracket that reaches into the fade is drawn sharp above the blur (${reaching.length} reach into it)`, facts.strokes.length > 0 && blurred.length === 0, blurred);
   }
 
   async function uploaded(width) {
@@ -327,7 +340,7 @@ async function main() {
       return marker.right >= left - slack && marker.left <= right + slack && marker.bottom >= top - slack && marker.top <= bottom + slack;
     });
     check(`${width} uploaded: every mark is at its words on the picture`, near.every(Boolean), near);
-    blurChecks(`${width} uploaded`, facts, answer);
+    await blurChecks(`${width} uploaded`, facts, answer, page);
     check(`${width} uploaded: the lock says what is locked, why, and offers a free account`, facts.lockText && facts.lockText.chip === answer.words.label
       && facts.lockText.label === `${answer.words.label}: not part of the free try` && facts.lockText.link === '/register', facts.lockText);
     check(`${width} uploaded: no score or feedback in the page; no sideways scrolling`, !/8787|SECRET/.test(html) && await overflow(page) <= 0);
@@ -383,7 +396,7 @@ async function main() {
     await photoShown(tilted.page); await settle(tilted.page);
     await tilted.page.waitForFunction(() => document.querySelectorAll('app-trial-uploaded-view .correction-overlay__marker').length > 0
       && document.querySelector('[data-trial-photo-lock-text]'), { timeout: 20000 }).catch(() => undefined);
-    blurChecks(`${width} sloping writing`, await layout(tilted.page), tiltedAnswer);
+    await blurChecks(`${width} sloping writing`, await layout(tilted.page), tiltedAnswer, tilted.page);
     await (await tilted.page.$('app-trial-uploaded-view')).screenshot({ path: path.join(outDir, `uploaded-sloping-${width}.png`) });
     await tilted.close();
 

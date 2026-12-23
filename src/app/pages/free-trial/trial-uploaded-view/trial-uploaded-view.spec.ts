@@ -89,18 +89,31 @@ describe('TrialUploadedView', () => {
     expect(style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter')).toMatch(/blur/u);
     // It fades in: a mask from transparent to solid. One line of words: no gap to the next line is known, so it fades over 4 px.
     expect(style.maskImage || style.getPropertyValue('-webkit-mask-image')).toMatch(/^linear-gradient\(rgba\(0, 0, 0, 0\), rgb\(0, 0, 0\) .+\)$/u);
-    expect(blur.style.getPropertyValue('--trial-fade-end')).toBe('max(4px, calc(0% - 6px))');
+    expect(blur.style.getPropertyValue('--trial-fade-end')).toBe('max(4px, calc(0% - 1px))');
     // The lock covers the picture exactly: its frame has the picture's shape.
     const image = find('app-correction-overlay img')!.getBoundingClientRect(), lock = find('[data-trial-photo-lock]')!.getBoundingClientRect();
     expect([Math.round(lock.width), Math.round(lock.height)]).toEqual([Math.round(image.width), Math.round(image.height)]);
     // One straight edge across the whole picture, to its bottom, under the lowest checked word and the room of its underline.
     const area = blur.getBoundingClientRect();
     expect([Math.round(area.left), Math.round(area.right), Math.round(area.bottom)]).toEqual([Math.round(image.left), Math.round(image.right), Math.round(image.bottom)]);
-    expect(area.top).toBeCloseTo(image.top + image.height * 0.1518 + 6, 0);
-    // No checked word, underline or badge is under the blur or its fade.
-    const marks = [...root().querySelectorAll<HTMLElement>('.correction-overlay__marker, .correction-overlay__underline')];
-    expect(marks.length).toBeGreaterThanOrEqual(2);
-    for (const mark of marks) expect(mark.getBoundingClientRect().bottom).withContext(mark.className).toBeLessThanOrEqual(area.top);
+    expect(area.top).toBeCloseTo(image.top + image.height * 0.15 + 1, 0);
+    // No badge is under the blur or its fade (badges sit on their word's top edge).
+    const badges = [...root().querySelectorAll<HTMLElement>('.correction-overlay__marker')];
+    expect(badges.length).toBeGreaterThanOrEqual(1);
+    for (const badge of badges) expect(badge.getBoundingClientRect().bottom).toBeLessThanOrEqual(area.top);
+    // The underlines may reach into the start of the fade, but are drawn above the blur: the lock is a layer of the picture's height (z 1,
+    // later in the page than the picture), the underlines and badges higher, in the same stacking context.
+    const underline = find('.correction-overlay__underline')!, lockLayer = find('[data-trial-photo-lock]')!;
+    expect(Number(getComputedStyle(lockLayer).zIndex)).toBe(1);
+    expect(Number(getComputedStyle(underline).zIndex)).toBeGreaterThan(1);
+    expect(Number(getComputedStyle(badges[0]).zIndex)).toBeGreaterThan(1);
+    expect(underline.compareDocumentPosition(lockLayer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    let node: HTMLElement | null = underline.parentElement;
+    while (node && !node.matches('.trial-photo-stage')) {
+      const style = getComputedStyle(node);
+      expect([style.zIndex, style.transform, style.isolation, style.filter, style.opacity]).withContext(node.className).toEqual(['auto', 'none', 'auto', 'none', '1']);
+      node = node.parentElement;
+    }
     const text = find('[data-trial-photo-lock-text]')!;
     expect(text.getAttribute('aria-label')).toBe('+37 more words locked: not part of the free try');
     expect(text.querySelector('[data-locked-label]')!.textContent!.trim()).toBe('+37 more words locked');
@@ -108,7 +121,7 @@ describe('TrialUploadedView', () => {
     expect(text.querySelector('a')!.getAttribute('href')).toBe('/register');
     // On the picture (there is room), on the fully blurred part under the fade; never first under the photo (it would jump).
     expect(find('[data-trial-photo-lock] [data-trial-photo-lock-text]')).toBe(text);
-    expect(text.getBoundingClientRect().top).toBeCloseTo(image.top + image.height * 0.1518 + 10, 0);
+    expect(text.getBoundingClientRect().top).toBeCloseTo(image.top + image.height * 0.15 + 5, 0);
   });
 
   it('with two lines of words and no mark on the lower one: the blur starts 1 px under it, the fade ends where the next line would start', async () => {
