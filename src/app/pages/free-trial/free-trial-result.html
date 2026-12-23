@@ -25,10 +25,22 @@
     <p class="assignment-brief__class">The corrections, the statistics and the first feedback cards come from these words. The other parts are not part of the free try.</p>
   </section>
 
+  @if (hasPhoto() && uploaded()) {
+  <div class="w-full mb-4" data-trial-section="uploaded">
+    <div class="w-full bg-white p-6 rounded-3xl flex flex-col gap-4">
+      <div class="flex flex-row justify-between items-center trial-card-head">
+        <h2 class="text-2xl font-bold">Student's Uploaded File</h2>
+        <button type="button" class="btn-warning" data-trial-view-toggle (click)="switchView()">View Student Transcribed Text</button>
+      </div>
+      <app-trial-uploaded-view [result]="result()" />
+    </div>
+  </div>
+  } @else {
   <div class="w-full mb-4">
     <div class="w-full bg-white p-6 rounded-3xl flex flex-col gap-4">
-      <div class="flex flex-row justify-between items-center">
-        <h2 class="text-2xl font-bold">Your Transcribed Text</h2>
+      <div class="flex flex-row justify-between items-center trial-card-head">
+        <h2 class="text-2xl font-bold">Student's Transcribed Text</h2>
+        @if (hasPhoto()) { <button type="button" class="btn-warning" data-trial-view-toggle (click)="switchView()">View Student Uploaded File</button> }
       </div>
 
       <div class="bg-[#F3F3F3] p-4 rounded-2xl">
@@ -147,6 +159,8 @@
       </div>
     </div>
   </div>
+
+  }
 
   <section #evaluation id="trial-ai-evaluation" class="flex flex-col gap-4 trial-evaluation" aria-labelledby="trial-evaluation-title" data-trial-section="evaluation">
     <div class="w-full bg-white p-6 rounded-3xl flex flex-col gap-6">

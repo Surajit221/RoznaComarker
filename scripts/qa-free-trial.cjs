@@ -97,11 +97,26 @@ async function main() {
   const says = (page, text) => page.waitForFunction(value => document.querySelector('app-free-trial')?.innerText.replace(/\s+/g, ' ').includes(value), { timeout: 20000 }, text).then(() => true, () => false);
   const overflow = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const shot = (page, width, name) => page.screenshot({ path: path.join(outDir, `${name}-${width}.png`), fullPage: true });
+  // A picture of invented text, big enough for the crop step (which the real upload has too).
   const essay = path.join(outDir, 'invented-essay.png');
-  fs.writeFileSync(essay, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  {
+    const maker = await browser.newPage();
+    await maker.setViewport({ width: 600, height: 800 });
+    await maker.setContent('<body style="margin:0;background:#fdfcf7;font:28px cursive;color:#1e3a8a;padding:40px">Last summer I go to the sea with my family.</body>');
+    await maker.screenshot({ path: essay });
+    await maker.close();
+  }
+  /** "Use full image" in the crop step that follows every choice of a photo. */
+  async function keepWhole(page) {
+    await page.waitForSelector('app-image-crop', { timeout: 20000 });
+    const skip = await page.waitForFunction(() => [...document.querySelectorAll('app-image-crop button')].find(button => button.textContent.trim() === 'Use full image' && !button.disabled), { timeout: 20000 });
+    await skip.asElement().click();
+    await page.waitForFunction(() => !document.querySelector('app-image-crop'), { timeout: 20000 });
+  }
   async function fill(page) {
     await page.waitForSelector('#trial-file');
     await (await page.$('#trial-file')).uploadFile(essay);
+    await keepWhole(page);
     await page.click('#trial-consent');
     await page.click('.send');
   }
@@ -139,11 +154,23 @@ async function main() {
     // The page draws a change in its next frame, so the state is read a moment later.
     const disabled = async () => { await new Promise(done => setTimeout(done, 300)); return way.page.$eval('.send', button => button.disabled); };
     const states = [await disabled()];
-    await (await way.page.$('#trial-file')).uploadFile(essay); states.push(await disabled());
+    await (await way.page.$('#trial-file')).uploadFile(essay);
+    // The crop step of the real upload: the picture to crop, its heading, and no sending until it is cropped or kept whole.
+    await way.page.waitForSelector('app-image-crop', { timeout: 20000 }); await settled(way.page);
+    const crop = await way.page.evaluate(() => ({ heading: document.querySelector('app-image-crop h2, app-image-crop h3')?.textContent.trim(),
+      buttons: [...document.querySelectorAll('app-image-crop button:not(.move):not([class^="handle"])')].map(button => button.textContent.trim()) }));
+    check(`${width} crop: the step of the real upload follows the choice of a photo`, crop.heading === 'Crop your image' && JSON.stringify(crop.buttons) === '["Use full image","Crop & Continue"]', crop);
+    await way.page.click('#trial-consent'); states.push(await disabled());
+    await shot(way.page, width, 'crop');
+    await way.page.click('#trial-consent');
+    await keepWhole(way.page);
+    states.push(await disabled());
+    const after = await way.page.evaluate(() => [...document.querySelectorAll('[data-trial-crop-actions] button')].map(button => button.textContent.trim()));
+    check(`${width} crop: "Use full image" closes it; Crop opens it again`, JSON.stringify(after) === '["Crop"]', after);
     await way.page.$eval('.send', button => button.click());
     const nothingYet = way.calls.filter(call => call.name !== 'status').length, emptyStorage = await way.page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('trial')));
     await way.page.focus('#trial-consent'); await way.page.keyboard.press('Space'); states.push(await disabled());
-    check(`${width} consent: the button works only after a file AND the tick; before that nothing is sent or stored`, JSON.stringify(states) === '[true,true,false]' && nothingYet === 0 && emptyStorage.length === 0, { states, nothingYet, emptyStorage });
+    check(`${width} consent: the button works only after a file AND the tick, never during the crop; before that nothing is sent or stored`, JSON.stringify(states) === '[true,true,true,false]' && nothingYet === 0 && emptyStorage.length === 0, { states, nothingYet, emptyStorage });
     await shot(way.page, width, 'form-ready');
     await way.page.focus('.send'); await way.page.keyboard.press('Enter');
     check(`${width} waiting: says that it can take a minute`, await says(way.page, 'You can close this page and open it again later in this browser.') && (await words(way.page)).includes('This can take a minute.'));

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import type { TrialResult } from './free-trial-api';
 import { FreeTrialResult } from './free-trial-result';
 import { trialLegendItems } from './free-trial-view';
@@ -138,6 +139,53 @@ describe('FreeTrialResult', () => {
     expect(section('evaluation').textContent).not.toMatch(/\d/);
     expect(words(section('studio').querySelector('[data-locked-placeholder] app-trial-studio-teaser')!)).toContain('Writing Skill Analysis');
     expect(section('studio').textContent).not.toMatch(/\d/);
+  });
+
+  describe('the uploaded file, as on the real page', () => {
+    const withPhoto: TrialResult = { ...result, corrections: [{ ...result.corrections[0], wordIds: ['w2'] }],
+      photo: { status: 'ready', pages: [{ page: 1, width: 400, height: 500, locked: false }], words: [
+        { id: 'w1', page: 1, text: 'She', bbox: { x: 10, y: 10, w: 10, h: 4 }, separatorBefore: '' },
+        { id: 'w2', page: 1, text: 'go', bbox: { x: 24, y: 10, w: 8, h: 4 }, separatorBefore: ' ' }] } };
+    const toggle = () => root().querySelector('[data-trial-view-toggle]') as HTMLButtonElement | null;
+    const cardTitle = () => words(toggle()!.closest('.rounded-3xl')!.querySelector('h2')!);
+    const order = () => [...root().querySelectorAll('[data-trial-section]')].map(element => element.getAttribute('data-trial-section'));
+    /** Press the switch, then let the page draw (not whenStable: it would wait for the photo request, which these tests leave open). */
+    async function press(): Promise<void> {
+      const before = toggle()!;
+      before.click();
+      for (let i = 0; i < 50 && (toggle() === before || document.activeElement !== toggle()); i += 1) { fixture.detectChanges(); await new Promise(resolve => setTimeout(resolve, 10)); }
+    }
+
+    it('opens on "Student\'s Uploaded File": the visitor\'s photo with its marks, and "View Student Transcribed Text"', () => {
+      show(withPhoto);
+      expect(cardTitle()).toBe('Student\'s Uploaded File');
+      expect([words(toggle()!), toggle()!.classList.contains('btn-warning')]).toEqual(['View Student Transcribed Text', true]);
+      expect(section('uploaded').querySelector('app-trial-uploaded-view')).not.toBeNull();
+      expect(order()).toEqual(['header', 'info', 'uploaded', 'evaluation', 'studio', 'next']);
+      TestBed.inject(HttpTestingController).expectOne(`${environment.apiUrl}/trial/photo/1`);
+    });
+
+    it('the button switches to "Student\'s Transcribed Text" and back, as on the real page, and keeps the focus on the button', async () => {
+      show(withPhoto);
+      document.body.appendChild(fixture.nativeElement);
+      await press();
+      expect(cardTitle()).toBe('Student\'s Transcribed Text');
+      expect(words(toggle()!)).toBe('View Student Uploaded File');
+      expect(document.activeElement).toBe(toggle());
+      expect(order()).toEqual(['header', 'info', 'score', 'statistics', 'legend', 'text', 'feedback', 'strengths', 'evaluation', 'studio', 'next']);
+      expect(root().querySelector('app-trial-uploaded-view')).toBeNull();
+      await press();
+      expect(cardTitle()).toBe('Student\'s Uploaded File');
+      expect(document.activeElement).toBe(toggle());
+      fixture.nativeElement.remove();
+    });
+
+    it('without a photo from the server (an older one): the transcribed text, with the real title and no button', () => {
+      show(result);
+      expect(toggle()).toBeNull();
+      expect(words(section('text').closest('.rounded-3xl')!.querySelector('h2')!)).toBe('Student\'s Transcribed Text');
+      expect(root().querySelector('app-trial-uploaded-view')).toBeNull();
+    });
   });
 
   it('asks the server nothing', () => {

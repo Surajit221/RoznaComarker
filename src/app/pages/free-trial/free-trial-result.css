@@ -57,3 +57,5 @@ h2[tabindex='-1'], h1[tabindex='-1'] { outline: none; }
   .card { padding: 24px 20px; }
   .next .actions .button { width: 100%; }
 }
+/* The card's title and its yellow button (the real page's row): on a phone the button goes under the title instead of past the edge. */
+.trial-card-head { flex-wrap: wrap; gap: .75rem; }

@@ -1,0 +1,47 @@
+<!-- The real page's uploaded file (my-submission-page.html, app-submission-page-review for a PDF), with the free try's lock. -->
+@if (current(); as page) {
+  @if (pages().length > 1) {
+    <nav aria-label="PDF pages" class="flex items-center justify-between gap-3 mb-3" data-trial-pages>
+      <button type="button" class="btn-info" [disabled]="index() === 0" (click)="select(index() - 1)">Previous page</button>
+      <span role="status">Page {{ index() + 1 }} of {{ pages().length }}</span>
+      <button type="button" class="btn-info" [disabled]="index() >= pages().length - 1" (click)="select(index() + 1)">Next page</button>
+    </nav>
+  }
+  @if (!placed()) {
+    <p class="trial-photo-note" role="note" data-trial-photo-note>The marks could not be placed on your photo. You can see them in the transcribed text.</p>
+  }
+  <div class="w-full rounded-2xl overflow-visible">
+    <div class="trial-photo-stage">
+      <app-correction-overlay [imageUrl]="imageUrl()" [sourceLoading]="loading()" [sourceLoadError]="failed()" (retryRequested)="retry()"
+        (mediaStateChange)="media.set($event)" [fileId]="fileId" [page]="page.page" [sourceGeometry]="page.geometry"
+        [annotations]="page.annotations" [ocrWords]="page.words" [alt]="'Your uploaded file, page ' + page.page" />
+      @if (page.lock; as lock) {
+        @if (media() === 'loaded') {
+          <!-- On the picture itself; the overlay's frame can be taller than a short picture. -->
+          <div class="trial-photo-lock" [style.aspect-ratio]="ratio() ?? (page.geometry ? page.geometry.width + ' / ' + page.geometry.height : null)" data-trial-photo-lock>
+            @for (area of lock.areas; track $index) {
+              <div class="trial-photo-blur" aria-hidden="true" data-trial-photo-blur [style.left.%]="area.left" [style.top.%]="area.top"
+                [style.width.%]="area.width" [style.height.%]="area.height"></div>
+            }
+            @if (lockTextTop() !== null) {
+              <ng-container *ngTemplateOutlet="lockText; context: { $implicit: 'locked-overlay trial-photo-lock-text', top: lockTextTop() }" />
+            }
+          </div>
+        }
+      }
+    </div>
+    @if (page.lock && media() === 'loaded' && lockTextTop() === null) {
+      <ng-container *ngTemplateOutlet="lockText; context: { $implicit: 'trial-photo-lock-below', top: null }" />
+    }
+    <details class="mt-3" data-trial-legend-details><summary class="cursor-pointer font-medium">View correction legend</summary><app-writing-corrections-legend class="block mt-2" [legend]="legend"></app-writing-corrections-legend></details>
+  </div>
+}
+
+<!-- What is locked, why, and the way to a free account: on the blurred part when it is tall enough, else under the photo. -->
+<ng-template #lockText let-classes let-top="top">
+  <div [class]="classes" [style.top.%]="top" role="group" [attr.aria-label]="lockLabel() + ': not part of the free try'" data-trial-photo-lock-text>
+    <p class="locked-chip"><svg class="locked-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg><span data-locked-label>{{ lockLabel() }}</span></p>
+    <p class="locked-reason" data-locked-reason>{{ reason }}</p>
+    <a class="locked-action" routerLink="/register">Create a free account</a>
+  </div>
+</ng-template>

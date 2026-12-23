@@ -1,5 +1,7 @@
 import { Component, ElementRef, OnDestroy, OnInit, afterNextRender, inject, Injector, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ImageCrop } from '../../components/image-crop/image-crop';
+import { compressOversizedOriginal, type AppliedCrop, type CropRect } from '../../components/image-crop/image-crop.util';
 import { UnsavedWorkRegistry } from '../../core/app-update/unsaved-work';
 import { FreeTrialStatusService } from '../../services/free-trial-status.service';
 import { PublicBrand } from '../../shared/public-brand/public-brand';
@@ -12,6 +14,9 @@ type Step = 'check' | 'send' | 'mark';
 interface Message { title: string; text: string; retry?: boolean; }
 
 export const POLL_MS = 5000;
+/** The photo types that get the crop step (a PDF does not), and the largest photo that is made smaller instead of refused: as in the ordinary upload. */
+const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_PHOTO_MB = 50;
 const SENDING = 'free-trial';
 const ACCOUNT = 'Create a free account to continue.';
 /** The try cannot go on: a page of its own. */
@@ -47,7 +52,7 @@ const NOTICES: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-free-trial',
-  imports: [FreeTrialResult, PublicBrand, RouterLink],
+  imports: [FreeTrialResult, ImageCrop, PublicBrand, RouterLink],
   templateUrl: './free-trial.html',
   styleUrl: './free-trial.css',
 })
@@ -60,7 +65,9 @@ export class FreeTrialPage implements OnInit, OnDestroy {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
   /** Passed the check: sending it again after "busy" needs no second check. */
-  private checkedFile: File | null = null;
+  readonly checkedFile = signal<File | null>(null);
+  /** How many file checks were left after that check. */
+  readonly checksLeft = signal(0);
 
   readonly consentText = FREE_TRIAL_CONSENT;
   readonly maxMb = TRIAL_MAX_MB;
@@ -78,6 +85,12 @@ export class FreeTrialPage implements OnInit, OnDestroy {
   readonly agreed = signal(false);
   readonly file = signal<File | null>(null);
   readonly result = signal<TrialResult | null>(null);
+  /** The crop step of a photo, as in the ordinary upload: the photo as chosen (made smaller when over 10 MB), and the crop that was applied. */
+  readonly photo = signal<File | null>(null);
+  readonly crop = signal<CropRect | undefined>(undefined);
+  /** 'first': right after choosing ("Crop & Continue" or "Use full image"); 'again': the "Crop" button. */
+  readonly cropping = signal<'first' | 'again' | null>(null);
+  readonly preparing = signal(false);
 
   ngOnInit(): void { void this.open(); }
   ngOnDestroy(): void {
@@ -106,18 +119,56 @@ export class FreeTrialPage implements OnInit, OnDestroy {
     } catch (error) { this.end(this.ending(error) ?? ENDINGS['UNREACHABLE']); }
   }
 
-  choose(event: Event): void {
-    const input = event.target as HTMLInputElement, file = input.files?.[0] ?? null;
+  /** A photo goes to the crop step first (made smaller first when it is over 10 MB); a PDF is ready to send at once. */
+  async choose(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement, file = input.files?.[0] ?? null, isPhoto = PHOTO_TYPES.has(file?.type ?? '');
     const problem = !file ? '' : !TRIAL_FILE_TYPES.has(file.type) || !file.size ? NOTICES['TRIAL_FILE_INVALID']
-      : file.size > TRIAL_MAX_MB * 1024 * 1024 ? NOTICES['TRIAL_FILE_TOO_LARGE'] : '';
-    if (problem) input.value = '';
+      : isPhoto && file.size > MAX_PHOTO_MB * 1024 * 1024 ? 'This image is too large to process. Choose a smaller photo.'
+      : !isPhoto && file.size > TRIAL_MAX_MB * 1024 * 1024 ? NOTICES['TRIAL_FILE_TOO_LARGE'] : '';
+    this.photo.set(null); this.crop.set(undefined); this.cropping.set(null);
     this.notice.set(problem);
-    this.file.set(problem ? null : file);
+    this.file.set(problem || isPhoto ? null : file);
+    if (problem) { input.value = ''; return; }
+    if (!file || !isPhoto) return;
+    let photo = file;
+    if (file.size > TRIAL_MAX_MB * 1024 * 1024) {
+      this.preparing.set(true);
+      try { photo = await this.prepare(file); }
+      catch (error) {
+        input.value = '';
+        this.notice.set(error instanceof Error && error.message ? error.message : 'This image could not be prepared. Choose another photo.');
+        return;
+      } finally { this.preparing.set(false); }
+      if (this.closed || input.files?.[0] !== file) return; // another file was chosen meanwhile
+    }
+    this.photo.set(photo);
+    this.cropping.set('first');
+  }
+
+  /** A photo over the upload limit is made smaller, not refused (the ordinary upload's helper). */
+  prepare(file: File): Promise<File> { return compressOversizedOriginal(file); }
+
+  applyCrop(applied: AppliedCrop): void {
+    this.file.set(applied.file); this.crop.set(applied.rect);
+    this.endCrop();
+  }
+  /** "Use full image" (the first crop step) and "Reset to Original": the photo as chosen. */
+  useFullImage(): void {
+    this.file.set(this.photo()); this.crop.set(undefined);
+    this.endCrop();
+  }
+  /** The "Crop" button: the editor again, where the last crop was. */
+  openCrop(): void { if (this.photo() && !this.cropping()) this.cropping.set('again'); }
+  /** "Cancel" (only after the first step): the file stays as it was. */
+  cancelCrop(): void { this.endCrop(); }
+  private endCrop(): void {
+    this.cropping.set(null);
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('[data-trial-crop-actions] button')?.focus(), { injector: this.injector });
   }
 
   async send(): Promise<void> {
     const file = this.file();
-    if (!this.agreed() || !file || this.view() !== 'form') return;
+    if (!this.agreed() || !file || this.cropping() || this.preparing() || this.view() !== 'form') return;
     this.notice.set('');
     this.step.set('check');
     this.show('waiting');
@@ -125,7 +176,7 @@ export class FreeTrialPage implements OnInit, OnDestroy {
     try {
       if (!this.api.hasTry) await this.api.start(this.agreed());
       if (this.closed) return; // nothing is paid for after the visitor has left
-      if (this.checkedFile !== file && !(await this.passes(file))) return;
+      if (this.checkedFile() !== file && !(await this.passes(file))) return;
       if (this.closed) return;
       this.step.set('send');
       this.follow(await this.sent(file));
@@ -136,7 +187,7 @@ export class FreeTrialPage implements OnInit, OnDestroy {
   /** The paid check of the file. When it did not pass, the page already says why. */
   private async passes(file: File): Promise<boolean> {
     const check = await this.api.check(file);
-    if (check.status === 'ready') { this.checkedFile = file; return true; }
+    if (check.status === 'ready') { this.checkedFile.set(file); this.checksLeft.set(check.checksLeft); return true; }
     if (check.checksLeft > 0) this.back(`${check.message} You have one more file check.`);
     else this.end(ENDINGS['TRIAL_CHECKS_USED']);
     return false;
@@ -191,7 +242,7 @@ export class FreeTrialPage implements OnInit, OnDestroy {
     const ending = this.ending(error), code = trialErrorCode(error);
     if (ending) return this.end(ending);
     if (code === 'TRIAL_SESSION_INVALID') this.api.forgetTry();
-    if (code === 'TRIAL_CHECK_NEEDED') this.checkedFile = null;
+    if (code === 'TRIAL_CHECK_NEEDED') this.checkedFile.set(null);
     const checksLeft: unknown = (error as { error?: { data?: { checksLeft?: unknown } } })?.error?.data?.checksLeft;
     if (code === 'TRIAL_TEXT_TOO_LONG' && checksLeft === 0) {
       return this.end({ title: 'This text is too long for a free try', text: `Both file checks of your free try are used. ${ACCOUNT}` });

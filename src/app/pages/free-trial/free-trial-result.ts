@@ -11,6 +11,7 @@ import { trialBarWidths, trialFeedbackAreas, trialLegendItems, trialStatisticsSt
 import { LockedBlock } from './locked-block/locked-block';
 import { TrialPdfDialog } from './trial-pdf-dialog/trial-pdf-dialog';
 import { TrialStudioTeaser } from './trial-studio-teaser/trial-studio-teaser';
+import { TrialUploadedView } from './trial-uploaded-view/trial-uploaded-view';
 
 /**
  * A finished free try, in the layout of the student's result page. Real: the marked words, the Correction Statistics and the first two
@@ -20,7 +21,7 @@ import { TrialStudioTeaser } from './trial-studio-teaser/trial-studio-teaser';
  */
 @Component({
   selector: 'app-free-trial-result',
-  imports: [RouterLink, TokenizedTranscript, CorrectionStatistics, LockedBlock, TrialStudioTeaser, TrialPdfDialog],
+  imports: [RouterLink, TokenizedTranscript, CorrectionStatistics, LockedBlock, TrialStudioTeaser, TrialPdfDialog, TrialUploadedView],
   templateUrl: './free-trial-result.html',
   styleUrls: [
     '../students/my-class-student-pages/detail-my-class-student-pages/my-submission-page/my-submission-page.css',
@@ -48,12 +49,17 @@ export class FreeTrialResult {
   readonly lockedCards = PLACEHOLDER_FEEDBACK_CARDS;
   readonly sentence = PLACEHOLDER_SENTENCE;
 
+  /** As on the real page, the result opens on the uploaded file; without a photo from the server, on the transcribed text only. */
+  readonly hasPhoto = computed(() => Boolean(this.result().photo));
+  readonly uploaded = signal(true);
+
   /** The free try has no PDF: the button opens a dialog that says so. Nothing is made and nothing is asked. */
   readonly pdfOpen = signal(false);
 
   private readonly evaluation = viewChild.required<ElementRef<HTMLElement>>('evaluation');
   private readonly pdfButton = viewChild.required<ElementRef<HTMLButtonElement>>('pdfButton');
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** The header button goes to the (locked) AI-assisted Evaluation, as on the real page, and moves the focus there. */
   toEvaluation(): void {
@@ -61,6 +67,12 @@ export class FreeTrialResult {
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     section.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
     section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+  }
+
+  /** "View Student Transcribed Text" / "View Student Uploaded File": the other card, with the focus on its button. */
+  switchView(): void {
+    this.uploaded.update(value => !value);
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('[data-trial-view-toggle]')?.focus(), { injector: this.injector });
   }
 
   /** Closed by Escape, Close or the backdrop: the focus goes back to the button. */
