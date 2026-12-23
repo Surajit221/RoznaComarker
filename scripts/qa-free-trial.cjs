@@ -147,8 +147,9 @@ async function main() {
     check(`${width} the button opens /try`, new URL(tab.page.url()).pathname === '/try');
     await tab.close();
 
-    // 2. The whole way: form, consent, waiting, result.
-    const way = await open(width, '/try', { ...PASS, 'image-check': PASS['image-check'], submit: ok({ status: 'processing' }, 202), result: [ok({ status: 'processing' }), ok({ status: 'ready', result: RESULT })] });
+    // 2. The whole way: form, consent, the result page while it is marked (with the real page's stage), the result.
+    const STAGE = { stage: 'corrections', percent: 50, message: 'Analyzing writing corrections' };
+    const way = await open(width, '/try', { ...PASS, 'image-check': PASS['image-check'], submit: ok({ status: 'processing' }, 202), result: [ok({ status: 'processing', progress: STAGE }), ok({ status: 'ready', result: RESULT })] });
     await way.page.waitForSelector('[data-trial-form]'); await settled(way.page);
     await shot(way.page, width, 'form');
     // The page draws a change in its next frame, so the state is read a moment later.
@@ -173,9 +174,23 @@ async function main() {
     check(`${width} consent: the button works only after a file AND the tick, never during the crop; before that nothing is sent or stored`, JSON.stringify(states) === '[true,true,true,false]' && nothingYet === 0 && emptyStorage.length === 0, { states, nothingYet, emptyStorage });
     await shot(way.page, width, 'form-ready');
     await way.page.focus('.send'); await way.page.keyboard.press('Enter');
-    check(`${width} waiting: says that it can take a minute`, await says(way.page, 'You can close this page and open it again later in this browser.') && (await words(way.page)).includes('This can take a minute.'));
-    await shot(way.page, width, 'waiting');
-    await way.page.waitForSelector('[data-trial-result]', { timeout: 30000 }); await settled(way.page);
+    // While it is marked: the result page at once, as a real submission, with the real progress bar and the visitor's own picture.
+    await way.page.waitForSelector('app-analysis-progress', { timeout: 20000 });
+    const marking = await way.page.evaluate(() => ({ h1: document.querySelector('h1')?.textContent.trim(), focus: document.activeElement?.textContent.trim(),
+      panel: document.querySelector('dialog[data-trial-blocker]')?.open, stage: document.querySelector('app-analysis-progress .stage')?.textContent.replace(/\s+/g, ' ').trim(),
+      picture: (img => img ? { src: img.src.slice(0, 5), width: img.naturalWidth, shown: img.getBoundingClientRect().width } : null)(document.querySelector('[data-trial-preview]')),
+      sections: [...document.querySelectorAll('[data-trial-section], app-analysis-progress')].map(el => el.dataset.trialSection ?? 'progress') }));
+    check(`${width} marking: the result page at once, the heading has the focus, the panel is closed, the bar moves without a made-up percent`,
+      marking.h1 === 'Your free result' && marking.focus === 'Your free result' && !marking.panel && marking.stage === 'Checking your writing', marking);
+    check(`${width} marking: the sent picture is shown whole inside its card, from this browser`, marking.picture?.src === 'blob:' && marking.picture.width > 0 && marking.picture.shown > 0 && marking.picture.shown <= width, marking.picture);
+    check(`${width} marking: the progress sits under the header, before the other sections, as on the real page`, marking.sections.slice(0, 3).join() === 'header,progress,info', marking.sections);
+    check(`${width} marking: says it can be closed and opened again, no sideways scrolling`, await says(way.page, 'You can close this page and open it again later in this browser.') && await overflow(way.page) <= 0);
+    await shot(way.page, width, 'marking');
+    const staged = await way.page.waitForFunction(() => document.querySelector('app-analysis-progress .stage')?.textContent.replace(/\s+/g, ' ').trim() === 'Analyzing writing corrections 50%', { timeout: 20000 }).then(() => true, () => false);
+    check(`${width} marking: the real page's stage from the server, with its percent`, staged && await way.page.$eval('app-analysis-progress [role="progressbar"]', bar => bar.getAttribute('aria-valuenow')) === '50');
+    await shot(way.page, width, 'marking-stage');
+    // The page is the result page from the start: wait until the result itself is in (its announcement).
+    await way.page.waitForFunction(() => document.querySelector('[data-trial-ready]')?.textContent.trim() === 'Your result is ready.', { timeout: 30000 }); await settled(way.page);
     check(`${width} calls in order, the second question gives the result`, way.calls.map(call => call.name).join() === 'status,start,image-check,submit,result,result', way.calls.map(call => call.name));
     check(`${width} the file name is not sent`, way.calls.filter(call => ['image-check', 'submit'].includes(call.name)).every(call => !call.body.includes('invented-essay')));
     const stored = await way.page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
@@ -202,7 +217,7 @@ async function main() {
     await new Promise(done => setTimeout(done, 300));
     check(`${width} result: a mark opens its correction from the keyboard`, await way.page.$eval('.transcript-tooltip', card => card.innerText.includes('went') && card.getBoundingClientRect().height > 0));
     await way.page.screenshot({ path: path.join(outDir, `result-correction-${width}.png`) });
-    await way.page.reload(); await way.page.waitForSelector('[data-trial-result]', { timeout: 20000 });
+    await way.page.reload(); await way.page.waitForFunction(() => document.querySelector('[data-trial-ready]')?.textContent.trim() === 'Your result is ready.', { timeout: 20000 });
     check(`${width} result: there again after a reload, without a new try`, way.calls.filter(call => call.name === 'start').length === 1);
     await way.close();
   }
@@ -221,7 +236,11 @@ async function main() {
       await shot(tab.page, width, `state-${name}`); await tab.close();
     }
     const tab = await open(width, '/try', { ...START, 'image-check': 'hang' }); await fill(tab.page);
-    check(`${width} checking: asks to keep the page open`, await says(tab.page, 'Please keep this page open.'));
+    check(`${width} checking: the real upload's panel asks to keep the page open`, await says(tab.page, 'Keep this page open until it finishes.'));
+    await tab.page.keyboard.press('Escape'); for (let i = 0; i < 4; i += 1) await tab.page.keyboard.press('Tab');
+    const panel = await tab.page.evaluate(() => { const dialog = document.querySelector('dialog[data-trial-blocker]');
+      return { open: dialog?.open, modal: dialog?.matches(':modal'), title: dialog?.querySelector('h2')?.textContent.trim(), focusInside: dialog?.contains(document.activeElement) || document.activeElement === document.body }; });
+    check(`${width} checking: a modal panel; Escape does not close it and Tab stays inside it`, panel.open && panel.modal && panel.title === 'Checking your page' && panel.focusInside, panel);
     await shot(tab.page, width, 'state-checking'); await tab.close();
   }
 

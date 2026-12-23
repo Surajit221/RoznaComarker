@@ -34,7 +34,9 @@ export interface TrialResult {
   /** Not sent by an older server: then the result opens on the transcribed text only. */
   photo?: TrialPhoto;
 }
-export interface TrialState { status: 'reserved' | 'processing' | 'ready' | 'failed'; result?: TrialResult; }
+/** While it is marked: the stage the real result page shows for the same submission (its sentence and percent of completed stages). */
+export interface TrialProgress { stage: string; percent: number; message: string; }
+export interface TrialState { status: 'reserved' | 'processing' | 'ready' | 'failed'; progress?: TrialProgress; result?: TrialResult; }
 export interface TrialCheck { status: 'ready' | 'needs_attention' | 'try_again'; checksLeft: number; message: string; }
 
 /** The server's TRIAL_ code of a refused call; 'NETWORK' when no answer came (offline, timeout), 'RATE_LIMIT', or 'OTHER'. Never shown. */

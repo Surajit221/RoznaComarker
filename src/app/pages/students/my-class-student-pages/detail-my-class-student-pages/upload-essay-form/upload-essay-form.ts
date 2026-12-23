@@ -37,7 +37,7 @@ interface UploadEntry {
   selector: 'app-upload-essay-form',
   imports: [CommonModule, ImageQualityChecklist, ImageCrop, SimilarityNotice],
   templateUrl: './upload-essay-form.html',
-  styleUrl: './upload-essay-form.css',
+  styleUrls: ['./upload-essay-form.css', '../../../../../components/upload-blocker/upload-blocker.css'],
 })
 export class UploadEssayForm implements OnDestroy {
   @Input() disabled = false;

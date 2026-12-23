@@ -1,16 +1,16 @@
-import { Component, ElementRef, OnDestroy, OnInit, afterNextRender, inject, Injector, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, afterNextRender, inject, Injector, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ImageCrop } from '../../components/image-crop/image-crop';
 import { compressOversizedOriginal, type AppliedCrop, type CropRect } from '../../components/image-crop/image-crop.util';
 import { UnsavedWorkRegistry } from '../../core/app-update/unsaved-work';
 import { FreeTrialStatusService } from '../../services/free-trial-status.service';
 import { PublicBrand } from '../../shared/public-brand/public-brand';
-import { FreeTrialApi, TRIAL_FILE_TYPES, TRIAL_MAX_MB, TRIAL_MAX_PAGES, TrialResult, TrialState, trialErrorCode } from './free-trial-api';
+import { FreeTrialApi, TRIAL_FILE_TYPES, TRIAL_MAX_MB, TRIAL_MAX_PAGES, TrialProgress, TrialResult, TrialState, trialErrorCode } from './free-trial-api';
 import { FREE_TRIAL_CONSENT } from './free-trial-consent';
 import { FreeTrialResult } from './free-trial-result';
 
-/** The file check, the sending, the marking: what the visitor waits for. */
-type Step = 'check' | 'send' | 'mark';
+/** The file check and the sending, in the real upload's panel. The marking itself is waited for on the result page, as for a real submission. */
+type Step = 'check' | 'send';
 interface Message { title: string; text: string; retry?: boolean; }
 
 export const POLL_MS = 5000;
@@ -54,7 +54,7 @@ const NOTICES: Readonly<Record<string, string>> = {
   selector: 'app-free-trial',
   imports: [FreeTrialResult, ImageCrop, PublicBrand, RouterLink],
   templateUrl: './free-trial.html',
-  styleUrl: './free-trial.css',
+  styleUrls: ['./free-trial.css', '../../components/upload-blocker/upload-blocker.css'],
 })
 export class FreeTrialPage implements OnInit, OnDestroy {
   private readonly api = inject(FreeTrialApi);
@@ -73,11 +73,15 @@ export class FreeTrialPage implements OnInit, OnDestroy {
   readonly maxMb = TRIAL_MAX_MB;
   readonly maxPages = TRIAL_MAX_PAGES;
   readonly accept = [...TRIAL_FILE_TYPES.keys()].join(',');
-  readonly steps: readonly { id: Step; label: string }[] = [
-    { id: 'check', label: 'Checking your file' }, { id: 'send', label: 'Sending your text' }, { id: 'mark', label: 'Marking the first 100 words' },
-  ];
+  readonly steps: readonly { id: Step; label: string }[] = [{ id: 'check', label: 'Checking your page' }, { id: 'send', label: 'Sending it for marking' }];
 
-  readonly view = signal<'loading' | 'form' | 'waiting' | 'result' | 'message'>('loading');
+  readonly view = signal<'loading' | 'form' | 'result' | 'message'>('loading');
+  /** The file is on its way (checked, then sent): the real upload's panel freezes the page, as in upload-essay-form. */
+  readonly sending = signal(false);
+  /** While it is marked: the real page's stage from the server, and the file that was sent (shown from this browser's memory). */
+  readonly progress = signal<TrialProgress | null>(null);
+  readonly preview = signal<File | null>(null);
+  private readonly blocker = viewChild<ElementRef<HTMLDialogElement>>('blocker');
   readonly step = signal<Step>('check');
   readonly message = signal<Message>(ENDINGS['TRIAL_UNAVAILABLE']);
   readonly notice = signal('');
@@ -171,7 +175,7 @@ export class FreeTrialPage implements OnInit, OnDestroy {
     if (!this.agreed() || !file || this.cropping() || this.preparing() || this.view() !== 'form') return;
     this.notice.set('');
     this.step.set('check');
-    this.show('waiting');
+    this.openBlocker();
     this.unsaved.register(SENDING, 'Your file is still being sent. Leave this page?');
     try {
       if (!this.api.hasTry) await this.api.start(this.agreed());
@@ -179,9 +183,34 @@ export class FreeTrialPage implements OnInit, OnDestroy {
       if (this.checkedFile() !== file && !(await this.passes(file))) return;
       if (this.closed) return;
       this.step.set('send');
-      this.follow(await this.sent(file));
-    } catch (error) { this.refused(error); }
-    finally { this.unsaved.clear(SENDING); }
+      const state = await this.sent(file);
+      this.preview.set(file);
+      this.closeBlocker();
+      this.follow(state);
+    } catch (error) { this.closeBlocker(); this.refused(error); }
+    finally { this.unsaved.clear(SENDING); this.closeBlocker(); }
+  }
+
+  /** Keys in the panel never reach the page behind it, and Escape does nothing there (as in upload-essay-form). */
+  blockerKeydown(event: KeyboardEvent): void {
+    event.stopPropagation();
+    if (event.key === 'Escape') event.preventDefault();
+  }
+  /** The browser closed the panel by itself: open it again while the file is still on its way. */
+  blockerClosed(): void { if (this.sending() && !this.closed) queueMicrotask(() => { if (this.sending() && !this.closed) this.openBlocker(); }); }
+
+  private openBlocker(): void {
+    this.sending.set(true);
+    const dialog = this.blocker()?.nativeElement;
+    if (!dialog) return;
+    if (!dialog.open) { if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', ''); }
+    dialog.querySelector<HTMLElement>('h2')?.focus();
+  }
+  private closeBlocker(): void {
+    if (!this.sending()) return;
+    this.sending.set(false);
+    const dialog = this.blocker()?.nativeElement;
+    if (dialog?.open) dialog.close();
   }
 
   /** The paid check of the file. When it did not pass, the page already says why. */
@@ -218,10 +247,11 @@ export class FreeTrialPage implements OnInit, OnDestroy {
     this.offline.set(false);
     if (state.status === 'reserved') return this.show('form');
     if (state.status === 'failed') return this.end(ENDINGS['FAILED']);
-    if (state.status === 'ready' && state.result) { this.result.set(state.result); return this.show('result'); }
-    this.step.set('mark');
-    if (this.view() !== 'waiting') this.show('waiting');
-    this.timer = setTimeout(() => void this.poll(), POLL_MS);
+    // The result page from the start, as a real submission: the progress until the result is there, then the same page fills in.
+    if (state.status === 'ready' && state.result) { this.progress.set(null); this.result.set(state.result); }
+    else this.progress.set(state.progress ?? null);
+    if (this.view() !== 'result') this.show('result');
+    if (state.status !== 'ready' || !state.result) this.timer = setTimeout(() => void this.poll(), POLL_MS);
   }
 
   private async poll(): Promise<void> {
@@ -265,7 +295,7 @@ export class FreeTrialPage implements OnInit, OnDestroy {
   private back(notice: string): void { if (this.closed) return; this.notice.set(notice); this.show('form'); }
   private end(message: Message): void { if (this.closed) return; this.message.set(message); this.show('message'); }
   /** The new heading gets the focus, so that a keyboard or screen-reader user is told what changed. Not on the first view of the page. */
-  private show(view: 'form' | 'waiting' | 'result' | 'message'): void {
+  private show(view: 'form' | 'result' | 'message'): void {
     const first = this.view() === 'loading';
     this.view.set(view);
     if (!first) afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('h1')?.focus(), { injector: this.injector });
