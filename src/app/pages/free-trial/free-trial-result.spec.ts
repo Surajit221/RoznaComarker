@@ -188,6 +188,54 @@ describe('FreeTrialResult', () => {
     });
   });
 
+  describe('while it is marked, as the real page while it is analysed', () => {
+    const marking = (preview: File | null, progress: unknown = { stage: 'corrections', percent: 50, message: 'Analyzing writing corrections' }) => {
+      TestBed.configureTestingModule({ imports: [FreeTrialResult], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+      fixture = TestBed.createComponent(FreeTrialResult);
+      fixture.componentRef.setInput('result', null);
+      fixture.componentRef.setInput('progress', progress);
+      fixture.componentRef.setInput('preview', preview);
+      fixture.detectChanges();
+    };
+    const photo = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'mine.jpg', { type: 'image/jpeg' });
+
+    it('the real progress bar at the top, the same sections in the same order, and nothing from a result', () => {
+      marking(photo);
+      const order = [...root().querySelectorAll('[data-trial-section], app-analysis-progress')].map(element => element.getAttribute('data-trial-section') ?? 'progress');
+      expect(order).toEqual(['header', 'progress', 'info', 'uploaded', 'evaluation', 'studio', 'next']);
+      expect(words(root().querySelector('app-analysis-progress .stage')!)).toBe('Analyzing writing corrections 50%');
+      expect(root().querySelector('app-analysis-progress .help')!.textContent).toContain('Progress reflects completed stages, not an estimated completion time.');
+      expect(words(section('info').querySelector('[data-trial-words]')!)).toBe('Your writing is being checked.');
+      expect(words(section('uploaded').querySelector('h2')!)).toBe("Student's Uploaded File");
+      expect(root().querySelector('[data-trial-view-toggle], app-tokenized-transcript, app-correction-statistics, app-trial-uploaded-view, .correction-highlight')).toBeNull();
+      expect(words(root().querySelector('[data-trial-ready]')!)).toBe('');
+    });
+
+    it('shows the visitor\'s own picture from this browser, and lets it go when the result comes', () => {
+      const revoke = spyOn(URL, 'revokeObjectURL').and.callThrough();
+      marking(photo);
+      const image = root().querySelector<HTMLImageElement>('[data-trial-preview]')!;
+      expect([image.src.startsWith('blob:'), image.alt]).toEqual([true, 'Your uploaded file']);
+      const url = image.src;
+      fixture.componentRef.setInput('result', result); fixture.detectChanges();
+      expect(root().querySelector('[data-trial-preview], app-analysis-progress')).toBeNull();
+      expect(revoke).toHaveBeenCalledWith(url);
+      expect(words(root().querySelector('[data-trial-ready]')!)).toBe('Your result is ready.');
+    });
+
+    it('a PDF, or a page opened again later: no picture, a sentence instead', () => {
+      marking(new File(['%PDF'], 'mine.pdf', { type: 'application/pdf' }));
+      expect(root().querySelector('[data-trial-preview]')).toBeNull();
+      expect(words(root().querySelector('[data-trial-preview-none]')!)).toBe('Your file appears here with its marks when the result is ready.');
+    });
+
+    it('without a stage from the server: the bar moves without a percent', () => {
+      marking(photo, null);
+      expect(words(root().querySelector('app-analysis-progress .stage')!)).toBe('Checking your writing');
+      expect(root().querySelector('app-analysis-progress [role="progressbar"]')!.getAttribute('aria-valuenow')).toBeNull();
+    });
+  });
+
   it('asks the server nothing', () => {
     show(other);
     TestBed.inject(HttpTestingController).verify();

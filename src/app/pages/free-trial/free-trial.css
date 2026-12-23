@@ -41,17 +41,9 @@ app-image-crop { display: block; margin-top: 12px; }
 .notice { border: 1px solid #b7d9d9; background: var(--color-primary-bg); border-radius: 12px; padding: 14px 18px; margin: 16px 0; }
 .notice.error { background: #fff5f4; border-color: #f2c7c3; color: #9f261c; }
 
-.steps { list-style: none; margin: 20px 0; padding: 0; display: grid; gap: 12px; }
-.steps li { display: flex; align-items: center; gap: 12px; font-size: 15px; color: #596572; }
-.steps li.now { color: var(--color-navy); font-weight: 600; }
-.steps .dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid #b7cdcd; border-radius: 50%; font-size: 13px; }
-.steps .done .dot { background: #377e80; border-color: #377e80; color: white; }
-.steps .now .dot { border-color: #377e80; border-right-color: transparent; animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 600px) {
   .page { padding: 20px 16px 32px; }
   .card { padding: 24px 20px; }
   .actions .button { width: 100%; }
 }
-@media (prefers-reduced-motion: reduce) { .steps .now .dot { animation: none; border-right-color: #377e80; } }

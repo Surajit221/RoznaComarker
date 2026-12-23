@@ -15,24 +15,50 @@
     <span id="trial-evaluation-note" class="sr-only">Not part of the free try</span>
   </div>
 
+  <!-- As on the real page while it is analysed (my-submission-page.html): the real progress bar at the top. -->
+  @if (!result()) {
+    <app-analysis-progress [progress]="progressView()" />
+    <p role="status" class="notice" [hidden]="!offline()" data-trial-offline>There is no connection at the moment. We keep trying.</p>
+  }
+  <p class="sr-only" role="status" data-trial-ready>{{ result() ? 'Your result is ready.' : '' }}</p>
+
   <section class="assignment-brief" aria-labelledby="trial-info-label" data-trial-section="info">
     <h2 id="trial-info-label" class="assignment-brief__label">Free try</h2>
-    @if (result().words.locked > 0) {
-      <p class="assignment-brief__title" data-trial-words>The first {{ result().words.shown }} of {{ result().words.total }} words were checked.</p>
+    @if (!result()) {
+      <p class="assignment-brief__title" data-trial-words>Your writing is being checked.</p>
+    } @else if (done().words.locked > 0) {
+      <p class="assignment-brief__title" data-trial-words>The first {{ done().words.shown }} of {{ done().words.total }} words were checked.</p>
     } @else {
-      <p class="assignment-brief__title" data-trial-words>All {{ result().words.total }} words were checked.</p>
+      <p class="assignment-brief__title" data-trial-words>All {{ done().words.total }} words were checked.</p>
     }
-    <p class="assignment-brief__class">The corrections, the statistics and the first feedback cards come from these words. The other parts are not part of the free try.</p>
+    @if (!result()) {
+      <p class="assignment-brief__class">The corrections, the statistics and the first feedback cards come from the first part of your writing. You can close this page and open it again later in this browser.</p>
+    } @else {
+      <p class="assignment-brief__class">The corrections, the statistics and the first feedback cards come from these words. The other parts are not part of the free try.</p>
+    }
   </section>
 
-  @if (hasPhoto() && uploaded()) {
+  @if (!result()) {
+  <div class="w-full mb-4" data-trial-section="uploaded">
+    <div class="w-full bg-white p-6 rounded-3xl flex flex-col gap-4">
+      <div class="flex flex-row justify-between items-center trial-card-head">
+        <h2 class="text-2xl font-bold">Student's Uploaded File</h2>
+      </div>
+      @if (previewUrl(); as url) {
+        <img class="trial-preview" [src]="url" alt="Your uploaded file" data-trial-preview />
+      } @else {
+        <p class="trial-preview-none" data-trial-preview-none>Your file appears here with its marks when the result is ready.</p>
+      }
+    </div>
+  </div>
+  } @else if (hasPhoto() && uploaded()) {
   <div class="w-full mb-4" data-trial-section="uploaded">
     <div class="w-full bg-white p-6 rounded-3xl flex flex-col gap-4">
       <div class="flex flex-row justify-between items-center trial-card-head">
         <h2 class="text-2xl font-bold">Student's Uploaded File</h2>
         <button type="button" class="btn-warning" data-trial-view-toggle (click)="switchView()">View Student Transcribed Text</button>
       </div>
-      <app-trial-uploaded-view [result]="result()" />
+      <app-trial-uploaded-view [result]="done()" />
     </div>
   </div>
   } @else {
@@ -87,9 +113,9 @@
           <!-- Main Content -->
           <div class="lg:col-span-3 space-y-8">
             <section class="gradient-card hover-lift fade-in p-4" aria-label="Your text with corrections" data-trial-section="text">
-              @if (!result().correctionsAvailable) {
+              @if (!done().correctionsAvailable) {
                 <p class="notice" role="note" data-trial-no-corrections>The corrections for this text could not be prepared.</p>
-              } @else if (!result().corrections.length) {
+              } @else if (!done().corrections.length) {
                 <p class="notice" role="note" data-trial-no-corrections>No corrections were found in this part.</p>
               } @else {
                 <p class="text-sm text-gray-600 mb-3">Select a marked word to see its correction.</p>
@@ -99,7 +125,7 @@
                   <app-tokenized-transcript class="text-sm leading-relaxed text-gray-700 font-sans" [ocrWords]="marks().words" [annotations]="marks().annotations" />
                 </div>
               </article>
-              @if (result().words.label; as label) {
+              @if (done().words.label; as label) {
                 <app-locked-block class="trial-locked-words" data-trial-locked-words [label]="label" [action]="false">
                   <div class="trial-lines"><i></i><i></i><i></i><i class="short"></i></div>
                 </app-locked-block>

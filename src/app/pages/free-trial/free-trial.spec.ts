@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, flushMicrotasks, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { ImageCrop } from '../../components/image-crop/image-crop';
@@ -113,25 +113,63 @@ describe('FreeTrialPage', () => {
     expect(check.request.headers.get('X-Trial-Visitor')).toBe(visitor);
     expect(check.request.headers.get('X-Trial-Token')).toBe(TOKEN);
     expect((check.request.body.get('file') as File).name).toBe('essay.jpg'); // not "Sara Ali essay.jpg"
-    expect(find('li[aria-current="step"]')!.textContent).toContain('Checking your file');
-    expect(find('[data-trial-wait]')!.textContent).toContain('This can take a minute.');
-    expect(find('[data-trial-wait]')!.textContent).toContain('Please keep this page open.');
+    // The real upload's panel (upload-essay-form): a modal dialog over the form, with its title, steps, status and hint.
+    const blocker = find<HTMLDialogElement>('dialog[data-trial-blocker]')!;
+    expect(blocker.open).toBeTrue();
+    expect(blocker.matches(':modal')).toBeTrue(); // everything behind it is inert
+    expect(find('[data-trial-waiting]')).toBeNull();
+    expect(blocker.querySelector('h2')!.textContent!.trim()).toBe('Checking your page');
+    expect(document.activeElement).toBe(blocker.querySelector('h2'));
+    expect(blocker.querySelector('li[aria-current="step"]')!.textContent).toContain('Checking your page');
+    expect(blocker.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(blocker.querySelector('[role="status"]')!.textContent!.trim()).toBe('Checking your page. Please wait.');
+    expect(blocker.querySelector('.upload-blocker__hint')!.textContent!.trim()).toBe('Keep this page open until it finishes.');
+    // Escape does nothing while the file is on its way.
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    blocker.dispatchEvent(escape);
+    const cancel = new Event('cancel', { cancelable: true });
+    blocker.dispatchEvent(cancel); settle();
+    expect([escape.defaultPrevented, cancel.defaultPrevented, blocker.open]).toEqual([true, true, true]);
+    // Closed by the browser all the same (as its Escape can): it opens again while the file is on its way.
+    blocker.close(); blocker.dispatchEvent(new Event('close')); flushMicrotasks();
+    expect([blocker.open, blocker.matches(':modal')]).toEqual([true, true]);
     expect(TestBed.inject(UnsavedWorkRegistry).hasWork()).toBeTrue();
     expect(find('.public-brand a')).toBeNull();
     answer(check, { status: 'ready', checksLeft: 1, message: 'ok' });
+    expect(blocker.querySelector('h2')!.textContent!.trim()).toBe('Sending your page');
+    expect(blocker.querySelector('li.is-done')!.textContent).toContain('Checking your page');
+    expect(blocker.querySelector('li[aria-current="step"]')!.textContent).toContain('Sending it for marking');
+    expect(blocker.querySelector('[role="status"]')!.textContent!.trim()).toBe('Sending your page for marking. Please wait.');
 
     const submit = call('submit');
     expect(submit.request.headers.get('X-Trial-Token')).toBe(TOKEN);
     expect((submit.request.body.get('file') as File).size).toBe(1);
     answer(submit, { status: 'processing', token: TOKEN }, 202);
-    expect(find('li[aria-current="step"]')!.textContent).toContain('Marking the first 100 words');
+    // Straight to the result page, as a real submission: the real progress bar at the top while it is marked, and the visitor's own picture.
+    expect(blocker.open).toBeFalse();
+    expect(heading()).toBe('Your free result');
+    expect(document.activeElement).toBe(find('h1'));
+    const progress = () => find('app-analysis-progress')!;
+    expect(progress().querySelector('.stage')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Checking your writing');
+    expect(progress().querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBeNull();
+    expect(find<HTMLImageElement>('[data-trial-preview]')!.src).toMatch(/^blob:/);
     expect(text()).toContain('You can close this page and open it again later in this browser.');
     expect(TestBed.inject(UnsavedWorkRegistry).hasWork()).toBeFalse();
 
-    tick(POLL_MS); answer(call('result'), { status: 'processing' });
+    // A new stage never takes the focus from where the visitor put it.
+    (document.activeElement as HTMLElement).blur();
+    tick(POLL_MS); answer(call('result'), { status: 'processing', progress: { stage: 'corrections', percent: 50, message: 'Analyzing writing corrections' } });
+    expect(progress().querySelector('.stage')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Analyzing writing corrections 50%');
+    expect(progress().querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('50');
+    expect(document.activeElement).not.toBe(find('h1'));
+    find<HTMLElement>('h1')!.focus();
+    const header = find('[data-trial-section="header"]');
     tick(POLL_MS); answer(call('result'), { status: 'ready', result });
     expect(heading()).toBe('Your free result');
+    expect(find('[data-trial-section="header"]')).toBe(header); // the same page fills in: nothing jumps, the focus stays
     expect(document.activeElement).toBe(find('h1'));
+    expect(find('app-analysis-progress')).toBeNull();
+    expect(find('[data-trial-ready]')!.textContent!.trim()).toBe('Your result is ready.');
     expect(text()).toContain('+64 more words locked');
     tick(POLL_MS * 3); // and no more questions
 
@@ -266,7 +304,8 @@ describe('FreeTrialPage', () => {
     button().click(); settle();
     call('submit').error(new ProgressEvent('error')); settle();
     answer(call('result'), { status: 'processing' });
-    expect(find('li[aria-current="step"]')!.textContent).toContain('Marking');
+    expect(heading()).toBe('Your free result');
+    expect(find('app-analysis-progress .stage')!.textContent!.trim()).toBe('Checking your writing');
     tick(POLL_MS); answer(call('result'), { status: 'ready', result });
     expect(heading()).toBe('Your free result');
   }));
@@ -276,6 +315,31 @@ describe('FreeTrialPage', () => {
     tick(POLL_MS); answer(call('result'), { status: 'failed' });
     expect(heading()).toBe('We could not mark your text');
     expect(find('.actions a')!.textContent!.trim()).toBe('Create a free account');
+  }));
+
+  it('opened again while it is marked: the result page with the progress, without the picture (it is not kept in this browser)', fakeAsync(() => {
+    saved(); open(); answer(call('result'), { status: 'processing', progress: { stage: 'source', percent: 20, message: 'Checking the submitted handwriting' } });
+    expect(heading()).toBe('Your free result');
+    expect(find('app-analysis-progress .stage')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Checking the submitted handwriting 20%');
+    expect(find('[data-trial-preview]')).toBeNull();
+    expect(find('[data-trial-preview-none]')!.textContent!.trim()).toBe('Your file appears here with its marks when the result is ready.');
+    expect(find<HTMLDialogElement>('dialog[data-trial-blocker]')?.open ?? false).toBeFalse();
+    tick(POLL_MS); answer(call('result'), { status: 'ready', result });
+    expect(find('app-analysis-progress')).toBeNull();
+  }));
+
+  it('a progress the page cannot use is shown without a percent, never as a number of its own', fakeAsync(() => {
+    const stage = () => find('app-analysis-progress .stage')!.textContent!.replace(/\s+/g, ' ').trim();
+    const now = () => find('app-analysis-progress [role="progressbar"]')!.getAttribute('aria-valuenow');
+    saved(); open(); answer(call('result'), { status: 'processing', progress: { stage: 'x', percent: 'lots', message: 'Analyzing writing corrections' } });
+    expect([stage(), now()]).toEqual(['Checking your writing', null]);
+    tick(POLL_MS); answer(call('result'), { status: 'processing', progress: { stage: 'x', percent: 30, message: 7 } });
+    expect([stage(), now()]).toEqual(['Checking your writing', null]);
+    tick(POLL_MS); answer(call('result'), { status: 'processing', progress: { stage: 'x', percent: 30, message: '  ' } });
+    expect([stage(), now()]).toEqual(['Checking your writing', null]);
+    tick(POLL_MS); answer(call('result'), { status: 'processing', progress: { stage: 'x', percent: 250, message: 'Analyzing writing corrections' } });
+    expect(find('app-analysis-progress .stage')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Analyzing writing corrections 100%');
+    tick(POLL_MS); answer(call('result'), { status: 'ready', result });
   }));
 
   it('no connection while waiting: says so and keeps asking until the result is there', fakeAsync(() => {

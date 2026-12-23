@@ -1,6 +1,6 @@
 <main class="page" aria-labelledby="trial-title">
   <div class="shell" [class.wide]="view() === 'result'">
-    <app-public-brand [homeLink]="view() !== 'waiting'" />
+    <app-public-brand [homeLink]="!sending()" />
 
     @switch (view()) {
       @case ('loading') {
@@ -50,26 +50,9 @@
         </section>
       }
 
-      @case ('waiting') {
-        <section class="card" data-trial-waiting>
-          <h1 id="trial-title" tabindex="-1">We are checking your writing</h1>
-          <ol class="steps">
-            @for (item of steps; track item.id) {
-              <li [class]="stepState(item.id)" [attr.aria-current]="stepState(item.id) === 'now' ? 'step' : null">
-                <span class="dot" aria-hidden="true">{{ stepState(item.id) === 'done' ? '✓' : '' }}</span>
-                {{ item.label }}@if (stepState(item.id) === 'done') { <span class="sr-only">(done)</span> }
-              </li>
-            }
-          </ol>
-          <p role="status" data-trial-wait>
-            This can take a minute.
-            @if (step() === 'mark') { You can close this page and open it again later in this browser. } @else { Please keep this page open. }
-          </p>
-          <p role="status" class="notice" [hidden]="!offline()" data-trial-offline>There is no connection at the moment. We keep trying.</p>
-        </section>
+      @case ('result') {
+        <div><app-free-trial-result [result]="result()" [progress]="progress()" [preview]="preview()" [offline]="offline()" /></div>
       }
-
-      @case ('result') { <div><app-free-trial-result [result]="result()!" /></div> }
 
       @case ('message') {
         <section class="card" data-trial-message>
@@ -85,3 +68,19 @@
     }
   </div>
 </main>
+
+<!-- The real upload's panel while the page is checked and sent (upload-essay-form.html): a modal dialog, everything else inert, Escape does
+     nothing. Then the result page shows the marking's progress, as for a real submission. -->
+<!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+<dialog #blocker class="upload-blocker" aria-labelledby="trial-blocker-title" data-trial-blocker (cancel)="$event.preventDefault()"
+  (close)="blockerClosed()" (keydown)="blockerKeydown($event)">
+  <h2 id="trial-blocker-title" class="upload-blocker__title" tabindex="-1">{{ step() === 'check' ? 'Checking your page' : 'Sending your page' }}</h2>
+  <div class="upload-blocker__bar" role="progressbar" aria-label="Checking and sending your page"><span></span></div>
+  <ol class="upload-blocker__steps">
+    @for (item of steps; track item.id) {
+      <li [attr.aria-current]="stepState(item.id) === 'now' ? 'step' : null" [class.is-done]="stepState(item.id) === 'done'">@if (stepState(item.id) === 'done') {<span aria-hidden="true">✓ </span>}{{ item.label }}@if (stepState(item.id) === 'done') {<span class="sr-only">, done</span>}</li>
+    }
+  </ol>
+  <p class="upload-blocker__status" role="status">{{ step() === 'check' ? 'Checking your page. Please wait.' : 'Sending your page for marking. Please wait.' }}</p>
+  <p class="upload-blocker__hint">Keep this page open until it finishes.</p>
+</dialog>
