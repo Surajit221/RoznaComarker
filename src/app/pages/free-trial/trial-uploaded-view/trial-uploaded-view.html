@@ -15,16 +15,16 @@
       <app-correction-overlay [imageUrl]="imageUrl()" [sourceLoading]="loading()" [sourceLoadError]="failed()" (retryRequested)="retry()"
         (mediaStateChange)="media.set($event)" [fileId]="fileId" [page]="page.page" [sourceGeometry]="page.geometry"
         [annotations]="page.annotations" [ocrWords]="page.words" [alt]="'Your uploaded file, page ' + page.page" />
-      @if (page.lock; as lock) {
+      @if (page.lock) {
         @if (media() === 'loaded') {
           <!-- On the picture itself; the overlay's frame can be taller than a short picture. -->
-          <div class="trial-photo-lock" [style.aspect-ratio]="ratio() ?? (page.geometry ? page.geometry.width + ' / ' + page.geometry.height : null)" data-trial-photo-lock>
-            @for (area of lock.areas; track $index) {
-              <div class="trial-photo-blur" aria-hidden="true" data-trial-photo-blur [style.left.%]="area.left" [style.top.%]="area.top"
-                [style.width.%]="area.width" [style.height.%]="area.height"></div>
+          <div #frame class="trial-photo-lock" [style.aspect-ratio]="ratio() ?? (page.geometry ? page.geometry.width + ' / ' + page.geometry.height : null)" data-trial-photo-lock>
+            <!-- One full-width blur with one straight edge, under every checked word, fading in over the gap to the next line. -->
+            @if (blur(); as blur) {
+              <div class="trial-photo-blur" aria-hidden="true" data-trial-photo-blur [style.top]="blur.top" [style.--trial-fade-end]="blur.fadeEnd"></div>
             }
-            @if (lockTextTop() !== null) {
-              <ng-container *ngTemplateOutlet="lockText; context: { $implicit: 'locked-overlay trial-photo-lock-text', top: lockTextTop() }" />
+            @if (lockTextTop(); as top) {
+              <ng-container *ngTemplateOutlet="lockText; context: { $implicit: 'locked-overlay trial-photo-lock-text', top: top }" />
             }
           </div>
         }
@@ -39,7 +39,7 @@
 
 <!-- What is locked, why, and the way to a free account: on the blurred part when it is tall enough, else under the photo. -->
 <ng-template #lockText let-classes let-top="top">
-  <div [class]="classes" [style.top.%]="top" role="group" [attr.aria-label]="lockLabel() + ': not part of the free try'" data-trial-photo-lock-text>
+  <div [class]="classes" [style.top]="top" role="group" [attr.aria-label]="lockLabel() + ': not part of the free try'" data-trial-photo-lock-text>
     <p class="locked-chip"><svg class="locked-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg><span data-locked-label>{{ lockLabel() }}</span></p>
     <p class="locked-reason" data-locked-reason>{{ reason }}</p>
     <a class="locked-action" routerLink="/register">Create a free account</a>

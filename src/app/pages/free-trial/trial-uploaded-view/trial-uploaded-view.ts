@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { CorrectionOverlay, type MediaLoadState } from '../../../components/correction-overlay/correction-overlay';
@@ -14,8 +14,16 @@ import { TRIAL_FILE_ID, trialPhotoPages } from './trial-photo';
  * checked blurred with a lock. The photo comes only with this browser's try key (FreeTrialApi.photo), as a picture in memory that is let go
  * when the page changes or the view closes. When the words could not be placed: the photo without marks, nothing blurred, and a note.
  */
-/** The height (percent of the picture) the lock's chip, sentence and button need to sit on the blurred part without covering a checked word. */
-const MIN_LOCK_TEXT_HEIGHT = 25;
+/**
+ * The room under the lowest checked line when one of its words has a mark: the overlay draws an underline at most 0.18 percent of the
+ * picture under the word (computeUnderlineClearance), 2 px high, 3 px when selected, with a half-pixel halo; a missing-word tick is 5 px
+ * from the word. Without a mark there: 1 px. On a phone the gap between two lines is only a few pixels, so this room is kept small.
+ */
+const UNDERLINE_GAP_PERCENT = 0.18, MARK_ROOM_PX = 6, PLAIN_ROOM_PX = 1;
+/** The shortest fade (px), when the lines have no white gap between them. */
+const MIN_FADE_PX = 4;
+/** The height (px) the lock's chip, sentence and button need on the fully blurred part, also when they wrap on a phone. */
+const MIN_LOCK_TEXT_PX = 168;
 
 @Component({
   selector: 'app-trial-uploaded-view',
@@ -37,14 +45,35 @@ export class TrialUploadedView implements OnDestroy {
   readonly placed = computed(() => this.result().photo?.status === 'ready');
   /** What the lock says: the words that were not checked ("+49 more words locked"), or for a whole page "Page 2". */
   readonly lockLabel = computed(() => this.current()?.lock?.whole ? `Page ${this.current()!.page}` : this.result().words.label ?? '');
-  /** Where the lock's text sits on the picture (percent from the top), or null when the blurred part is too short for it: then under the photo. */
-  readonly lockTextTop = computed(() => {
+  /**
+   * The blur: where it starts (CSS top, under the lowest checked word and its marks) and where its fade ends, for its mask (in the blur's
+   * own height): at the top of the next line, so the fade stays in the gap between the lines.
+   */
+  readonly blur = computed(() => {
     const lock = this.current()?.lock;
     if (!lock) return null;
-    if (lock.whole) return 0;
-    const below = lock.areas[lock.areas.length - 1];
-    return below.height >= MIN_LOCK_TEXT_HEIGHT ? below.top : null;
+    if (lock.whole) return { top: '0px', fadeEnd: '0px' };
+    const extra = lock.marked ? UNDERLINE_GAP_PERCENT : 0, room = lock.marked ? MARK_ROOM_PX : PLAIN_ROOM_PX;
+    const top = lock.top + extra, gap = Math.max(0, lock.fade - extra);
+    return { top: `calc(${top}% + ${room}px)`, fadeEnd: `max(${MIN_FADE_PX}px, calc(${(gap / (100 - top)) * 100}% - ${room}px))` };
   });
+  /** The picture's height on screen (px), measured; null before it is measured. */
+  readonly frameHeight = signal<number | null>(null);
+  /**
+   * Where the lock's text sits on the picture (CSS top), on the fully blurred part under the fade; null when that part is too short for
+   * it (in pixels, as shown at this width): then under the photo; undefined until the picture is measured (shown nowhere, so it never jumps).
+   */
+  readonly lockTextTop = computed((): string | null | undefined => {
+    const lock = this.current()?.lock;
+    if (!lock) return null;
+    if (lock.whole) return '0px';
+    const height = this.frameHeight();
+    if (height === null) return undefined;
+    const start = Math.max(lock.top + lock.fade, lock.top + UNDERLINE_GAP_PERCENT);
+    const room = MARK_ROOM_PX + MIN_FADE_PX;
+    return height * (100 - start) / 100 - room >= MIN_LOCK_TEXT_PX ? `calc(${start}% + ${room}px)` : null;
+  });
+  private readonly frame = viewChild<ElementRef<HTMLElement>>('frame');
 
   readonly imageUrl = signal<string | null>(null);
   readonly loading = signal(false);
@@ -56,6 +85,16 @@ export class TrialUploadedView implements OnDestroy {
 
   constructor() {
     effect(() => { const page = this.current()?.page; if (page) untracked(() => void this.load(page)); });
+    // The picture's height follows the window (resize, zoom, turning a tablet), so the lock's text moves under the photo when it no longer fits.
+    effect(onCleanup => {
+      const element = this.frame()?.nativeElement;
+      if (!element) { this.frameHeight.set(null); return; }
+      // Without ResizeObserver (very old browsers): the lock's text under the photo.
+      if (typeof ResizeObserver === 'undefined') { this.frameHeight.set(0); return; }
+      const observer = new ResizeObserver(entries => this.frameHeight.set(entries[0]?.contentRect.height ?? 0));
+      observer.observe(element);
+      onCleanup(() => observer.disconnect());
+    });
   }
 
   select(index: number): void {

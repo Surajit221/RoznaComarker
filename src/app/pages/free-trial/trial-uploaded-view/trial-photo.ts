@@ -8,13 +8,13 @@ import type { TrialPhotoWord, TrialResult } from '../free-trial-api';
 /** The id the overlay compares between the picture's geometry and the marks: a free try has one file. */
 export const TRIAL_FILE_ID = 'trial';
 
-/** A rectangle in percent of the picture. */
-export interface PhotoArea { left: number; top: number; width: number; height: number; }
 /**
- * What is blurred on one page: the rest of the line after the last checked word and everything below it, or the whole page (a page after
- * the checked part). Null: nothing (every word was checked, or the words could not be placed on the picture).
+ * What is blurred on one page: the full width of the picture from `top` (percent of its height, under every checked word) to the bottom,
+ * fading in over `fade` percent (the usual gap between two lines), or the whole page (a page after the checked part). `marked`: a word of
+ * the lowest checked line has a mark, whose underline needs room under the word. Null: nothing (every word was checked, or the words could
+ * not be placed on the picture).
  */
-export interface PhotoLock { areas: PhotoArea[]; whole: boolean; }
+export interface PhotoLock { top: number; fade: number; marked: boolean; whole: boolean; }
 export interface TrialPhotoPageView {
   page: number;
   words: OcrWord[];
@@ -27,22 +27,41 @@ export interface TrialPhotoPageView {
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 const separator = (text: string): OcrWord['separatorBefore'] => /\n[^\S\n]*\n/u.test(text) ? '\n\n' : text.includes('\n') ? '\n' : text ? ' ' : '';
 
+const median = (values: number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b), middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
+
 /**
- * The words after the last placed word are not checked: blur the rest of its line (a little higher and lower than the word) and all below.
- * Never a checked word: handwriting boxes can be taller than the line spacing, so the rest of the line starts under every checked word of
- * an earlier line that reaches over it.
+ * The usual white gap between two lines of the writing, in percent of the picture's height: boxes whose middles are close are one row.
+ * 0 when there is none (one row, or handwriting boxes that reach into the next line). Never more than one and a half words' height.
  */
-function lockAfter(word: TrialPhotoWord, last: boolean, shown: readonly TrialPhotoWord[]): PhotoLock | null {
-  const box = word.bbox;
-  if (!box) return null;
-  const left = clamp(box.x + box.w + 0.3), lineBottom = clamp(box.y + box.h * 1.35);
-  const above = shown.flatMap(item => item.bbox && item !== word && item.bbox.y + item.bbox.h / 2 < box.y && item.bbox.x + item.bbox.w > left ? [item.bbox.y + item.bbox.h] : []);
-  const lineTop = clamp(Math.max(box.y - box.h * 0.35, ...above));
-  const areas: PhotoArea[] = [];
-  // When the last checked word has no position, the blur starts below the line of the last word that has one: nothing checked is hidden.
-  if (last && left < 100 && lineTop < lineBottom) areas.push({ left, top: lineTop, width: 100 - left, height: lineBottom - lineTop });
-  if (lineBottom < 100) areas.push({ left: 0, top: lineBottom, width: 100, height: 100 - lineBottom });
-  return areas.length ? { areas, whole: false } : null;
+function lineGap(boxes: readonly OcrBBox[]): number {
+  const height = median(boxes.map(box => box.h));
+  const rows: { top: number; bottom: number; middle: number }[] = [];
+  for (const box of [...boxes].sort((a, b) => (a.y + a.h / 2) - (b.y + b.h / 2))) {
+    const middle = box.y + box.h / 2, row = rows.at(-1);
+    if (row && middle - row.middle <= height * 0.6) { row.top = Math.min(row.top, box.y); row.bottom = Math.max(row.bottom, box.y + box.h); }
+    else rows.push({ top: box.y, bottom: box.y + box.h, middle });
+  }
+  const gaps = rows.slice(1).map((row, index) => row.top - rows[index].bottom).filter(gap => gap > 0);
+  return gaps.length ? Math.min(height * 1.5, median(gaps)) : 0;
+}
+
+/**
+ * The words after the last placed word are not checked: blur the full width under the lowest checked word of the page, so no checked
+ * word (a tilted line, a note in the margin, a box taller than the line spacing), and none of its underlines or badges, is ever under
+ * the blur. The rest of the last checked line stays clear. One straight edge; the blur fades in over the gap to the next line.
+ */
+function lockBelow(shown: readonly TrialPhotoWord[], marks: readonly FeedbackAnnotation[]): PhotoLock | null {
+  const boxes = shown.flatMap(word => (word.bbox ? [word.bbox] : []));
+  if (!boxes.length) return null;
+  const top = clamp(Math.max(...boxes.map(box => box.y + box.h)));
+  if (top >= 100) return null;
+  // A mark on the lowest line (a word ending less than half a word's height above the edge) draws its underline under the edge.
+  const marked = new Set(marks.flatMap(mark => mark.wordIds ?? [])), height = median(boxes.map(box => box.h));
+  const low = shown.some(word => word.bbox && marked.has(word.id) && word.bbox.y + word.bbox.h >= top - height / 2);
+  return { top, fade: Math.min(lineGap(boxes), 100 - top), marked: low, whole: false };
 }
 
 /** The marks on the photo, page by page, from the shown words and the corrections that name them. Nothing else is read. */
@@ -53,7 +72,7 @@ export function trialPhotoPages(result: TrialResult): TrialPhotoPageView[] {
   const lastWord = photo.words.at(-1);
   const corrections = result.correctionsAvailable ? result.corrections : [];
   return photo.pages.map(({ page, width, height, locked }) => {
-    if (locked) return { page, words: [], annotations: [], geometry: null, lock: { areas: [{ left: 0, top: 0, width: 100, height: 100 }], whole: true } };
+    if (locked) return { page, words: [], annotations: [], geometry: null, lock: { top: 0, fade: 0, marked: false, whole: true } };
     const own = photo.words.filter(word => word.page === page);
     const ids = new Set(own.map(word => word.id));
     const words: OcrWord[] = own.map(word => ({ id: word.id, text: word.text, bbox: word.bbox as OcrBBox | null, separatorBefore: separator(word.separatorBefore) }));
@@ -63,11 +82,7 @@ export function trialPhotoPages(result: TrialResult): TrialPhotoPageView[] {
         symbol: item.symbol ?? '', category: item.category, group: item.category ?? '', color: '#FF0000', message: item.message || item.symbolLabel || '',
         suggestedText: item.suggestedText ?? '', quotedText: item.quotedText, startChar: item.startChar, endChar: item.endChar }] : [];
     }), DEFAULT_CORRECTION_LEGEND);
-    let lock: PhotoLock | null = null;
-    if (placed && moreWords && lastWord?.page === page) {
-      const anchor = [...own].reverse().find(word => word.bbox);
-      lock = anchor ? lockAfter(anchor, anchor === lastWord, own) : null;
-    }
+    const lock = placed && moreWords && lastWord?.page === page ? lockBelow(own, annotations) : null;
     const geometry: AnnotationImageGeometry | null = width && height ? { version: 1, fileId: TRIAL_FILE_ID, pageNumber: page, width, height,
       orientation: 1, coordinateSpace: 'display-image', ambiguous: false } : null;
     return { page, words, annotations, geometry, lock };
