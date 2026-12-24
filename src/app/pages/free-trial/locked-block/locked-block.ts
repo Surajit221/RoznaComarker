@@ -1,8 +1,11 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-/** The one sentence every lock says. Nothing here may say that an account unlocks THIS result: it does not (Terms: not moved into an account). */
-export const LOCK_REASON = 'Not part of the free try';
+/**
+ * The one sentence every lock says, visible and in each lock's screen-reader label (the client's wording, 2026-12). The Terms (tnc-page)
+ * still say that a free try's result is not moved into an account: the two must agree before this is released.
+ */
+export const LOCK_REASON = 'Create an account to view the full feedback';
 
 /**
  * A part of the free result that is not part of the free try. The projected content is a FIXED placeholder (the same for every visitor,

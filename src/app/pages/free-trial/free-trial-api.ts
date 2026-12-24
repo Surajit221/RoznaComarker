@@ -26,11 +26,15 @@ export interface TrialPhotoWord { id: string; page: number; text: string; bbox: 
 export interface TrialPhotoPage { page: number; width?: number | null; height?: number | null; locked: boolean; }
 /** The visitor's own photo with the shown words; "unavailable" when no word could be placed (then there are no marks on it). */
 export interface TrialPhoto { status: 'ready' | 'unavailable'; pages: TrialPhotoPage[]; words: TrialPhotoWord[]; }
+/** The one part of the AI-assisted Evaluation a guest sees: this try's Grammar row, as stored, and how many shown words it is based on. */
+export interface TrialEvaluation { grammar: { score: number; maxScore: number; comment: string }; words: number; }
 export interface TrialResult {
   text: string;
   corrections: TrialCorrection[];
   correctionsAvailable: boolean;
   words: { total: number; shown: number; locked: number; label: string | null };
+  /** Null (evaluation not finished, grammar scoring off) or not sent by an older server: every row stays locked. */
+  evaluation?: TrialEvaluation | null;
   /** Not sent by an older server: then the result opens on the transcribed text only. */
   photo?: TrialPhoto;
 }

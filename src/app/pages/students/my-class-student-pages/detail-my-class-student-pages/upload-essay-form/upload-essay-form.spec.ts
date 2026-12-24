@@ -311,4 +311,85 @@ describe('UploadEssayForm', () => {
     expect(fixture.nativeElement.querySelector('li.failed')).toBeNull();
   });
 
+  describe('"Take photo" (the teacher\'s "Upload student work" only)', () => {
+    const button = () => fixture.nativeElement.querySelector('[data-take-photo]') as HTMLButtonElement | null;
+    const camera = () => fixture.nativeElement.querySelector('input[capture]') as HTMLInputElement | null;
+    const withCamera = (supported = true) => { component.cameraCapture = true; component.cameraSupported = supported; fixture.detectChanges(); };
+    const shoot = (...files: File[]) => {
+      const selection = new DataTransfer();
+      files.forEach(file => selection.items.add(file));
+      const target = { files: selection.files, value: 'C:\\fakepath\\image.jpg' };
+      component.onCameraSelected({ target } as unknown as Event);
+      fixture.detectChanges();
+      return target;
+    };
+    const photo = (name: string, body = name) => new File([body], name, { type: 'image/jpeg' });
+
+    it('is off by default: the student and guest screens have no button and no camera input, even on a phone', () => {
+      component.cameraSupported = true; fixture.detectChanges();
+      expect(button()).toBeNull();
+      expect(camera()).toBeNull();
+    });
+
+    it('is hidden where the browser cannot open a camera (desktop), even when asked for', () => {
+      withCamera(false);
+      expect(button()).toBeNull();
+      expect(camera()).toBeNull();
+    });
+
+    it('opens the rear camera for one photo, from the button press itself', () => {
+      withCamera();
+      expect(button()!.textContent!.trim()).toBe('Take photo');
+      const input = camera()!;
+      expect([input.type, input.accept, input.getAttribute('capture'), input.multiple]).toEqual(['file', 'image/*', 'environment', false]);
+      const open = spyOn(input, 'click');
+      input.value = '';
+      button()!.click();
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds each photo as the next page, through the same steps as a chosen image (crop step, page check)', () => {
+      withCamera();
+      select('first.jpg'); fixture.detectChanges();
+      const target = shoot(photo('image.jpg', 'second page'));
+      shoot(photo('image.jpg', 'a third, longer page'));
+      expect(component.files.map(entry => entry.name)).toEqual(['first.jpg', 'image.jpg', 'image.jpg']);
+      expect(component.files.every(entry => !!entry.preview && entry.original === entry.file)).toBeTrue();
+      expect(target.value).toBe('');
+      // Retake: remove the page and take it again; it comes back as the last page.
+      component.removeFile(new Event('click'), 1);
+      shoot(photo('image.jpg', 'second page again'));
+      expect(component.files.map(entry => entry.size)).toEqual([4, 20, 17]);
+    });
+
+    it('cancelling the camera changes nothing', () => {
+      withCamera();
+      select('first.jpg'); fixture.detectChanges();
+      let emitted = 0;
+      component.filesSelected.subscribe(() => emitted++);
+      const before = [...component.files];
+      shoot();
+      expect(component.files).toEqual(before);
+      expect(emitted).toBe(0);
+      expect(component.validationError).toBeNull();
+    });
+
+    it('keeps the upload rules: a file type the app does not take is refused with the usual message', () => {
+      withCamera();
+      shoot(new File(['heic'], 'IMG_0001.HEIC', { type: 'image/heic' }));
+      expect(component.files).toEqual([]);
+      expect(component.validationError).toContain('Only JPG, PNG, and PDF files are allowed');
+    });
+
+    it('is disabled while the form is disabled or holds the most pages', () => {
+      withCamera();
+      component.disabled = true; fixture.detectChanges();
+      expect(button()!.disabled).toBeTrue();
+      component.disabled = false;
+      component.files = Array.from({ length: component.maxFiles }, (_, index) => ({ file: photo(`${index}.jpg`), name: `${index}.jpg`, size: 1 }));
+      fixture.detectChanges();
+      expect(button()!.disabled).toBeTrue();
+    });
+  });
+
 });

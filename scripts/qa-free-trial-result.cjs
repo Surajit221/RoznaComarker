@@ -37,10 +37,13 @@ const FIRST = result('Last summer I go to the sea with my family. We was very ha
     ['becaus', 'SP', 'MECHANICS', 'because', 'Check the spelling.'], ['very happy', 'WC', 'VOCABULARY', 'delighted', 'Choose a stronger word.']],
   { total: 104, shown: 40, locked: 64, label: '+64 more words locked' },
   // Never sent by the server; here to prove that the page would not show it either.
-  { score: 8787, grade: 'SECRETGRADE', feedback: 'SECRETFEEDBACK', hiddenText: 'SECRETWORDS' });
+  { score: 8787, grade: 'SECRETGRADE', feedback: 'SECRETFEEDBACK', hiddenText: 'SECRETWORDS',
+    // The Grammar row as the server sends it (comment written by the backend's languageComment for 2 issues).
+    evaluation: { grammar: { score: 21.5, maxScore: 25, comment: '2 grammar issues detected. Accuracy is generally controlled, but the recorded patterns should be revised.' }, words: 40 } });
 const SECOND = result('Our school garden have many flowers and the children waters them on monday.',
   [['have', 'SVA', 'GRAMMAR', 'has', 'One garden, one verb.'], ['monday', 'CAP', 'MECHANICS', 'Monday', 'Days start with a capital letter.']],
-  { total: 13, shown: 13, locked: 0, label: null });
+  { total: 13, shown: 13, locked: 0, label: null },
+  { evaluation: { grammar: { score: 23.5, maxScore: 25, comment: '1 grammar issue detected. Overall control is strong, with limited revision needed.' }, words: 13 } });
 const ORDER = ['header', 'info', 'score', 'statistics', 'legend', 'text', 'feedback', 'strengths', 'evaluation', 'studio', 'next'];
 const UPLOADED_ORDER = ['header', 'info', 'uploaded', 'evaluation', 'studio', 'next'];
 
@@ -51,15 +54,16 @@ const HAND_PAGE_TWO = 'My mother bought small presents for our grandparents. I h
 const HAND_MARKS = [['go', 'T', 'GRAMMAR', 'went', 'Use the past tense for a finished time.'], ['was', 'AGR', 'GRAMMAR', 'were', 'Use "were" with "we".'],
   ['very happy', 'WC', 'VOCABULARY', 'delighted', 'Choose a stronger word.'], ['becaus', 'SP', 'MECHANICS', 'because', 'Check the spelling.'], ['swim', 'T', 'GRAMMAR', 'swam', 'Use the past tense.']];
 const PAGE = { width: 1100, height: 1420 };
-function handPage(text, title) {
-  const words = text.split(' ').map((word, index) => `<span data-word="${index}">${word}</span>`).join(' ');
+/** `tilt`: the writing turned by that many degrees (lines that slope, as on a photo taken at an angle), with every fourth word larger. */
+function handPage(text, title, tilt = 0) {
+  const words = text.split(' ').map((word, index) => `<span data-word="${index}"${tilt && index % 4 === 3 ? ' style="font-size:48px"' : ''}>${word}</span>`).join(' ');
   return `<!DOCTYPE html><html><head><style>body{margin:0;background:#fff}
     #page{width:${PAGE.width}px;height:${PAGE.height}px;box-sizing:border-box;padding:150px 90px 0 150px;position:relative;
       background:#fdfcf7 repeating-linear-gradient(#fdfcf7 0 63px,#9cc3e6 63px 65px);background-position:0 120px;
       font-family:'Segoe Print','Ink Free','Comic Sans MS',cursive;font-size:40px;line-height:65px;color:#1e3a8a;letter-spacing:.5px}
     #page::before{content:'';position:absolute;left:120px;top:0;bottom:0;width:2px;background:#f2a1a1}
     #title{position:absolute;top:52px;left:150px;font-size:44px}</style></head>
-    <body><div id="page">${title ? `<div id="title">${title}</div>` : ''}${words}</div></body></html>`;
+    <body><div id="page">${title ? `<div id="title">${title}</div>` : ''}${tilt ? `<div style="transform:rotate(${tilt}deg);transform-origin:0 0">${words}</div>` : words}</div></body></html>`;
 }
 /** Draws the two invented pages; returns their pictures and each word's box in percent of its page, as the server stores them. */
 async function drawPages(browser) {
@@ -68,8 +72,8 @@ async function drawPages(browser) {
     await page.setViewport(PAGE);
     await page.setRequestInterception(true);
     page.on('request', request => (request.url().startsWith('data:') || request.url() === 'about:blank' ? request.continue() : request.abort()));
-    const draw = async (text, title, type) => {
-      await page.setContent(handPage(text, title), { waitUntil: 'load' });
+    const draw = async (text, title, type, tilt = 0) => {
+      await page.setContent(handPage(text, title, tilt), { waitUntil: 'load' });
       await page.evaluate(() => document.fonts.ready);
       const boxes = await page.evaluate(() => {
         const frame = document.getElementById('page').getBoundingClientRect();
@@ -78,16 +82,17 @@ async function drawPages(browser) {
       });
       return { boxes, bytes: await (await page.$('#page')).screenshot({ type, ...(type === 'jpeg' ? { quality: 85 } : {}) }) };
     };
-    return { one: await draw(`${HAND_SHOWN} ${HAND_LOCKED}`, 'My summer holiday', 'png'), two: await draw(HAND_PAGE_TWO, '', 'jpeg') };
+    return { one: await draw(`${HAND_SHOWN} ${HAND_LOCKED}`, 'My summer holiday', 'png'), two: await draw(HAND_PAGE_TWO, '', 'jpeg'),
+      tilted: await draw(`${HAND_SHOWN} ${HAND_LOCKED}`, 'My summer holiday', 'png', 2.5) };
   } finally { await page.close(); }
 }
 /** The result the server sends for that page: the shown words only, with their boxes (or none), and each mark's words. */
-function photoResult(boxes, { pages = 1, placed = true } = {}) {
+function photoResult(boxes, { pages = 1, placed = true, marks = HAND_MARKS } = {}) {
   const shown = HAND_SHOWN.split(' ');
   let at = 0;
   const words = shown.map((text, index) => { const start = HAND_SHOWN.indexOf(text, at); at = start + text.length;
     return { id: `w${index + 1}`, page: 1, text, start, bbox: placed ? boxes[index] : null, separatorBefore: index ? ' ' : '' }; });
-  const corrections = HAND_MARKS.map(([quotedText, symbol, category, suggestedText, message]) => {
+  const corrections = marks.map(([quotedText, symbol, category, suggestedText, message]) => {
     const startChar = HAND_SHOWN.indexOf(quotedText), endChar = startChar + quotedText.length;
     return { symbol, category, quotedText, suggestedText, message, startChar, endChar,
       wordIds: words.filter(word => word.start < endChar && word.start + word.text.length > startChar).map(word => word.id) };
@@ -149,7 +154,8 @@ async function main() {
       const visible = element => { const box = element.getBoundingClientRect(), style = getComputedStyle(element); return box.width > 0 && box.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'; };
       const walker = document.createTreeWalker(document.querySelector('app-free-trial'), NodeFilter.SHOW_TEXT);
       let unlocked = '';
-      while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('[data-locked-placeholder]')) unlocked += ` ${walker.currentNode.nodeValue}`;
+      while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('[data-locked-placeholder], [data-trial-grammar]')) unlocked += ` ${walker.currentNode.nodeValue}`;
+      const card = document.querySelector('[data-trial-grammar]');
       const locks = [...document.querySelectorAll('[data-locked-placeholder]')];
       const blurred = [...document.querySelectorAll('app-free-trial *')].filter(element => getComputedStyle(element).filter.includes('blur'));
       return {
@@ -175,10 +181,20 @@ async function main() {
         statistics: [...document.querySelectorAll('[data-statistic]')].map(row => `${row.getAttribute('data-statistic')}=${row.querySelector('[data-statistic-value]').textContent.trim()}`),
         notShown: /Teacher Comments|Similarity|Uploaded File|Class:/.test(document.querySelector('app-free-trial').textContent),
         wording: /\bunlock|upgrade|\bbuy/i.test(document.querySelector('app-free-trial').innerText),
+        grammar: card && { text: card.innerText.replace(/\s+/g, ' ').trim(), visible: visible(card), locked: Boolean(card.closest('app-locked-block')),
+          blurred: getComputedStyle(card).filter.includes('blur'), inside: (({ left, right }) => left >= 0 && right <= innerWidth)(card.getBoundingClientRect()),
+          wide: [...card.querySelectorAll('*')].filter(element => element.scrollWidth > element.clientWidth + 1).map(element => element.className),
+          badge: [getComputedStyle(card.querySelector('.score-badge')).backgroundColor, ...[...card.querySelectorAll('.score-badge span')].map(span => getComputedStyle(span).color)] },
+        lockedRows: [...document.querySelectorAll('[data-trial-section="evaluation"] app-locked-block [data-locked-placeholder] p.text-xl')].map(row => row.textContent.trim()),
       };
     });
     check(`${width} the parts of the real result page, in its order`, JSON.stringify(facts.order) === JSON.stringify(ORDER), facts.order);
-    check(`${width} no score, no feedback, no hidden words anywhere in the page; no number outside the shown corrections`,
+    check(`${width} the Grammar card: shown as sent, not blurred or locked, said to be based on the 40 shown words, inside the screen`,
+      facts.grammar && facts.grammar.text === 'Based only on the preview: the 40 words checked above. Grammar 21.5 / 25 2 grammar issues detected. Accuracy is generally controlled, but the recorded patterns should be revised.'
+      && facts.grammar.visible && !facts.grammar.locked && !facts.grammar.blurred && facts.grammar.inside && facts.grammar.wide.length === 0, facts.grammar);
+    check(`${width} the Grammar score badge as on the real page: white on teal`, facts.grammar && facts.grammar.badge.join('|') === 'rgb(0, 128, 129)|rgb(255, 255, 255)|rgb(255, 255, 255)', facts.grammar && facts.grammar.badge);
+    check(`${width} every other rubric row stays locked`, JSON.stringify(facts.lockedRows) === JSON.stringify(['Vocabulary', 'Organization & Structure', 'Content & Task Achievement', 'Spelling & Punctuation']), facts.lockedRows);
+    check(`${width} no score, no feedback, no hidden words anywhere in the page; no number outside the shown corrections and the Grammar card`,
       !/8787|SECRET/.test(html) && !/\b\d+\s*(%|\/\s*\d+)/.test(facts.unlocked), facts.unlocked.slice(0, 300));
     check(`${width} every locked part is blurred, hidden from screen readers and inert; nothing else is blurred`,
       facts.locks.length === 8 && facts.locks.every(Boolean) && facts.blurredOutside.length === 0, { locks: facts.locks, outside: facts.blurredOutside });
@@ -215,6 +231,7 @@ async function main() {
     await new Promise(done => setTimeout(done, 1200));
     const evaluation = await page.$eval('[data-trial-section="evaluation"]', section => Math.round(section.getBoundingClientRect().top));
     check(`${width} "View AI-assisted Evaluation" goes to the evaluation`, evaluation >= -2 && evaluation < 120 && await page.evaluate(() => document.activeElement.id === 'trial-evaluation-title'), evaluation);
+    await (await page.$('[data-trial-section="evaluation"]')).screenshot({ path: path.join(outDir, `result-evaluation-${width}.png`) });
 
     // Download Feedback PDF: a dialog, no file, no call.
     await page.evaluate(() => scrollTo(0, 0));
@@ -269,7 +286,10 @@ async function main() {
       image: rect(image), natural: [image.naturalWidth, image.naturalHeight],
       markers: [...document.querySelectorAll('app-trial-uploaded-view .correction-overlay__marker')].map(marker => ({ symbol: marker.textContent.trim(), ...rect(marker) })),
       blur: [...document.querySelectorAll('[data-trial-photo-blur]')].map(element => ({ ...rect(element), hidden: element.getAttribute('aria-hidden') === 'true',
-        filter: getComputedStyle(element).backdropFilter || getComputedStyle(element).getPropertyValue('-webkit-backdrop-filter') })),
+        filter: getComputedStyle(element).backdropFilter || getComputedStyle(element).getPropertyValue('-webkit-backdrop-filter'),
+        mask: getComputedStyle(element).maskImage || getComputedStyle(element).getPropertyValue('-webkit-mask-image') })),
+      strokes: [...document.querySelectorAll('app-trial-uploaded-view .correction-overlay__underline, app-trial-uploaded-view .correction-overlay__semantic-rail')]
+        .map(element => ({ ...rect(element), color: getComputedStyle(element).backgroundColor })),
       lockText: text && { ...rect(text), onPhoto: Boolean(text.closest('[data-trial-photo-lock]')), label: text.getAttribute('aria-label'),
         chip: text.querySelector('[data-locked-label]').textContent.trim(), link: text.querySelector('a').getAttribute('href') },
       note: document.querySelector('[data-trial-photo-note]')?.textContent.trim() ?? null,
@@ -280,6 +300,36 @@ async function main() {
       count,
     };
   }, shownCount);
+
+  /**
+   * The part that was not checked: one blur, the full width of the picture, from one straight edge to the bottom, fading in; no checked
+   * word or badge is under it or under its fade (in px of the page); an underline or bracket that reaches into it is drawn sharp above it
+   * (its middle pixel on screen has its own colour); hidden from screen readers.
+   */
+  async function blurChecks(name, facts, answer, page) {
+    const [blur] = facts.blur;
+    check(`${name}: one blur over the full width, from one straight edge to the bottom of the picture, fading in, hidden from screen readers`,
+      facts.blur.length === 1 && blur.hidden && /blur/.test(blur.filter) && /^linear-gradient\(rgba\(0, 0, 0, 0\), rgb\(0, 0, 0\) .+\)$/.test(blur.mask)
+      && Math.abs(blur.left - facts.image.left) <= 1 && Math.abs(blur.right - facts.image.right) <= 1 && Math.abs(blur.bottom - facts.image.bottom) <= 1, { blur: facts.blur, image: facts.image });
+    // Each box against each blurred element (its fade included), in px of the page.
+    const under = box => facts.blur.some(area => box.left < area.right - 0.5 && box.right > area.left + 0.5 && box.top < area.bottom - 0.5 && box.bottom > area.top + 0.5);
+    const covered = answer.photo.words.filter(item => item.bbox && under({ left: facts.image.left + item.bbox.x / 100 * facts.image.width, right: facts.image.left + (item.bbox.x + item.bbox.w) / 100 * facts.image.width,
+      top: facts.image.top + item.bbox.y / 100 * facts.image.height, bottom: facts.image.top + (item.bbox.y + item.bbox.h) / 100 * facts.image.height })).map(item => item.text);
+    check(`${name}: no checked word is under the blur or its fade`, covered.length === 0, { covered, blur: facts.blur.map(area => [area.left, area.top]) });
+    const badges = facts.markers.filter(under);
+    check(`${name}: no badge is under the blur or its fade`, facts.markers.length > 0 && badges.length === 0, { badges, blur: facts.blur.map(area => [area.left, area.top]) });
+    const reaching = facts.strokes.filter(under), blurred = [];
+    for (const stroke of reaching) {
+      const x = Math.floor((stroke.left + stroke.right) / 2), y = Math.floor((stroke.top + stroke.bottom) / 2);
+      const shot = await page.screenshot({ encoding: 'base64', clip: { x, y, width: 1, height: 1 } });
+      const seen = await page.evaluate(async data => { const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode();
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1; const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3); }, shot);
+      const own = stroke.color.match(/\d+/g).slice(0, 3).map(Number);
+      if (own.some((value, index) => Math.abs(value - seen[index]) > 40)) blurred.push({ stroke, seen, own });
+    }
+    check(`${name}: every underline or bracket that reaches into the fade is drawn sharp above the blur (${reaching.length} reach into it)`, facts.strokes.length > 0 && blurred.length === 0, blurred);
+  }
 
   async function uploaded(width) {
     const answer = photoResult(drawn.one.boxes);
@@ -305,25 +355,17 @@ async function main() {
       return marker.right >= left - slack && marker.left <= right + slack && marker.bottom >= top - slack && marker.top <= bottom + slack;
     });
     check(`${width} uploaded: every mark is at its words on the picture`, near.every(Boolean), near);
-    const last = answer.photo.words[shownCount - 1].bbox, lastRight = facts.image.left + (last.x + last.w) / 100 * facts.image.width, lastBottom = facts.image.top + (last.y + last.h) / 100 * facts.image.height;
-    const [line, below] = facts.blur;
-    check(`${width} uploaded: the part that was not checked is blurred (the rest of the last line and everything under it), hidden from screen readers`,
-      facts.blur.length === 2 && facts.blur.every(area => area.hidden && /blur/.test(area.filter)) && line.left >= lastRight - 1 && Math.abs(line.right - facts.image.right) <= 1
-      && below.top >= lastBottom - 2 && Math.abs(below.bottom - facts.image.bottom) <= 1 && Math.abs(below.left - facts.image.left) <= 1, { blur: facts.blur, lastRight, lastBottom, image: facts.image });
-    // No checked word is under the blur (handwriting boxes can be taller than the line spacing): each box against each blurred area, in px.
-    const covered = answer.photo.words.filter(item => facts.blur.some(area => {
-      const left = facts.image.left + item.bbox.x / 100 * facts.image.width, top = facts.image.top + item.bbox.y / 100 * facts.image.height;
-      const right = left + item.bbox.w / 100 * facts.image.width, bottom = top + item.bbox.h / 100 * facts.image.height;
-      return left < area.right - 1 && right > area.left + 1 && top < area.bottom - 1 && bottom > area.top + 1;
-    })).map(item => item.text);
-    check(`${width} uploaded: no checked word is under the blur`, covered.length === 0, covered);
-    check(`${width} uploaded: no mark is under the blur`, facts.markers.every(marker => !facts.blur.some(area => marker.left >= area.left && marker.right <= area.right && marker.top >= area.top && marker.bottom <= area.bottom)));
+    await blurChecks(`${width} uploaded`, facts, answer, page);
     check(`${width} uploaded: the lock says what is locked, why, and offers a free account`, facts.lockText && facts.lockText.chip === answer.words.label
-      && facts.lockText.label === `${answer.words.label}: not part of the free try` && facts.lockText.link === '/register', facts.lockText);
+      && facts.lockText.label === `${answer.words.label}: Create an account to view the full feedback` && facts.lockText.link === '/register', facts.lockText);
     check(`${width} uploaded: no score or feedback in the page; no sideways scrolling`, !/8787|SECRET/.test(html) && await overflow(page) <= 0);
+    // This answer has no evaluation (as when it is not finished): no Grammar card, every rubric row locked.
+    check(`${width} uploaded: without an evaluation there is no Grammar card and all five rows stay locked`, await page.evaluate(() => !document.querySelector('[data-trial-grammar]')
+      && [...document.querySelectorAll('[data-trial-section="evaluation"] app-locked-block [data-locked-placeholder] p.text-xl')].length === 5));
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: path.join(outDir, `uploaded-top-${width}.png`) });
     await page.screenshot({ path: path.join(outDir, `uploaded-full-${width}.png`), fullPage: true });
+    await (await page.$('app-trial-uploaded-view')).screenshot({ path: path.join(outDir, `uploaded-photo-${width}.png`) });
 
     // A mark opens its correction from the keyboard.
     await page.focus('app-trial-uploaded-view .correction-overlay__marker'); await page.keyboard.press('Enter');
@@ -364,6 +406,17 @@ async function main() {
     check(`${width} PDF: no sideways scrolling`, await overflow(pdf.page) <= 0);
     await (await pdf.page.$('app-trial-uploaded-view')).screenshot({ path: path.join(outDir, `uploaded-pdf-page-2-${width}.png`) });
     await pdf.close();
+
+    // Writing that slopes, with larger words (a photo taken at an angle): the edge is still one straight line under every checked word.
+    // With a mark on the last checked word too: its underline is under the lowest checked line, right above the edge.
+    const tiltedAnswer = photoResult(drawn.tilted.boxes, { marks: [...HAND_MARKS, ['beach.', 'P', 'MECHANICS', 'beach!', 'Invented mark on the last checked word.']] });
+    const tilted = await open(width, tiltedAnswer, { 1: { type: 'image/png', bytes: drawn.tilted.bytes } });
+    await photoShown(tilted.page); await settle(tilted.page);
+    await tilted.page.waitForFunction(() => document.querySelectorAll('app-trial-uploaded-view .correction-overlay__marker').length > 0
+      && document.querySelector('[data-trial-photo-lock-text]'), { timeout: 20000 }).catch(() => undefined);
+    await blurChecks(`${width} sloping writing`, await layout(tilted.page), tiltedAnswer, tilted.page);
+    await (await tilted.page.$('app-trial-uploaded-view')).screenshot({ path: path.join(outDir, `uploaded-sloping-${width}.png`) });
+    await tilted.close();
 
     // Without word positions: the photo without marks, nothing blurred, and the note.
     const plain = await open(width, photoResult(drawn.one.boxes, { placed: false }), PHOTOS);

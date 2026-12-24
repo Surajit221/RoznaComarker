@@ -6,6 +6,7 @@ import { TeacherStudentPages } from './teacher-student-pages';
 import { TeacherUploadApiService } from '../../../api/teacher-upload-api.service';
 import { ImagePreflightService } from '../../../services/image-preflight.service';
 import { UploadEssayForm } from '../../../pages/students/my-class-student-pages/detail-my-class-student-pages/upload-essay-form/upload-essay-form';
+import { SimilarityNoticeService } from '../../../services/similarity-notice.service';
 
 describe('TeacherStudentPages', () => {
   let fixture: ComponentFixture<TeacherStudentPages>, component: TeacherStudentPages;
@@ -16,7 +17,9 @@ describe('TeacherStudentPages', () => {
     api = jasmine.createSpyObj<TeacherUploadApiService>('TeacherUploadApiService', ['preflight']);
     api.preflight.and.returnValue(of(passed));
     await TestBed.configureTestingModule({ imports: [TeacherStudentPages],
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: TeacherUploadApiService, useValue: api }] }).compileComponents();
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: TeacherUploadApiService, useValue: api },
+        // The form's similarity notice asks the server on its own; not what this spec is about (as in upload-essay-form.spec).
+        { provide: SimilarityNoticeService, useValue: { load: async () => null, markShown: () => undefined, appendTo: () => undefined, shownVersion: null } }] }).compileComponents();
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(TeacherStudentPages);
     component = fixture.componentInstance;
@@ -34,6 +37,13 @@ describe('TeacherStudentPages', () => {
   it('is the student upload screen itself (crop, checks and messages), not a copy', () => {
     expect(fixture.nativeElement.querySelector('app-upload-essay-form')).not.toBeNull();
     expect(component.form).toEqual(jasmine.any(UploadEssayForm));
+  });
+
+  it('asks the screen for "Take photo" (shown where the browser can open a camera)', () => {
+    expect(component.form!.cameraCapture).toBeTrue();
+    component.form!.cameraSupported = true;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-take-photo]')?.textContent?.trim()).toBe('Take photo');
   });
 
   it('sends the student screen\'s page check (basic, then handwriting) to the teacher route for this student only', () => {

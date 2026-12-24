@@ -1,8 +1,10 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AnalysisProgress, type ProcessingProgress } from '../../components/analysis-progress/analysis-progress';
 import { CorrectionStatistics } from '../../components/correction-statistics/correction-statistics';
 import { TokenizedTranscript } from '../../components/submission-details/tokenized-transcript/tokenized-transcript';
+import { assessmentCategoryLabel } from '../../constants/assessment-categories';
 import { categoryTone } from '../../constants/category-palette';
 import type { CodedCorrection } from '../../utils/canonical-result-state.util';
 import type { TrialProgress, TrialResult } from './free-trial-api';
@@ -16,17 +18,19 @@ import { TrialUploadedView } from './trial-uploaded-view/trial-uploaded-view';
 
 /**
  * A finished free try, in the layout of the student's result page. Real: the marked words, the Correction Statistics and the first two
- * feedback cards, all from the shown corrections. Locked: everything else, as fixed placeholders (free-trial-placeholders.ts) behind a
- * LockedBlock: blurred, aria-hidden and inert. The server never sends the score, the feedback or the rest of the text, and nothing here may
- * say that an account or a purchase unlocks THIS result: it does not.
+ * feedback cards, all from the shown corrections, and the Grammar row of the AI-assisted Evaluation (as the server stored it, based on the
+ * shown words only). Locked: everything else, as fixed placeholders (free-trial-placeholders.ts) behind a LockedBlock: blurred, aria-hidden
+ * and inert. The server never sends the overall score, the other rows, the detailed feedback or the rest of the text.
  */
 /** Stands in for the result while it is marked: the computeds below always have one, and the template shows nothing of it. */
 const MARKING: TrialResult = { text: '', corrections: [], correctionsAvailable: false, words: { total: 0, shown: 0, locked: 0, label: null } };
 const PHOTO_TYPES = /^image\/(jpeg|png|webp)$/u;
+/** The rubric row a guest may see (its label as on the real page). */
+const GRAMMAR_ROW = assessmentCategoryLabel('GRAMMAR');
 
 @Component({
   selector: 'app-free-trial-result',
-  imports: [RouterLink, TokenizedTranscript, CorrectionStatistics, LockedBlock, TrialStudioTeaser, TrialPdfDialog, TrialUploadedView, AnalysisProgress],
+  imports: [DecimalPipe, RouterLink, TokenizedTranscript, CorrectionStatistics, LockedBlock, TrialStudioTeaser, TrialPdfDialog, TrialUploadedView, AnalysisProgress],
   templateUrl: './free-trial-result.html',
   styleUrls: [
     '../students/my-class-student-pages/detail-my-class-student-pages/my-submission-page/my-submission-page.css',
@@ -57,7 +61,15 @@ export class FreeTrialResult {
   });
   readonly legendItems = trialLegendItems();
   readonly dash = LOCKED_DASH;
-  readonly rubric = PLACEHOLDER_RUBRIC;
+  /** The Grammar card, only when the server sent a complete one; otherwise every row stays locked. Shown as sent, never computed here. */
+  readonly grammar = computed(() => {
+    const card = this.result()?.evaluation, row = card?.grammar;
+    if (!card || !row || !Number.isFinite(row.score) || !Number.isFinite(row.maxScore) || !(row.maxScore > 0) || row.score < 0 || row.score > row.maxScore
+      || typeof row.comment !== 'string' || !row.comment.trim() || !Number.isInteger(card.words) || card.words < 1) return null;
+    return { label: GRAMMAR_ROW, score: row.score, maxScore: row.maxScore, comment: row.comment, words: card.words };
+  });
+  /** The locked rows: all of them, or all but Grammar while its card is shown. */
+  readonly rubric = computed(() => this.grammar() ? PLACEHOLDER_RUBRIC.filter(row => row !== GRAMMAR_ROW) : PLACEHOLDER_RUBRIC);
   readonly lockedCards = PLACEHOLDER_FEEDBACK_CARDS;
   readonly sentence = PLACEHOLDER_SENTENCE;
 

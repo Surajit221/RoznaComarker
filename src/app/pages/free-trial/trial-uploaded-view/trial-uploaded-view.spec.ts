@@ -74,35 +74,89 @@ describe('TrialUploadedView', () => {
     expect(find('[data-trial-photo-note]')).toBeNull();
   });
 
-  it('blurs the part that was not checked, on the picture itself, with the lock, its reason and a free account', async () => {
+  it('blurs the part that was not checked with one full-width blur under every checked word and its marks, with the lock, its reason and a free account', async () => {
     await show(result());
     // Not before the picture is there: a blurred frame without a picture would say nothing.
     expect(root().querySelectorAll('[data-trial-photo-blur], [data-trial-photo-lock], [data-trial-photo-lock-text]').length).toBe(0);
     await served();
+    // Until the picture is measured, the lock's words are nowhere (neither under the photo nor on it).
+    expect(root().querySelectorAll('[data-trial-photo-lock-text]').length).toBe(fixture.componentInstance.frameHeight() === null ? 0 : 1);
+    await until(() => root().querySelectorAll('.correction-overlay__marker').length > 0 && !!find('[data-trial-photo-lock-text]'), 'the mark and the lock are drawn');
     const blurred = [...root().querySelectorAll<HTMLElement>('[data-trial-photo-blur]')];
-    expect(blurred.length).toBe(2);
-    expect(blurred.every(element => element.getAttribute('aria-hidden') === 'true' && /blur/u.test(getComputedStyle(element).backdropFilter || getComputedStyle(element).getPropertyValue('-webkit-backdrop-filter')))).toBeTrue();
+    expect(blurred.length).toBe(1);
+    const [blur] = blurred, style = getComputedStyle(blur);
+    expect(blur.getAttribute('aria-hidden')).toBe('true');
+    expect(style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter')).toMatch(/blur/u);
+    // It fades in: a mask from transparent to solid. One line of words: no gap to the next line is known, so it fades over 4 px.
+    expect(style.maskImage || style.getPropertyValue('-webkit-mask-image')).toMatch(/^linear-gradient\(rgba\(0, 0, 0, 0\), rgb\(0, 0, 0\) .+\)$/u);
+    expect(blur.style.getPropertyValue('--trial-fade-end')).toBe('max(4px, calc(0% - 1px))');
     // The lock covers the picture exactly: its frame has the picture's shape.
     const image = find('app-correction-overlay img')!.getBoundingClientRect(), lock = find('[data-trial-photo-lock]')!.getBoundingClientRect();
     expect([Math.round(lock.width), Math.round(lock.height)]).toEqual([Math.round(image.width), Math.round(image.height)]);
-    // The checked words stay free: the rest of their line starts right of the last one.
-    const line = blurred[0].getBoundingClientRect();
-    expect(line.left).toBeGreaterThanOrEqual(image.left + image.width * 0.75);
+    // One straight edge across the whole picture, to its bottom, under the lowest checked word and the room of its underline.
+    const area = blur.getBoundingClientRect();
+    expect([Math.round(area.left), Math.round(area.right), Math.round(area.bottom)]).toEqual([Math.round(image.left), Math.round(image.right), Math.round(image.bottom)]);
+    expect(area.top).toBeCloseTo(image.top + image.height * 0.15 + 1, 0);
+    // No badge is under the blur or its fade (badges sit on their word's top edge).
+    const badges = [...root().querySelectorAll<HTMLElement>('.correction-overlay__marker')];
+    expect(badges.length).toBeGreaterThanOrEqual(1);
+    for (const badge of badges) expect(badge.getBoundingClientRect().bottom).toBeLessThanOrEqual(area.top);
+    // The underlines may reach into the start of the fade, but are drawn above the blur: the lock is a layer of the picture's height (z 1,
+    // later in the page than the picture), the underlines and badges higher, in the same stacking context.
+    const underline = find('.correction-overlay__underline')!, lockLayer = find('[data-trial-photo-lock]')!;
+    expect(Number(getComputedStyle(lockLayer).zIndex)).toBe(1);
+    expect(Number(getComputedStyle(underline).zIndex)).toBeGreaterThan(1);
+    expect(Number(getComputedStyle(badges[0]).zIndex)).toBeGreaterThan(1);
+    expect(underline.compareDocumentPosition(lockLayer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    let node: HTMLElement | null = underline.parentElement;
+    while (node && !node.matches('.trial-photo-stage')) {
+      const style = getComputedStyle(node);
+      expect([style.zIndex, style.transform, style.isolation, style.filter, style.opacity]).withContext(node.className).toEqual(['auto', 'none', 'auto', 'none', '1']);
+      node = node.parentElement;
+    }
     const text = find('[data-trial-photo-lock-text]')!;
-    expect(text.getAttribute('aria-label')).toBe('+37 more words locked: not part of the free try');
+    expect(text.getAttribute('aria-label')).toBe('+37 more words locked: Create an account to view the full feedback');
     expect(text.querySelector('[data-locked-label]')!.textContent!.trim()).toBe('+37 more words locked');
-    expect(text.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Not part of the free try');
+    expect(text.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create an account to view the full feedback');
     expect(text.querySelector('a')!.getAttribute('href')).toBe('/register');
-    expect(find('[data-trial-photo-lock] [data-trial-photo-lock-text]')).toBe(text); // on the picture: there is room below the line
+    // On the picture (there is room), on the fully blurred part under the fade; never first under the photo (it would jump).
+    expect(find('[data-trial-photo-lock] [data-trial-photo-lock-text]')).toBe(text);
+    expect(text.getBoundingClientRect().top).toBeCloseTo(image.top + image.height * 0.15 + 5, 0);
+  });
+
+  it('with two lines of words and no mark on the lower one: the blur starts 1 px under it, the fade ends where the next line would start', async () => {
+    await show(result({ photo: { status: 'ready', pages: [{ page: 1, width: 400, height: 500, locked: false }], words: [word(1, 'She', 10), word(2, 'go', 10), word(3, 'home.', 20)] } }));
+    await served();
+    const blur = find('[data-trial-photo-blur]')!;
+    const image = find('app-correction-overlay img')!.getBoundingClientRect(), area = blur.getBoundingClientRect();
+    expect(area.top).toBeCloseTo(image.top + image.height * 0.25 + 1, 0);
+    const fade = /^max\(4px, calc\(([\d.]+)% - 1px\)\)$/u.exec(blur.style.getPropertyValue('--trial-fade-end'));
+    // The gap: 20 - 15 = 5 percent; under the blur's top (25 percent of the picture) 75 percent are left.
+    expect(Number(fade![1])).toBeCloseTo((5 / 75) * 100, 6);
+    // The fade's end, in px of the page: the top of the next line, 30 percent down the picture.
+    expect(area.top + Math.max(4, Number(fade![1]) / 100 * area.height - 1)).toBeCloseTo(image.top + image.height * 0.3, 0);
   });
 
   it('when the last checked line is near the bottom, the lock\'s words go under the photo instead of over the writing', async () => {
     await show(result({ photo: { status: 'ready', pages: [{ page: 1, width: 400, height: 500, locked: false }], words: [word(1, 'She', 86), word(2, 'go', 86), word(3, 'home.', 86)] } }));
     await served();
-    expect(root().querySelectorAll('[data-trial-photo-blur]').length).toBe(2);
+    await until(() => !!find('[data-trial-photo-lock-text]'), 'the lock is drawn');
+    expect(root().querySelectorAll('[data-trial-photo-blur]').length).toBe(1);
     const text = find('[data-trial-photo-lock-text]')!;
     expect(find('[data-trial-photo-lock] [data-trial-photo-lock-text]')).toBeNull();
     expect(text.getBoundingClientRect().top).toBeGreaterThanOrEqual(find('app-correction-overlay img')!.getBoundingClientRect().bottom - 1);
+  });
+
+  it('the lock\'s words follow the picture\'s size on screen: on the blur while they fit, under the photo when the window gets narrower', async () => {
+    // Under the words: 32.5 percent of the picture. 600 px wide: 244 px, room for the lock; 300 px wide: 122 px, too little.
+    await show(result({ photo: { status: 'ready', pages: [{ page: 1, width: 400, height: 500, locked: false }], words: [word(1, 'She', 60), word(2, 'go', 60), word(3, 'home.', 60)] } }));
+    await served();
+    await until(() => !!find('[data-trial-photo-lock] [data-trial-photo-lock-text]'), 'the lock on the picture');
+    (fixture.nativeElement as HTMLElement).style.width = '300px';
+    await until(() => !find('[data-trial-photo-lock] [data-trial-photo-lock-text]') && !!find('[data-trial-photo-lock-text]'), 'the lock under the photo');
+    expect(root().querySelectorAll('[data-trial-photo-lock-text]').length).toBe(1);
+    (fixture.nativeElement as HTMLElement).style.width = '600px';
+    await until(() => !!find('[data-trial-photo-lock] [data-trial-photo-lock-text]'), 'the lock back on the picture');
   });
 
   it('a PDF of two pages: Previous and Next page, each picture asked for when its page opens, the last one let go; a page after the checked part is blurred whole', async () => {
@@ -119,7 +173,10 @@ describe('TrialUploadedView', () => {
     expect(revoke).toHaveBeenCalledWith(first);
     expect(nav.querySelector('[role="status"]')!.textContent!.trim()).toBe('Page 2 of 2');
     const blurred = [...root().querySelectorAll<HTMLElement>('[data-trial-photo-blur]')];
-    expect(blurred.map(element => element.style.cssText.replace(/\s+/gu, ''))).toEqual(['left:0%;top:0%;width:100%;height:100%;']);
+    expect(blurred.length).toBe(1);
+    const image = find('app-correction-overlay img')!.getBoundingClientRect(), whole = blurred[0].getBoundingClientRect();
+    expect([whole.left, whole.top, whole.right, whole.bottom].map(Math.round)).toEqual([image.left, image.top, image.right, image.bottom].map(Math.round));
+    expect(blurred[0].style.getPropertyValue('--trial-fade-end')).toBe('0px');
     expect(find('[data-trial-photo-lock-text] [data-locked-label]')!.textContent!.trim()).toBe('Page 2');
     expect(root().querySelectorAll('.correction-overlay__marker').length).toBe(0);
   });

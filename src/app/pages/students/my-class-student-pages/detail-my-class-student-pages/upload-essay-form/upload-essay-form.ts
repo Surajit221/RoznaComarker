@@ -46,6 +46,11 @@ export class UploadEssayForm implements OnDestroy {
   @Output() filesSelected = new EventEmitter<File[]>();
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
   @ViewChild('imageInput') imageInput!: ElementRef<HTMLInputElement>;
+  /** "Take photo" (the rear camera, one photo a time): on for the teacher's "Upload student work" only; student and guest screens stay as they are. */
+  @Input() cameraCapture = false;
+  @ViewChild('cameraInput') cameraInput?: ElementRef<HTMLInputElement>;
+  /** Whether this browser can open the camera from a file input (phones and tablets; not desktop browsers, which ignore `capture`). */
+  cameraSupported = typeof document !== 'undefined' && 'capture' in document.createElement('input');
 
   device = inject(DeviceService);
   private cdr = inject(ChangeDetectorRef);
@@ -92,6 +97,22 @@ export class UploadEssayForm implements OnDestroy {
     // browsers may reject file pickers opened from a later timer callback.
     this.imageInput.nativeElement.value = '';
     this.imageInput.nativeElement.click();
+  }
+
+  /** Opens the camera from the button press itself (a picker opened later, from a timer, may be refused on phones). */
+  openCamera(): void {
+    const input = this.cameraInput?.nativeElement;
+    if (!input || this.disabled || this.destroyed) return;
+    input.value = '';
+    input.click();
+  }
+
+  /** A photo from the camera becomes the next page, through the same steps as a chosen file. Cancelling selects nothing: nothing changes. */
+  onCameraSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const taken = Array.from(input.files || []);
+    if (taken.length) this.processFiles(taken);
+    input.value = '';
   }
 
   openFilePicker(event: Event): void {

@@ -1,6 +1,6 @@
 'use strict';
 // Landing page hero in a production build: the dashboard picture is shown whole, the hero "Get Started" row does not move when
-// "Try for free" appears, and both new "Get Started" links open /login. Widths 360, 768, 1280, 1920 (checked) and 320 (reported only).
+// "Try a Sample" appears, and both new "Get Started" links open /login. Widths 360, 768, 1280, 1920 (checked) and 320 (reported only).
 //   node scripts/qa-landing-hero.cjs <buildDir> <outDir>
 // <buildDir> is dist/rozna-comarker-fe/browser after `npm run build:prod`. Puppeteer comes from QA_MODULES (default ../../backend/node_modules).
 // No real network: every request that is not to this machine is answered here. The Google Fonts request is answered with a local stand-in
@@ -104,8 +104,8 @@ async function main() {
       check(`${width} off: the picture is shown whole`, offAt.hidden <= 0, offAt.hidden);
       check(`${width} on: the picture is shown whole`, after.hidden <= 0, after.hidden);
       check(`${width} off: one row with only Get Started (to /login)`, JSON.stringify(offAt.row?.links) === JSON.stringify([['Get Started', '/login']]), offAt.row);
-      check(`${width} on: the row holds Get Started then Try for free`, JSON.stringify(after.row?.links) === JSON.stringify([['Get Started', '/login'], ['Try for free', '/try']]), after.row);
-      check(`${width} on: nothing moves when Try for free appears`, before.pictureTop === after.pictureTop && before.greenTop === after.greenTop && before.row?.height === after.row?.height,
+      check(`${width} on: the row holds Get Started then Try a Sample`, JSON.stringify(after.row?.links) === JSON.stringify([['Get Started', '/login'], ['Try a Sample', '/try']]), after.row);
+      check(`${width} on: nothing moves when Try a Sample appears`, before.pictureTop === after.pictureTop && before.greenTop === after.greenTop && before.row?.height === after.row?.height,
         { before: [before.pictureTop, before.greenTop, before.row?.height], after: [after.pictureTop, after.greenTop, after.row?.height] });
       check(`${width} off and on: the green section starts at the same place`, offAt.greenTop === after.greenTop, [offAt.greenTop, after.greenTop]);
       const narrow = width < 640, want = narrow ? { padding: 16, gap: 8 } : { padding: 24, gap: 16 };
