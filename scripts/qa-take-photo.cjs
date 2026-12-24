@@ -9,6 +9,12 @@ const fs = require('fs');
 const path = require('path');
 const BACKEND = path.resolve(__dirname, '../../backend');
 const FRONT_PORT = 4411;
+// Nothing real: drop every key-like variable inherited from the shell (names only are looked at), and make the backend's dotenv load
+// nothing, so a backend/.env (real keys) is never read. As in scripts/phone-take-photo.cjs.
+const KEY_LIKE = /KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|MONGO|DATABASE|_URI$|_DSN$|SMTP|MAIL|STRIPE|PAYPAL|OPENAI|OPENROUTER|ANTHROPIC|GEMINI|GOOGLE|FIREBASE|VISION|AWS_|AZURE|SENTRY|WEBHOOK/i;
+for (const name of Object.keys(process.env)) if (KEY_LIKE.test(name)) delete process.env[name];
+const dotenvPath = require.resolve('dotenv', { paths: [BACKEND] });
+require.cache[dotenvPath] = { id: dotenvPath, filename: dotenvPath, loaded: true, exports: { config: () => ({ parsed: {} }), parse: () => ({}) } };
 Object.assign(process.env, { JWT_SECRET: 'take-photo-qa', NODE_ENV: 'test', FRONTEND_URL: `http://localhost:${FRONT_PORT}`,
   UPLOAD_BASE_PATH: `uploads/take-photo-qa-${process.pid}`, SENSITIVE_RATE_LIMIT_MAX: '100000', AUTH_READ_RATE_LIMIT_MAX: '100000', AUTH_WRITE_RATE_LIMIT_MAX: '100000',
   BASELINE_RATE_LIMIT_MAX: '1000000', SSE_TOKEN_RATE_LIMIT_MAX: '100000', COARSE_IP_RATE_LIMIT_MAX: '1000000' });
