@@ -259,6 +259,55 @@ describe('FreeTrialResult', () => {
     expect(second).toEqual(first);
   });
 
+  describe('the Grammar card of the AI-assisted Evaluation', () => {
+    const evaluation = { grammar: { score: 24.5, maxScore: 25, comment: '1 grammar issue detected. Overall control is strong, with limited revision needed.' }, words: 8 };
+    const card = () => section('evaluation').querySelector<HTMLElement>('[data-trial-grammar]');
+    const lockedRows = () => [...section('evaluation').querySelectorAll('app-locked-block [data-locked-placeholder] p.text-xl')].map(row => row.textContent!.trim());
+
+    it('shows the Grammar row as the server sent it, says that it is based on the preview only, and keeps every other row locked', () => {
+      show({ ...result, evaluation });
+      expect(card()!.querySelector('h3')!.textContent!.trim()).toBe('Grammar');
+      expect(words(card()!.querySelector('[data-trial-grammar-score]')!)).toBe('24.5 / 25');
+      expect(card()!.querySelector('[data-trial-grammar-comment]')!.textContent!.trim()).toBe(evaluation.grammar.comment);
+      expect(card()!.querySelector('[data-trial-grammar-scope]')!.textContent!.trim()).toBe('Based only on the preview: the 8 words checked above.');
+      expect(card()!.closest('app-locked-block')).toBeNull();
+      expect(section('evaluation').querySelector('app-locked-block [data-locked-label]')!.textContent!.trim()).toBe('Rubric scores');
+      expect(lockedRows()).toEqual(['Vocabulary', 'Organization & Structure', 'Content & Task Achievement', 'Spelling & Punctuation']);
+      expect(section('evaluation').querySelector('app-locked-block')!.textContent).not.toMatch(/\d/);
+      // Written as on the real page: a whole score with one decimal, the maximum as it is.
+      TestBed.resetTestingModule();
+      show({ ...result, evaluation: { grammar: { ...evaluation.grammar, score: 25 }, words: 1 } });
+      expect(words(card()!.querySelector('[data-trial-grammar-score]')!)).toBe('25.0 / 25');
+      expect(card()!.querySelector('[data-trial-grammar-scope]')!.textContent!.trim()).toBe('Based only on the preview: the 1 word checked above.');
+    });
+
+    for (const [name, value] of [['missing (an older server)', undefined], ['null (not finished, or grammar scoring off)', null],
+      ['above its maximum', { grammar: { ...evaluation.grammar, score: 26 } , words: 8 }], ['without a comment', { grammar: { ...evaluation.grammar, comment: ' ' }, words: 8 }],
+      ['without a maximum', { grammar: { ...evaluation.grammar, maxScore: 0 }, words: 8 }], ['without its words', { grammar: evaluation.grammar, words: 0 }],
+      ['not a number', { grammar: { ...evaluation.grammar, score: '24' }, words: 8 }]] as const) {
+      it(`keeps every row locked when the card is ${name}`, () => {
+        show({ ...result, evaluation: value as TrialResult['evaluation'] });
+        expect(card()).toBeNull();
+        expect(lockedRows()).toEqual(['Grammar', 'Vocabulary', 'Organization & Structure', 'Content & Task Achievement', 'Spelling & Punctuation']);
+        expect(section('evaluation').textContent).not.toMatch(/\d/);
+      });
+    }
+
+    it('shows no other row, score or feedback even if the server sent one by mistake', () => {
+      show({ ...planted, evaluation: { ...evaluation, vocabulary: { score: 8787, maxScore: 20, comment: 'SECRETVOCABULARY' }, overall: 8787 } } as TrialResult);
+      expect(text()).not.toMatch(/8787|SECRET/);
+      expect(lockedRows()).toEqual(['Vocabulary', 'Organization & Structure', 'Content & Task Achievement', 'Spelling & Punctuation']);
+    });
+
+    it('shows no card while the try is marked', () => {
+      TestBed.configureTestingModule({ imports: [FreeTrialResult], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+      fixture = TestBed.createComponent(FreeTrialResult);
+      fixture.detectChanges();
+      expect(card()).toBeNull();
+      expect(lockedRows().length).toBe(5);
+    });
+  });
+
   it('every lock says "Create an account to view the full feedback": seen on each lock with a button, heard on every lock', () => {
     show(result);
     const sentence = 'Create an account to view the full feedback';

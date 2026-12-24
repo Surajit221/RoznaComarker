@@ -37,10 +37,13 @@ const FIRST = result('Last summer I go to the sea with my family. We was very ha
     ['becaus', 'SP', 'MECHANICS', 'because', 'Check the spelling.'], ['very happy', 'WC', 'VOCABULARY', 'delighted', 'Choose a stronger word.']],
   { total: 104, shown: 40, locked: 64, label: '+64 more words locked' },
   // Never sent by the server; here to prove that the page would not show it either.
-  { score: 8787, grade: 'SECRETGRADE', feedback: 'SECRETFEEDBACK', hiddenText: 'SECRETWORDS' });
+  { score: 8787, grade: 'SECRETGRADE', feedback: 'SECRETFEEDBACK', hiddenText: 'SECRETWORDS',
+    // The Grammar row as the server sends it (comment written by the backend's languageComment for 2 issues).
+    evaluation: { grammar: { score: 21.5, maxScore: 25, comment: '2 grammar issues detected. Accuracy is generally controlled, but the recorded patterns should be revised.' }, words: 40 } });
 const SECOND = result('Our school garden have many flowers and the children waters them on monday.',
   [['have', 'SVA', 'GRAMMAR', 'has', 'One garden, one verb.'], ['monday', 'CAP', 'MECHANICS', 'Monday', 'Days start with a capital letter.']],
-  { total: 13, shown: 13, locked: 0, label: null });
+  { total: 13, shown: 13, locked: 0, label: null },
+  { evaluation: { grammar: { score: 23.5, maxScore: 25, comment: '1 grammar issue detected. Overall control is strong, with limited revision needed.' }, words: 13 } });
 const ORDER = ['header', 'info', 'score', 'statistics', 'legend', 'text', 'feedback', 'strengths', 'evaluation', 'studio', 'next'];
 const UPLOADED_ORDER = ['header', 'info', 'uploaded', 'evaluation', 'studio', 'next'];
 
@@ -151,7 +154,8 @@ async function main() {
       const visible = element => { const box = element.getBoundingClientRect(), style = getComputedStyle(element); return box.width > 0 && box.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'; };
       const walker = document.createTreeWalker(document.querySelector('app-free-trial'), NodeFilter.SHOW_TEXT);
       let unlocked = '';
-      while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('[data-locked-placeholder]')) unlocked += ` ${walker.currentNode.nodeValue}`;
+      while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('[data-locked-placeholder], [data-trial-grammar]')) unlocked += ` ${walker.currentNode.nodeValue}`;
+      const card = document.querySelector('[data-trial-grammar]');
       const locks = [...document.querySelectorAll('[data-locked-placeholder]')];
       const blurred = [...document.querySelectorAll('app-free-trial *')].filter(element => getComputedStyle(element).filter.includes('blur'));
       return {
@@ -177,10 +181,20 @@ async function main() {
         statistics: [...document.querySelectorAll('[data-statistic]')].map(row => `${row.getAttribute('data-statistic')}=${row.querySelector('[data-statistic-value]').textContent.trim()}`),
         notShown: /Teacher Comments|Similarity|Uploaded File|Class:/.test(document.querySelector('app-free-trial').textContent),
         wording: /\bunlock|upgrade|\bbuy/i.test(document.querySelector('app-free-trial').innerText),
+        grammar: card && { text: card.innerText.replace(/\s+/g, ' ').trim(), visible: visible(card), locked: Boolean(card.closest('app-locked-block')),
+          blurred: getComputedStyle(card).filter.includes('blur'), inside: (({ left, right }) => left >= 0 && right <= innerWidth)(card.getBoundingClientRect()),
+          wide: [...card.querySelectorAll('*')].filter(element => element.scrollWidth > element.clientWidth + 1).map(element => element.className),
+          badge: [getComputedStyle(card.querySelector('.score-badge')).backgroundColor, ...[...card.querySelectorAll('.score-badge span')].map(span => getComputedStyle(span).color)] },
+        lockedRows: [...document.querySelectorAll('[data-trial-section="evaluation"] app-locked-block [data-locked-placeholder] p.text-xl')].map(row => row.textContent.trim()),
       };
     });
     check(`${width} the parts of the real result page, in its order`, JSON.stringify(facts.order) === JSON.stringify(ORDER), facts.order);
-    check(`${width} no score, no feedback, no hidden words anywhere in the page; no number outside the shown corrections`,
+    check(`${width} the Grammar card: shown as sent, not blurred or locked, said to be based on the 40 shown words, inside the screen`,
+      facts.grammar && facts.grammar.text === 'Based only on the preview: the 40 words checked above. Grammar 21.5 / 25 2 grammar issues detected. Accuracy is generally controlled, but the recorded patterns should be revised.'
+      && facts.grammar.visible && !facts.grammar.locked && !facts.grammar.blurred && facts.grammar.inside && facts.grammar.wide.length === 0, facts.grammar);
+    check(`${width} the Grammar score badge as on the real page: white on teal`, facts.grammar && facts.grammar.badge.join('|') === 'rgb(0, 128, 129)|rgb(255, 255, 255)|rgb(255, 255, 255)', facts.grammar && facts.grammar.badge);
+    check(`${width} every other rubric row stays locked`, JSON.stringify(facts.lockedRows) === JSON.stringify(['Vocabulary', 'Organization & Structure', 'Content & Task Achievement', 'Spelling & Punctuation']), facts.lockedRows);
+    check(`${width} no score, no feedback, no hidden words anywhere in the page; no number outside the shown corrections and the Grammar card`,
       !/8787|SECRET/.test(html) && !/\b\d+\s*(%|\/\s*\d+)/.test(facts.unlocked), facts.unlocked.slice(0, 300));
     check(`${width} every locked part is blurred, hidden from screen readers and inert; nothing else is blurred`,
       facts.locks.length === 8 && facts.locks.every(Boolean) && facts.blurredOutside.length === 0, { locks: facts.locks, outside: facts.blurredOutside });
@@ -217,6 +231,7 @@ async function main() {
     await new Promise(done => setTimeout(done, 1200));
     const evaluation = await page.$eval('[data-trial-section="evaluation"]', section => Math.round(section.getBoundingClientRect().top));
     check(`${width} "View AI-assisted Evaluation" goes to the evaluation`, evaluation >= -2 && evaluation < 120 && await page.evaluate(() => document.activeElement.id === 'trial-evaluation-title'), evaluation);
+    await (await page.$('[data-trial-section="evaluation"]')).screenshot({ path: path.join(outDir, `result-evaluation-${width}.png`) });
 
     // Download Feedback PDF: a dialog, no file, no call.
     await page.evaluate(() => scrollTo(0, 0));
@@ -344,6 +359,9 @@ async function main() {
     check(`${width} uploaded: the lock says what is locked, why, and offers a free account`, facts.lockText && facts.lockText.chip === answer.words.label
       && facts.lockText.label === `${answer.words.label}: Create an account to view the full feedback` && facts.lockText.link === '/register', facts.lockText);
     check(`${width} uploaded: no score or feedback in the page; no sideways scrolling`, !/8787|SECRET/.test(html) && await overflow(page) <= 0);
+    // This answer has no evaluation (as when it is not finished): no Grammar card, every rubric row locked.
+    check(`${width} uploaded: without an evaluation there is no Grammar card and all five rows stay locked`, await page.evaluate(() => !document.querySelector('[data-trial-grammar]')
+      && [...document.querySelectorAll('[data-trial-section="evaluation"] app-locked-block [data-locked-placeholder] p.text-xl')].length === 5));
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: path.join(outDir, `uploaded-top-${width}.png`) });
     await page.screenshot({ path: path.join(outDir, `uploaded-full-${width}.png`), fullPage: true });
