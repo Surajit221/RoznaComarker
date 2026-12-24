@@ -115,9 +115,9 @@ describe('TrialUploadedView', () => {
       node = node.parentElement;
     }
     const text = find('[data-trial-photo-lock-text]')!;
-    expect(text.getAttribute('aria-label')).toBe('+37 more words locked: not part of the free try');
+    expect(text.getAttribute('aria-label')).toBe('+37 more words locked: Create an account to view the full feedback');
     expect(text.querySelector('[data-locked-label]')!.textContent!.trim()).toBe('+37 more words locked');
-    expect(text.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Not part of the free try');
+    expect(text.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create an account to view the full feedback');
     expect(text.querySelector('a')!.getAttribute('href')).toBe('/register');
     // On the picture (there is room), on the fully blurred part under the fade; never first under the photo (it would jump).
     expect(find('[data-trial-photo-lock] [data-trial-photo-lock-text]')).toBe(text);

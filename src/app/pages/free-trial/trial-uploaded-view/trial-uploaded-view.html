@@ -39,7 +39,7 @@
 
 <!-- What is locked, why, and the way to a free account: on the blurred part when it is tall enough, else under the photo. -->
 <ng-template #lockText let-classes let-top="top">
-  <div [class]="classes" [style.top]="top" role="group" [attr.aria-label]="lockLabel() + ': not part of the free try'" data-trial-photo-lock-text>
+  <div [class]="classes" [style.top]="top" role="group" [attr.aria-label]="lockLabel() + ': ' + reason" data-trial-photo-lock-text>
     <p class="locked-chip"><svg class="locked-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg><span data-locked-label>{{ lockLabel() }}</span></p>
     <p class="locked-reason" data-locked-reason>{{ reason }}</p>
     <a class="locked-action" routerLink="/register">Create a free account</a>

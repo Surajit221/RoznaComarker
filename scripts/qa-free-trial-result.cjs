@@ -342,7 +342,7 @@ async function main() {
     check(`${width} uploaded: every mark is at its words on the picture`, near.every(Boolean), near);
     await blurChecks(`${width} uploaded`, facts, answer, page);
     check(`${width} uploaded: the lock says what is locked, why, and offers a free account`, facts.lockText && facts.lockText.chip === answer.words.label
-      && facts.lockText.label === `${answer.words.label}: not part of the free try` && facts.lockText.link === '/register', facts.lockText);
+      && facts.lockText.label === `${answer.words.label}: Create an account to view the full feedback` && facts.lockText.link === '/register', facts.lockText);
     check(`${width} uploaded: no score or feedback in the page; no sideways scrolling`, !/8787|SECRET/.test(html) && await overflow(page) <= 0);
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: path.join(outDir, `uploaded-top-${width}.png`) });

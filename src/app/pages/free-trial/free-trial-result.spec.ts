@@ -259,6 +259,19 @@ describe('FreeTrialResult', () => {
     expect(second).toEqual(first);
   });
 
+  it('every lock says "Create an account to view the full feedback": seen on each lock with a button, heard on every lock', () => {
+    show(result);
+    const sentence = 'Create an account to view the full feedback';
+    const locks = [...root().querySelectorAll<HTMLElement>('[data-locked-block]')];
+    const reasons = [...root().querySelectorAll<HTMLElement>('[data-locked-reason]')].map(element => element.textContent!.trim());
+    // Score, Strengths and action steps, Rubric scores, Adaptive Writing Studio (the photo lock: trial-uploaded-view.spec).
+    expect(reasons).toEqual([sentence, sentence, sentence, sentence]);
+    expect(locks.length).toBeGreaterThanOrEqual(8);
+    for (const lock of locks) expect(lock.getAttribute('aria-label')).toBe(`${lock.querySelector('[data-locked-label]')!.textContent!.trim()}: ${sentence}`);
+    expect(root().querySelector('#trial-evaluation-note')!.textContent!.trim()).toBe(sentence);
+    expect(root().innerHTML).not.toContain('Not part of the free try');
+  });
+
   it('never puts a score, feedback or hidden word in the page, even if the server sent one by mistake; only the locks are blurred', () => {
     show(planted);
     expect(root().innerHTML).not.toMatch(/8787|SECRET/);

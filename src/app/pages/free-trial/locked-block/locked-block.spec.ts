@@ -42,12 +42,12 @@ describe('LockedBlock', () => {
     expect(style.pointerEvents).toBe('none');
   });
 
-  it('shows what is locked, says "Not part of the free try" and offers a free account, outside the inert part', () => {
+  it('shows what is locked, says "Create an account to view the full feedback" and offers a free account, outside the inert part', () => {
     expect(overlay()).withContext('overlay').not.toBeNull();
     expect(placeholder().contains(overlay())).toBeFalse();
     expect(overlay().querySelector('[data-locked-label]')!.textContent!.trim()).toBe('Score');
     expect(overlay().querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
-    expect(overlay().querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Not part of the free try');
+    expect(overlay().querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create an account to view the full feedback');
     expect([link()!.textContent!.trim(), link()!.getAttribute('href')]).toEqual(['Create a free account', '/register']);
     link()!.focus();
     expect(document.activeElement).toBe(link());
@@ -57,7 +57,7 @@ describe('LockedBlock', () => {
   it('names the whole block for screen readers by what is locked', () => {
     const group = root().querySelector('[data-locked-block]')!;
     expect(group.getAttribute('role')).toBe('group');
-    expect(group.getAttribute('aria-label')).toBe('Score: not part of the free try');
+    expect(group.getAttribute('aria-label')).toBe('Score: Create an account to view the full feedback');
   });
 
   it('without an action shows only what is locked (for the locked words line)', () => {
