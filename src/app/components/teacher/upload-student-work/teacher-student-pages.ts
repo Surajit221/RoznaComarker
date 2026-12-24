@@ -27,7 +27,7 @@ export class TeacherPagesPreflight {
   standalone: true,
   imports: [UploadEssayForm],
   providers: [TeacherPagesPreflight, { provide: GuestStudentAccess, useExisting: TeacherPagesPreflight }, ImagePreflightService],
-  template: `<app-upload-essay-form [assignmentId]="assignmentId" [disabled]="disabled"
+  template: `<app-upload-essay-form [assignmentId]="assignmentId" [disabled]="disabled" [cameraCapture]="true"
     (filesSelected)="filesSelected.emit($event)" (readinessChange)="readinessChange.emit($event)"></app-upload-essay-form>`,
 })
 export class TeacherStudentPages implements OnChanges {
