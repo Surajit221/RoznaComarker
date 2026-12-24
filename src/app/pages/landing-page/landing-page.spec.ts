@@ -69,16 +69,16 @@ describe('LandingPage', () => {
     const rowLinks = () => [...row()!.querySelectorAll('a')].map(link => [link.textContent!.trim(), link.getAttribute('href')]);
     const pictureTop = () => (fixture.nativeElement.querySelector('#home figure') as HTMLElement).getBoundingClientRect().top;
 
-    it('puts "Try for free" (to /try) beside "Get Started" (to /login), in one row between the introduction and the picture, when a free try is available', async () => {
+    it('puts "Try a Sample" (to /try) beside "Get Started" (to /login), in one row between the introduction and the picture, when a free try is available', async () => {
       expect(button()).toBeNull();
       trial().flush({ success: true, data: { enabled: true, available: true } }); await settle();
-      expect(button()!.textContent!.trim()).toBe('Try for free');
+      expect(button()!.textContent!.trim()).toBe('Try a Sample');
       expect(row()!.contains(button())).toBeTrue();
-      expect(rowLinks()).toEqual([['Get Started', '/login'], ['Try for free', '/try']]);
+      expect(rowLinks()).toEqual([['Get Started', '/login'], ['Try a Sample', '/try']]);
       expect(heroParts()).toEqual(['H1', 'P', 'DIV', 'FIGURE']);
     });
 
-    it('moves nothing when "Try for free" appears: the row and the picture keep their place and height', async () => {
+    it('moves nothing when "Try a Sample" appears: the row and the picture keep their place and height', async () => {
       const req = trial();
       // Let the guest strip's own (already sent) answer land first: while it waits it holds its place, which is not ours to measure.
       await new Promise(resolve => setTimeout(resolve));
@@ -99,7 +99,7 @@ describe('LandingPage', () => {
         expect(button()).toBeNull();
         expect(rowLinks()).toEqual([['Get Started', '/login']]);
         expect(heroParts()).toEqual(['H1', 'P', 'DIV', 'FIGURE']);
-        expect(fixture.nativeElement.textContent).not.toContain('Try for free');
+        expect(fixture.nativeElement.textContent).not.toContain('Try a Sample');
       });
     }
 
