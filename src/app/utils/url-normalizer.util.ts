@@ -51,17 +51,20 @@ export function normalizeToHttps(url: string): string {
     // Relative paths are handled below.
   }
 
+  // Both live domains share one backend, one database and one uploads folder, so a stored or returned file URL may
+  // name either domain. Send it through the backend of the domain in use, so the request carries this domain's login.
+  // The old backend host serves nothing else; rubrilo.com also serves the app, so only its file paths are rewritten.
+  const oldBackend = /^https?:\/\/comarkerback\.roznahub\.com(?=[/?#]|$)/i;
+  if (oldBackend.test(raw)) return raw.replace(oldBackend, apiOrigin);
+  const newBackendFiles = /^https:\/\/rubrilo\.com(?=\/(?:files|uploads)\/)/i;
+  if (newBackendFiles.test(raw)) return raw.replace(newBackendFiles, apiOrigin);
+
   // Preserve HTTPS URLs, including third-party image providers.
   if (raw.startsWith('https://')) return raw;
 
   // Preserve localhost HTTP during local development.
   if (/^http:\/\/localhost(:\d+)?\//i.test(raw)) return raw;
   if (/^http:\/\/127\.0\.0\.1(:\d+)?\//i.test(raw)) return raw;
-
-  // Upgrade known production backend HTTP to HTTPS
-  if (/^http:\/\/comarkerback\.roznahub\.com(?=\/|$)/i.test(raw)) {
-    return raw.replace(/^http:\/\/comarkerback\.roznahub\.com/i, apiOrigin);
-  }
 
   // Handle relative /uploads/ paths
   if (raw.startsWith('/uploads/')) {
