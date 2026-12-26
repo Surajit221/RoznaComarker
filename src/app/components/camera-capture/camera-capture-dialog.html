@@ -1,0 +1,39 @@
+<dialog #dialog class="camera-dialog" aria-labelledby="camera-dialog-title" (cancel)="onCancelEvent($event)">
+  <h2 id="camera-dialog-title" class="camera-dialog__title">Take a photo of the page</h2>
+  <p class="camera-dialog__sr" role="status" aria-live="polite" data-camera-status>{{ status() }}</p>
+
+  <div class="camera-dialog__frame">
+    <video #video class="camera-dialog__video" [hidden]="state() !== 'live'" autoplay playsinline muted aria-label="Camera preview"></video>
+    @if (state() === 'review' && photoUrl()) {
+      <img class="camera-dialog__photo" [src]="photoUrl()" alt="The photo you took" data-camera-photo />
+    }
+    @if (state() === 'starting') {
+      <p class="camera-dialog__note">Starting the camera… If your browser asks, allow the camera.</p>
+    }
+    @if (state() === 'error') {
+      <p class="camera-dialog__error" role="alert" data-camera-error>{{ error() }}</p>
+    }
+  </div>
+
+  <div class="camera-dialog__actions">
+    @switch (state()) {
+      @case ('live') {
+        <button type="button" class="camera-dialog__btn camera-dialog__btn--primary" data-camera-capture (click)="capture()">Take photo</button>
+        <button type="button" class="camera-dialog__btn" (click)="cancel()">Cancel</button>
+      }
+      @case ('review') {
+        <button type="button" class="camera-dialog__btn camera-dialog__btn--primary" data-camera-use (click)="use()">Use photo</button>
+        <button type="button" class="camera-dialog__btn" data-camera-retake (click)="retake()">Retake</button>
+        <button type="button" class="camera-dialog__btn" (click)="cancel()">Cancel</button>
+      }
+      @case ('error') {
+        <button type="button" class="camera-dialog__btn camera-dialog__btn--primary" data-camera-file (click)="chooseFile()">Choose a file instead</button>
+        @if (canRetry()) { <button type="button" class="camera-dialog__btn" data-camera-retry (click)="start()">Try again</button> }
+        <button type="button" class="camera-dialog__btn" (click)="cancel()">Close</button>
+      }
+      @default {
+        <button type="button" class="camera-dialog__btn" (click)="cancel()">Cancel</button>
+      }
+    }
+  </div>
+</dialog>

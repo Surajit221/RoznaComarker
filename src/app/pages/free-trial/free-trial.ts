@@ -1,6 +1,8 @@
 import { Component, ElementRef, OnDestroy, OnInit, afterNextRender, inject, Injector, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ImageCrop } from '../../components/image-crop/image-crop';
+import { CameraCaptureDialog } from '../../components/camera-capture/camera-capture-dialog';
+import { CAMERA_SUPPORT } from '../../components/camera-capture/camera-support';
 import { compressOversizedOriginal, type AppliedCrop, type CropRect } from '../../components/image-crop/image-crop.util';
 import { UnsavedWorkRegistry } from '../../core/app-update/unsaved-work';
 import { FreeTrialStatusService } from '../../services/free-trial-status.service';
@@ -52,7 +54,7 @@ const NOTICES: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-free-trial',
-  imports: [FreeTrialResult, ImageCrop, PublicBrand, RouterLink],
+  imports: [FreeTrialResult, ImageCrop, PublicBrand, RouterLink, CameraCaptureDialog],
   templateUrl: './free-trial.html',
   styleUrls: ['./free-trial.css', '../../components/upload-blocker/upload-blocker.css'],
 })
@@ -95,8 +97,20 @@ export class FreeTrialPage implements OnInit, OnDestroy {
   /** 'first': right after choosing ("Crop & Continue" or "Use full image"); 'again': the "Crop" button. */
   readonly cropping = signal<'first' | 'again' | null>(null);
   readonly preparing = signal(false);
+  /** "Take photo" (one photo: the try is one file). Phones and tablets open their camera app; a computer with a webcam opens it in a dialog. */
+  private readonly camera = inject(CAMERA_SUPPORT);
+  readonly nativeCamera = this.camera.nativeCapture();
+  readonly webcamAvailable = signal(false);
+  readonly webcamOpen = signal(false);
+  private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('trialFile');
+  private readonly cameraInput = viewChild<ElementRef<HTMLInputElement>>('trialCamera');
+  /** Counts the choices, so a photo still being made smaller is dropped when another one was chosen meanwhile. */
+  private chosen = 0;
 
-  ngOnInit(): void { void this.open(); }
+  ngOnInit(): void {
+    void this.open();
+    if (!this.nativeCamera) void this.camera.hasWebcam().then(found => { if (found && !this.closed) this.webcamAvailable.set(true); });
+  }
   ngOnDestroy(): void {
     this.closed = true;
     clearTimeout(this.timer);
@@ -125,25 +139,61 @@ export class FreeTrialPage implements OnInit, OnDestroy {
 
   /** A photo goes to the crop step first (made smaller first when it is over 10 MB); a PDF is ready to send at once. */
   async choose(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement, file = input.files?.[0] ?? null, isPhoto = PHOTO_TYPES.has(file?.type ?? '');
+    const input = event.target as HTMLInputElement;
+    await this.chooseFile(input.files?.[0] ?? null, () => { input.value = ''; });
+  }
+
+  /** The camera, from the button press itself (a picker opened later may be refused on phones). A computer: the webcam dialog. */
+  openCamera(): void {
+    if (this.cropping() || this.preparing()) return;
+    if (this.nativeCamera) {
+      const input = this.cameraInput()?.nativeElement;
+      if (!input) return;
+      input.value = ''; input.click();
+    } else if (this.webcamAvailable()) this.webcamOpen.set(true);
+  }
+  /** A photo from the camera app replaces any chosen file, as choosing another file does. Cancelling changes nothing. */
+  async takePhoto(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement, file = input.files?.[0] ?? null;
+    input.value = '';
+    if (!file) return;
+    this.clearFileInput();
+    await this.chooseFile(file, () => undefined);
+  }
+  async webcamPhoto(file: File): Promise<void> {
+    this.webcamOpen.set(false);
+    this.clearFileInput();
+    await this.chooseFile(file, () => undefined);
+  }
+  webcamClosed(): void { this.webcamOpen.set(false); }
+  /** "Choose a file instead" (no camera, or access blocked): the file picker, in the same button press. */
+  webcamFileInstead(): void {
+    this.webcamOpen.set(false);
+    const input = this.fileInput()?.nativeElement;
+    if (input) { input.value = ''; input.click(); }
+  }
+  private clearFileInput(): void { const input = this.fileInput()?.nativeElement; if (input) input.value = ''; }
+
+  private async chooseFile(file: File | null, reset: () => void): Promise<void> {
+    const choice = ++this.chosen, isPhoto = PHOTO_TYPES.has(file?.type ?? '');
     const problem = !file ? '' : !TRIAL_FILE_TYPES.has(file.type) || !file.size ? NOTICES['TRIAL_FILE_INVALID']
       : isPhoto && file.size > MAX_PHOTO_MB * 1024 * 1024 ? 'This image is too large to process. Choose a smaller photo.'
       : !isPhoto && file.size > TRIAL_MAX_MB * 1024 * 1024 ? NOTICES['TRIAL_FILE_TOO_LARGE'] : '';
     this.photo.set(null); this.crop.set(undefined); this.cropping.set(null);
     this.notice.set(problem);
     this.file.set(problem || isPhoto ? null : file);
-    if (problem) { input.value = ''; return; }
+    if (problem) { reset(); return; }
     if (!file || !isPhoto) return;
     let photo = file;
     if (file.size > TRIAL_MAX_MB * 1024 * 1024) {
       this.preparing.set(true);
       try { photo = await this.prepare(file); }
       catch (error) {
-        input.value = '';
+        reset();
         this.notice.set(error instanceof Error && error.message ? error.message : 'This image could not be prepared. Choose another photo.');
         return;
       } finally { this.preparing.set(false); }
-      if (this.closed || input.files?.[0] !== file) return; // another file was chosen meanwhile
+      if (this.closed || choice !== this.chosen) return; // another file was chosen meanwhile
     }
     this.photo.set(photo);
     this.cropping.set('first');

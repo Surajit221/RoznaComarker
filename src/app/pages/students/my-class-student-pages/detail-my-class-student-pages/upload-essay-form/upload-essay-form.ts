@@ -12,6 +12,8 @@ import {
   ViewChild,
 } from '@angular/core';
 import { ImageCrop } from '../../../../../components/image-crop/image-crop';
+import { CameraCaptureDialog } from '../../../../../components/camera-capture/camera-capture-dialog';
+import { CAMERA_SUPPORT } from '../../../../../components/camera-capture/camera-support';
 import { AppliedCrop, compressOversizedOriginal, CropRect, UPLOAD_MAX_BYTES } from '../../../../../components/image-crop/image-crop.util';
 import { Subscription } from 'rxjs';
 import { ImagePreflightResult, ImagePreflightService } from '../../../../../services/image-preflight.service';
@@ -35,7 +37,7 @@ interface UploadEntry {
 
 @Component({
   selector: 'app-upload-essay-form',
-  imports: [CommonModule, ImageQualityChecklist, ImageCrop, SimilarityNotice],
+  imports: [CommonModule, ImageQualityChecklist, ImageCrop, SimilarityNotice, CameraCaptureDialog],
   templateUrl: './upload-essay-form.html',
   styleUrls: ['./upload-essay-form.css', '../../../../../components/upload-blocker/upload-blocker.css'],
 })
@@ -46,11 +48,16 @@ export class UploadEssayForm implements OnDestroy {
   @Output() filesSelected = new EventEmitter<File[]>();
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
   @ViewChild('imageInput') imageInput!: ElementRef<HTMLInputElement>;
-  /** "Take photo" (the rear camera, one photo a time): on for the teacher's "Upload student work" only; student and guest screens stay as they are. */
-  @Input() cameraCapture = false;
+  /** "Take photo", one photo a time, on every essay upload (student, guest, teacher). Phones and tablets open their camera app; a computer with a
+   *  webcam opens it in a dialog; with neither, there is no button. */
+  @Input() cameraCapture = true;
   @ViewChild('cameraInput') cameraInput?: ElementRef<HTMLInputElement>;
-  /** Whether this browser can open the camera from a file input (phones and tablets; not desktop browsers, which ignore `capture`). */
-  cameraSupported = typeof document !== 'undefined' && 'capture' in document.createElement('input');
+  private camera = inject(CAMERA_SUPPORT);
+  /** Whether this browser can open the camera app from a file input (phones and tablets; desktop browsers ignore `capture`). */
+  cameraSupported = this.camera.nativeCapture();
+  /** A computer's webcam, found after the page opens (hidden until then, and where there is none). */
+  webcamAvailable = false;
+  webcamOpen = false;
 
   device = inject(DeviceService);
   private cdr = inject(ChangeDetectorRef);
@@ -99,8 +106,19 @@ export class UploadEssayForm implements OnDestroy {
     this.imageInput.nativeElement.click();
   }
 
-  /** Opens the camera from the button press itself (a picker opened later, from a timer, may be refused on phones). */
+  constructor() {
+    if (!this.cameraSupported) void this.camera.hasWebcam().then(found => {
+      if (!found || this.destroyed) return;
+      this.webcamAvailable = true; this.cdr.markForCheck();
+    });
+  }
+
+  /** Opens the camera from the button press itself (a picker opened later, from a timer, may be refused on phones). A computer: the webcam dialog. */
   openCamera(): void {
+    if (!this.cameraSupported) {
+      if (this.webcamAvailable && !this.disabled && !this.destroyed) this.webcamOpen = true;
+      return;
+    }
     const input = this.cameraInput?.nativeElement;
     if (!input || this.disabled || this.destroyed) return;
     input.value = '';
@@ -113,6 +131,17 @@ export class UploadEssayForm implements OnDestroy {
     const taken = Array.from(input.files || []);
     if (taken.length) this.processFiles(taken);
     input.value = '';
+  }
+
+  /** The webcam's photo: the next page, through the same steps as a chosen file. */
+  onWebcamPhoto(file: File): void { this.webcamOpen = false; this.processFiles([file]); }
+  onWebcamClosed(): void { this.webcamOpen = false; }
+  /** "Choose a file instead" (no camera, or access blocked): the file picker, in the same button press. */
+  onWebcamFileInstead(): void {
+    this.webcamOpen = false;
+    if (this.disabled || this.destroyed) return;
+    this.fileInput.nativeElement.value = '';
+    this.fileInput.nativeElement.click();
   }
 
   openFilePicker(event: Event): void {
