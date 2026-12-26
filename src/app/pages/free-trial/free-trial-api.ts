@@ -42,6 +42,12 @@ export interface TrialResult {
 export interface TrialProgress { stage: string; percent: number; message: string; }
 export interface TrialState { status: 'reserved' | 'processing' | 'ready' | 'failed'; progress?: TrialProgress; result?: TrialResult; }
 export interface TrialCheck { status: 'ready' | 'needs_attention' | 'try_again'; checksLeft: number; message: string; }
+/** A free try kept in the signed-in account: its id and when it was sent. */
+export interface KeptTrial { id: string; submittedAt: string | null; }
+export interface KeptTrialResult extends KeptTrial { result: TrialResult; }
+
+/** Whether this browser holds a free try's key (its result can be opened, or kept in an account, from here). No call. */
+export function hasTrialInBrowser(): boolean { return Boolean(readStorage(TRIAL_TOKEN_KEY) && readStorage(TRIAL_VISITOR_KEY)); }
 
 /** The server's TRIAL_ code of a refused call; 'NETWORK' when no answer came (offline, timeout), 'RATE_LIMIT', or 'OTHER'. Never shown. */
 export function trialErrorCode(error: unknown): string {
@@ -57,7 +63,7 @@ export class FreeTrialApi {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}/trial`;
 
-  get hasTry(): boolean { return Boolean(readStorage(TRIAL_TOKEN_KEY) && readStorage(TRIAL_VISITOR_KEY)); }
+  get hasTry(): boolean { return hasTrialInBrowser(); }
   /** The visitor number stays: the server allows one free try for it. */
   forgetTry(): void { removeStorage(TRIAL_TOKEN_KEY); }
 
@@ -81,6 +87,32 @@ export class FreeTrialApi {
     const picture = await firstValueFrom(this.http.get(`${this.base}/photo/${page}`, { headers: this.headers(), responseType: 'blob' }).pipe(timeout(60_000)));
     if (!/^image\/(jpeg|png|webp)$/u.test(picture.type)) throw new Error('Not a picture');
     return picture;
+  }
+
+  /**
+   * Keeps this browser's finished try in the signed-in account (teacher or student), with the browser's try key: the server refuses an id
+   * alone or another browser's key. Once kept, this browser's key is let go: the try now opens from the account. `keepConsent` is the
+   * press on "Keep in my account" (FREE_TRIAL_KEEP); the server records it with the version of the sentence.
+   */
+  async keep(): Promise<{ id: string }> {
+    const kept = await this.send(this.http.post<{ data: { id: string } }>(`${this.base}/keep`, { keepConsent: true }, { headers: this.headers() }), 30_000);
+    this.forgetTry();
+    return kept;
+  }
+  kept(): Promise<KeptTrial[]> {
+    return this.send(this.http.get<{ data: { kept: KeptTrial[] } }>(`${this.base}/kept`), 30_000).then(data => data.kept);
+  }
+  keptResult(id: string): Promise<KeptTrialResult> {
+    return this.send(this.http.get<{ data: KeptTrialResult }>(`${this.base}/kept/${encodeURIComponent(id)}`), 30_000);
+  }
+  /** A kept try's photo, for its owner only. Anything but a picture is refused. */
+  async keptPhoto(id: string, page: number): Promise<Blob> {
+    const picture = await firstValueFrom(this.http.get(`${this.base}/kept/${encodeURIComponent(id)}/photo/${page}`, { responseType: 'blob' }).pipe(timeout(60_000)));
+    if (!/^image\/(jpeg|png|webp)$/u.test(picture.type)) throw new Error('Not a picture');
+    return picture;
+  }
+  deleteKept(id: string): Promise<{ deleted: boolean }> {
+    return this.send(this.http.delete<{ data: { deleted: boolean } }>(`${this.base}/kept/${encodeURIComponent(id)}`), 30_000);
   }
 
   private upload<T>(path: string, file: File, wait: number): Promise<T> {

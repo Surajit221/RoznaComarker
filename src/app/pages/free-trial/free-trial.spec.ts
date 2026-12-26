@@ -17,7 +17,7 @@ const TOKEN = 't'.repeat(43);
 const VISITOR = 'v'.repeat(32);
 const result = {
   text: 'She go home.', corrections: [{ symbol: 'VT', category: 'GRAMMAR', quotedText: 'go', suggestedText: 'goes', message: 'Agreement', startChar: 4, endChar: 6 }],
-  correctionsAvailable: true, words: { total: 67, shown: 3, locked: 64, label: '+64 more words locked' }, locked: { score: true, feedback: true, words: true },
+  correctionsAvailable: true, words: { total: 67, shown: 3, locked: 64, label: '+64 more words not marked in the free try' }, locked: { score: true, feedback: true, words: true },
 };
 
 describe('FreeTrialPage', () => {
@@ -152,7 +152,7 @@ describe('FreeTrialPage', () => {
     expect(text()).toContain('The rest of the text, the score and the detailed feedback stay locked.');
     expect(text()).toContain('One file: PDF, JPG, PNG or WEBP, up to 10 MB and 2 pages.');
     expect(find('[data-trial-consent]')!.textContent!.trim()).toBe(FREE_TRIAL_CONSENT);
-    expect(FREE_TRIAL_CONSENT).toBe('I am 18 or older and this is my own writing, or I have permission to use it. I agree that it is sent to the outside AI services listed in the Privacy Policy to create this result, and deleted after 7 days.');
+    expect(FREE_TRIAL_CONSENT).toBe('I am 18 or older and this is my own writing, or I have permission to use it. I agree that it is sent to the outside AI services listed in the Privacy Policy to create this result, and deleted after 7 days unless I choose to keep it in a Rubrilo account.');
     expect(find('.consent a')!.getAttribute('href')).toBe('/privacy');
     expect(find<HTMLInputElement>('#trial-file')!.multiple).toBeFalse();
   }));
@@ -243,7 +243,7 @@ describe('FreeTrialPage', () => {
     expect(document.activeElement).toBe(find('h1'));
     expect(find('app-analysis-progress')).toBeNull();
     expect(find('[data-trial-ready]')!.textContent!.trim()).toBe('Your result is ready.');
-    expect(text()).toContain('+64 more words locked');
+    expect(text()).toContain('+64 more words not marked in the free try');
     tick(POLL_MS * 3); // and no more questions
 
     const added = Object.keys(localStorage).filter(key => !before.has(key)).sort();

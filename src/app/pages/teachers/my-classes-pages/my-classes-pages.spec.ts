@@ -4,6 +4,7 @@ import { ClassApiService, type BackendClass } from '../../../api/class-api.servi
 import { AlertService } from '../../../services/alert.service';
 import { DeviceService } from '../../../services/device.service';
 import { routedHttpTestProviders } from '../../../testing/routed-http-test.providers';
+import { FreeTrialApi } from '../../free-trial/free-trial-api';
 import { referenceFilesOffProviders } from '../../../../testing/standalone-test-providers';
 import { MyClassesPages } from './my-classes-pages';
 
@@ -40,6 +41,8 @@ describe('MyClassesPages reactive class list', () => {
       providers: [
         ...routedHttpTestProviders(), ...referenceFilesOffProviders,
         { provide: ClassApiService, useValue: api },
+        // The "Your free try" card: no kept free try in this account.
+        { provide: FreeTrialApi, useValue: { kept: () => Promise.resolve([]) } },
         { provide: AlertService, useValue: jasmine.createSpyObj('AlertService', ['showError', 'showSuccess']) },
         { provide: DeviceService, useValue: {
           isDesktop: () => deviceMode === 'desktop', isTablet: () => false,

@@ -1,0 +1,24 @@
+<!-- A modal <dialog>: the browser moves the focus inside it; the handlers are for Escape and Tab. -->
+<!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+<dialog #dialog class="keep-dialog" aria-labelledby="keep-trial-title" aria-describedby="keep-trial-text" aria-modal="true"
+  (cancel)="onCancelEvent($event)" (keydown)="onKeydown($event)" data-keep-trial>
+  @if (state() !== 'closed') {
+    <h2 id="keep-trial-title" class="keep-dialog__title">{{ text.title }}</h2>
+    @if (state() === 'refused') {
+      <p id="keep-trial-text" class="keep-dialog__text" role="alert" data-keep-trial-message>{{ message() }}</p>
+      <div class="keep-dialog__actions">
+        @if (canRetry()) {
+          <button type="button" class="keep-dialog__btn keep-dialog__btn--primary" data-keep-trial-retry (click)="retry()">Try again</button>
+        }
+        <button type="button" class="keep-dialog__btn" data-keep-trial-close (click)="later()">Close</button>
+      </div>
+    } @else {
+      <p id="keep-trial-text" class="keep-dialog__text">{{ text.text }}</p>
+      <div class="keep-dialog__actions">
+        <button type="button" class="keep-dialog__btn keep-dialog__btn--primary" data-keep-trial-yes [disabled]="state() === 'keeping'" (click)="keep()">{{ text.keep }}</button>
+        <button type="button" class="keep-dialog__btn" data-keep-trial-later [disabled]="state() === 'keeping'" (click)="later()">{{ text.later }}</button>
+      </div>
+      <p class="keep-dialog__sr" role="status" data-keep-trial-status>{{ state() === 'keeping' ? 'Keeping your free try.' : '' }}</p>
+    }
+  }
+</dialog>

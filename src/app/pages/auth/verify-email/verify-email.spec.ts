@@ -4,6 +4,8 @@ import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { VerifyEmail } from './verify-email';
 import { EXPECTED_HOME_LOGO_LINK, homeLogoLink } from '../../../../testing/home-logo-link';
+import { removeStorage } from '../../../auth/safe-browser-storage';
+import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY } from '../../free-trial/free-trial-api';
 
 describe('VerifyEmail', () => {
   let auth: jasmine.SpyObj<AuthService>;
@@ -102,5 +104,29 @@ describe('VerifyEmail', () => {
     const fixture = TestBed.createComponent(VerifyEmail);
     fixture.detectChanges();
     expect(homeLogoLink((fixture.nativeElement as HTMLElement).querySelector('.brand'))).withContext('verify email').toEqual(EXPECTED_HOME_LOGO_LINK);
+  });
+});
+
+describe('VerifyEmail: a free try on this browser', () => {
+  beforeEach(async () => {
+    const auth = jasmine.createSpyObj('AuthService', ['pendingVerificationEmail', 'completeEmailVerification', 'resendVerificationEmail', 'logout']);
+    auth.pendingVerificationEmail.and.resolveTo('person@example.test');
+    await TestBed.configureTestingModule({ imports: [VerifyEmail], providers: [provideRouter([]),
+      { provide: AuthService, useValue: auth }, { provide: PostAuthNavigationService, useValue: jasmine.createSpyObj('PostAuthNavigationService', ['navigate']) }] }).compileComponents();
+  });
+  afterEach(() => { removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY); });
+  const hint = () => {
+    const fixture = TestBed.createComponent(VerifyEmail);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector('[data-verify-free-try]');
+  };
+
+  it('says to come back to this browser to keep it (the link may be opened on any device)', () => {
+    localStorage.setItem(TRIAL_VISITOR_KEY, 'v'.repeat(32)); localStorage.setItem(TRIAL_TOKEN_KEY, 't'.repeat(43));
+    expect(hint()!.textContent!.trim()).toBe('You can open the link on any device. To keep your free try, come back to this browser and sign in here.');
+  });
+
+  it('says nothing about a free try when this browser has none', () => {
+    expect(hint()).toBeNull();
   });
 });

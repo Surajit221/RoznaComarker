@@ -20,6 +20,8 @@ export const TEACHER_ROUTE: Routes = [
     children: [
       { path: 'dashboard', component: DashboardTeacherPages },
       { path: 'my-classes', component: MyClassesPages },
+      // A free try kept in the account (client request 2, 2027-01).
+      { path: 'free-try', data: { role: 'teacher' }, loadComponent: () => import('../free-trial/kept-trial-page/kept-trial-page').then((m) => m.KeptTrialPage) },
       { path: 'my-notification', component: MyNotificationPages },
       { path: 'my-profile', component: MyProfilePages },
       { path: 'reports', component: ReportPages },

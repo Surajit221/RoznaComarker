@@ -5,13 +5,14 @@ import { CorrectionOverlay, type MediaLoadState } from '../../../components/corr
 import { WritingCorrectionsLegendComponent } from '../../../components/writing-corrections-legend/writing-corrections-legend';
 import { DEFAULT_CORRECTION_LEGEND } from '../../../constants/correction-legend.default';
 import { FreeTrialApi, type TrialResult } from '../free-trial-api';
-import { LOCK_REASON } from '../locked-block/locked-block';
+import { KEPT_LOCK_REASON, LOCK_REASON, TRIAL_VIEW_MODE } from '../trial-view-mode';
 import { TRIAL_FILE_ID, trialPhotoPages } from './trial-photo';
 
 /**
  * "Student's Uploaded File" of the real result page, for a free try: the visitor's own photo (a PDF: one page at a time, with Previous and
  * Next page), with marks on the checked words (the real CorrectionOverlay), the correction legend under it, and the part that was not
- * checked blurred with a lock. The photo comes only with this browser's try key (FreeTrialApi.photo), as a picture in memory that is let go
+ * checked blurred with a lock. The photo comes only with this browser's try key (FreeTrialApi.photo), or for a kept try from the account
+ * (TRIAL_VIEW_MODE), as a picture in memory that is let go
  * when the page changes or the view closes. When the words could not be placed: the photo without marks, nothing blurred, and a note.
  */
 /**
@@ -34,15 +35,18 @@ const MIN_LOCK_TEXT_PX = 168;
 export class TrialUploadedView implements OnDestroy {
   readonly result = input.required<TrialResult>();
   private readonly api = inject(FreeTrialApi);
+  private readonly mode = inject(TRIAL_VIEW_MODE);
 
   readonly legend = DEFAULT_CORRECTION_LEGEND;
-  readonly reason = LOCK_REASON;
+  readonly reason = this.mode.kept ? KEPT_LOCK_REASON : LOCK_REASON;
+  /** A kept try offers no account (it is in one already). */
+  readonly offer = !this.mode.kept;
   readonly fileId = TRIAL_FILE_ID;
   readonly pages = computed(() => trialPhotoPages(this.result()));
   readonly index = signal(0);
   readonly current = computed(() => this.pages()[this.index()]);
   readonly placed = computed(() => this.result().photo?.status === 'ready');
-  /** What the lock says: the words that were not checked ("+49 more words locked"), or for a whole page "Page 2". */
+  /** What the lock says: the words that were not checked ("+49 more words not marked in the free try"), or for a whole page "Page 2". */
   readonly lockLabel = computed(() => this.current()?.lock?.whole ? `Page ${this.current()!.page}` : this.result().words.label ?? '');
   /**
    * The blur: where it starts (CSS top, under the lowest checked word) and where its fade ends, for its mask (in the blur's own height):
@@ -104,7 +108,7 @@ export class TrialUploadedView implements OnDestroy {
     this.release();
     this.loading.set(true); this.failed.set(false); this.ratio.set(null);
     try {
-      const picture = await this.api.photo(page);
+      const picture = await (this.mode.photo ? this.mode.photo(page) : this.api.photo(page));
       if (request !== this.request) return;
       const url = URL.createObjectURL(picture);
       const size = await naturalSize(url);

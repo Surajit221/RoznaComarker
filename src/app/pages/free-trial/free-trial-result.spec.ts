@@ -6,12 +6,13 @@ import { environment } from '../../../environments/environment';
 import type { TrialResult } from './free-trial-api';
 import { FreeTrialResult } from './free-trial-result';
 import { trialLegendItems } from './free-trial-view';
+import { TRIAL_VIEW_MODE } from './trial-view-mode';
 
 // Invented sample texts, not a student's.
 const result: TrialResult = {
   text: 'She go to school. It is <b>nice</b> there.',
   corrections: [{ symbol: 'VT', symbolLabel: 'Verb tense', category: 'GRAMMAR', quotedText: 'go', suggestedText: 'goes', message: 'Use the third person.', startChar: 4, endChar: 6 }],
-  correctionsAvailable: true, words: { total: 72, shown: 8, locked: 64, label: '+64 more words locked' },
+  correctionsAvailable: true, words: { total: 72, shown: 8, locked: 64, label: '+64 more words not marked in the free try' },
 };
 /** A second visitor: another text, other words, other corrections. */
 const other: TrialResult = {
@@ -21,7 +22,7 @@ const other: TrialResult = {
     { symbol: 'SVA', category: 'GRAMMAR', quotedText: 'are', suggestedText: 'is', message: 'One person, one verb.', startChar: 33, endChar: 36 },
     { symbol: 'WC', category: 'VOCABULARY', quotedText: 'happy', suggestedText: 'cheerful', message: 'Try a stronger word.', startChar: 37, endChar: 42 },
   ],
-  correctionsAvailable: true, words: { total: 300, shown: 9, locked: 291, label: '+291 more words locked' },
+  correctionsAvailable: true, words: { total: 300, shown: 9, locked: 291, label: '+291 more words not marked in the free try' },
 };
 /** What the server must never send. If it ever did, none of it may reach the page. */
 const planted = { ...other, score: 8787, grade: 'SECRETGRADE', feedback: 'SECRETFEEDBACK', hiddenText: 'SECRETWORDS',
@@ -308,9 +309,9 @@ describe('FreeTrialResult', () => {
     });
   });
 
-  it('every lock says "Create an account to view the full feedback": seen on each lock with a button, heard on every lock', () => {
+  it('every lock says "Create a free account to keep this result": seen on each lock with a button, heard on every lock', () => {
     show(result);
-    const sentence = 'Create an account to view the full feedback';
+    const sentence = 'Create a free account to keep this result';
     const locks = [...root().querySelectorAll<HTMLElement>('[data-locked-block]')];
     const reasons = [...root().querySelectorAll<HTMLElement>('[data-locked-reason]')].map(element => element.textContent!.trim());
     // Score, Strengths and action steps, Rubric scores, Adaptive Writing Studio (the photo lock: trial-uploaded-view.spec).
@@ -429,6 +430,56 @@ describe('FreeTrialResult', () => {
     expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href')])).toEqual([['Create a free account', '/register'], ['See pricing', '/pricing']]);
     expect(links.map(link => link.classList.contains('primary'))).toEqual([true, false]);
     expect(text()).not.toMatch(/\bunlock|upgrade|\bbuy|see (the|your) (score|full|rest)/i);
-    expect(text()).toContain('This free result is not moved into an account.');
+    expect(text()).toContain('Create a free account and sign in on this browser to keep this result in your account.');
+  });
+});
+
+describe('FreeTrialResult on /try: keeping the result', () => {
+  it('says how to keep the result, and that it is deleted after 7 days otherwise', () => {
+    TestBed.configureTestingModule({ imports: [FreeTrialResult], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(FreeTrialResult);
+    fixture.componentRef.setInput('result', result);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-trial-keep-note]')!.textContent!.trim())
+      .toBe('Create a free account and sign in on this browser to keep this result in your account. Otherwise your text and this result are deleted after 7 days.');
+    expect(root.textContent).not.toContain('not moved into an account');
+    expect(root.textContent).not.toContain('view the full feedback');
+  });
+});
+
+describe('FreeTrialResult kept in an account', () => {
+  let fixture: ComponentFixture<FreeTrialResult>;
+  const root = () => fixture.nativeElement as HTMLElement;
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [FreeTrialResult], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+      { provide: TRIAL_VIEW_MODE, useValue: { kept: true, photo: () => new Promise<Blob>(() => undefined) } }] });
+    fixture = TestBed.createComponent(FreeTrialResult);
+    fixture.componentRef.setInput('result', result);
+    fixture.detectChanges();
+  });
+
+  it('is "Your free try", with the same marks and counts as on /try', () => {
+    expect(root().querySelector('h1')!.textContent!.trim()).toBe('Your free try');
+    expect([...root().querySelectorAll('.correction-highlight')].map(mark => mark.textContent!.trim())).toEqual(['go']);
+    expect(root().querySelector('[data-trial-words]')!.textContent).toBe('The first 8 of 72 words were checked.');
+  });
+
+  it('offers no account, no PDF and no "deleted after 7 days": it is kept already', () => {
+    expect(root().querySelector('a[href="/register"]')).toBeNull();
+    expect(root().querySelector('[data-trial-pdf-button]')).toBeNull();
+    expect(root().querySelector('[data-trial-sticky]')).toBeNull();
+    expect(root().querySelector('[data-trial-section="next"]')).toBeNull();
+    expect(root().textContent).not.toContain('7 days');
+    expect(root().textContent).not.toContain('Create a free account');
+  });
+
+  it('every lock says only that the part was not in the free try', () => {
+    const sentence = 'Not part of the free try';
+    const locks = [...root().querySelectorAll<HTMLElement>('[data-locked-block]')];
+    expect(locks.length).toBeGreaterThanOrEqual(8);
+    for (const lock of locks) expect(lock.getAttribute('aria-label')).toBe(`${lock.querySelector('[data-locked-label]')!.textContent!.trim()}: ${sentence}`);
+    expect([...root().querySelectorAll('[data-locked-reason]')].every(item => item.textContent!.trim() === sentence)).toBeTrue();
+    expect(root().querySelector('#trial-evaluation-note')!.textContent!.trim()).toBe(sentence);
   });
 });

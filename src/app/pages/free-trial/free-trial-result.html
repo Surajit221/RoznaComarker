@@ -2,18 +2,22 @@
 <div class="submission-review-page" data-trial-result>
 
   <div class="mb-6 flex flex-row justify-between items-center" data-trial-section="header">
-    <h1 id="trial-title" tabindex="-1" class="text-4xl text-center font-bold text-gray-800">Your free result</h1>
+    <h1 id="trial-title" tabindex="-1" class="text-4xl text-center font-bold text-gray-800">{{ kept ? 'Your free try' : 'Your free result' }}</h1>
     <div class="flex flex-row gap-2">
       <button type="button" class="btn-info trial-button" data-trial-evaluation-button aria-describedby="trial-evaluation-note" (click)="toEvaluation()">
         <svg class="trial-lock" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>View AI-assisted Evaluation
       </button>
+      @if (!kept) {
       <button #pdfButton type="button" class="btn-primary trial-button" data-trial-pdf-button aria-haspopup="dialog" (click)="pdfOpen.set(true)">
         <svg class="trial-lock" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>Download Feedback PDF
       </button>
       <a class="trial-button trial-account" routerLink="/register">Create a free account</a>
+      }
     </div>
-    <span id="trial-evaluation-note" class="sr-only">Create an account to view the full feedback</span>
+    <span id="trial-evaluation-note" class="sr-only">{{ reason }}</span>
   </div>
+  <!-- A kept try's page puts its note and Delete button here, under the heading (kept-trial-page). -->
+  <ng-content select="[trialKeptIntro]" />
 
   <!-- As on the real page while it is analysed (my-submission-page.html): the real progress bar at the top. -->
   @if (!result()) {
@@ -231,14 +235,16 @@
     </app-locked-block>
   </section>
 
+  @if (!kept) {
   <section class="card next" aria-labelledby="trial-next" data-trial-section="next">
     <h2 id="trial-next">Mark full essays with Rubrilo</h2>
     <p>Teachers with an account can mark whole essays, with a score and detailed feedback.</p>
     <p class="actions"><a class="button primary" routerLink="/register">Create a free account</a><a class="button" routerLink="/pricing">See pricing</a></p>
-    <p class="muted">This free result is not moved into an account. Your text and this result are deleted after 7 days.</p>
+    <p class="muted" data-trial-keep-note>Create a free account and sign in on this browser to keep this result in your account. Otherwise your text and this result are deleted after 7 days.</p>
   </section>
 
   <app-trial-pdf-dialog [open]="pdfOpen()" (closed)="closePdf()" />
 
   <div class="trial-sticky" data-trial-sticky><a class="btn-primary trial-button" routerLink="/register">Create a free account</a></div>
+  }
 </div>

@@ -16,7 +16,7 @@ const CORRECTIONS = [
   at('ship', 'XX', 'NOT A CATEGORY'),
 ];
 const result = (corrections = CORRECTIONS, correctionsAvailable = true): TrialResult =>
-  ({ text: TEXT, corrections, correctionsAvailable, words: { total: 104, shown: 24, locked: 80, label: '+80 more words locked' } });
+  ({ text: TEXT, corrections, correctionsAvailable, words: { total: 104, shown: 24, locked: 80, label: '+80 more words not marked in the free try' } });
 
 describe('free trial view helpers', () => {
   it('counts the shown corrections per category (any spelling of the category), and ignores unknown categories', () => {

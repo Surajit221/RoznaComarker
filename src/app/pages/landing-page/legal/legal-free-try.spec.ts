@@ -1,5 +1,6 @@
 // What the Privacy Policy and the Terms of Use say about the free try (/try). The facts here are the ones the code keeps: the whole file is read
-// by an outside AI service, at most the first 100 words are marked, everything is deleted after 7 days, two entries stay in the browser.
+// by an outside AI service, at most the first 100 words are marked, everything is deleted after 7 days unless the visitor signs in on the same
+// browser and keeps it in their account (then it stays until they delete it or their account), two entries stay in the browser.
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY } from '../../free-trial/free-trial-api';
@@ -30,8 +31,14 @@ describe('The free try in the legal pages', () => {
       const { root, row } = open(PpPage);
       expect(row('Give you a free try without an account: read your file, mark its first words and show you the corrections', 'use')).toContain('Your own consent, which you give by ticking the box before you upload');
       const note = [...root.querySelectorAll('#use p')].find(item => clean(item).startsWith('For a free try'))!;
-      expect(clean(note)).toBe('For a free try, you can withdraw your consent, or have your upload and result deleted early, by emailing support@roznahub.com with the date and time of your try. We ask for these because a free try holds no name or email address.');
+      expect(clean(note)).toBe('For a free try, you can withdraw your consent, or have your upload and result deleted early, by emailing support@roznahub.com with the date and time of your try. We ask for these because a free try holds no name or email address. A free try kept in your account can be deleted at any time from its page in your account.');
       expect(note.querySelector('a')!.getAttribute('href')).toBe('mailto:support@roznahub.com');
+    });
+
+    it('says that keeping a free try in an account is the visitor\'s own choice, and what is then recorded', () => {
+      const { row } = open(PpPage);
+      expect(row('Keep a free try in your account, when you choose to', 'use')).toContain('Your own consent, which you give by pressing “Keep in my account”');
+      expect(row('Free try data', 'collect')).toContain('If you later sign in on the same browser and choose to keep your free try, we link the upload and the result to your account');
     });
 
     it('says truthfully what the outside AI services get: the whole file to read it, then only the first 100 words', () => {
@@ -50,7 +57,7 @@ describe('The free try in the legal pages', () => {
 
     it('says how long a free try is kept, with what stays a little longer', () => {
       const row = open(PpPage).row('Free try (upload, text, result and the record of your consent)', 'retention');
-      for (const part of ['Deleted after 7 days, or earlier if you ask us', 'about three more months', 'about three days']) expect(row).toContain(part);
+      for (const part of ['Deleted after 7 days, or earlier if you ask us', 'If you keep it in your account: kept until you delete it or delete your account', 'about three more months', 'about three days']) expect(row).toContain(part);
     });
 
     it('names the two browser entries that the page really uses', () => {
@@ -79,10 +86,10 @@ describe('The free try in the legal pages', () => {
       expect(row('Free try', 'definitions')).toContain('One use of Rubrilo without an account: you upload one file, up to its first 100 words are marked, and you see the corrections');
     });
 
-    it('says that it is free, limited and not moved into an account', () => {
+    it('says that it is free, limited, and kept in an account only when the visitor chooses to', () => {
       const { text, root } = open(TncPage);
       expect(clean(root.querySelector('#payments'))).toContain('The free try costs nothing and uses none of your Credits.');
-      expect(text).toContain('The free try can be used once per browser, and the number of free tries is limited. It may be changed or withdrawn at any time. The result is not moved into an account. Your upload and the result are deleted after 7 days.');
+      expect(text).toContain('The free try can be used once per browser, and the number of free tries is limited. It may be changed or withdrawn at any time. Your upload and the result are deleted after 7 days, unless within those 7 days you sign in on the same browser and choose to keep them in your account. A kept free try shows the same result as before (the first part of the text marked); it is not marked again and uses no Credits. It stays until you delete it or delete your account.');
       expect(text).toContain('Free plans may have limits and may be changed or withdrawn at any time.');
       expect(text).toContain('Marking a submission uses Credits from the teacher’s account when it is marked.');
     });

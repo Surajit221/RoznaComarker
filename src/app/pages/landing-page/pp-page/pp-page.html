@@ -35,7 +35,7 @@
         <tr><td><b>Class and assignment data</b></td><td>Class names, descriptions, dates, class codes, assignment titles, genres, deadlines, settings, rubrics and reference files.</td></tr>
         <tr><td><b>Student submissions</b></td><td>Photos or scans of handwritten work (which may show a student’s name, handwriting and the date), typed text, audio recordings for speaking tasks, and any files attached.</td></tr>
         <tr><td><b>Guest submission data</b></td><td>Where a teacher allows submission without login: the student’s name and email address and their submission.</td></tr>
-        <tr><td><b>Free try data</b></td><td>If you use the free try without an account: the file you upload, the text read from it, the result we create, and a record that you agreed (the date and time, and which version of the sentence). We do not ask for your name or email address. To limit the number of free tries, we also keep a random number for your browser and your IP address, both in a scrambled form.</td></tr>
+        <tr><td><b>Free try data</b></td><td>If you use the free try without an account: the file you upload, the text read from it, the result we create, and a record that you agreed (the date and time, and which version of the sentence). We do not ask for your name or email address. To limit the number of free tries, we also keep a random number for your browser and your IP address, both in a scrambled form. If you later sign in on the same browser and choose to keep your free try, we link the upload and the result to your account, and record when you chose to keep it and which version of the sentence you agreed to.</td></tr>
         <tr><td><b>Feedback and assessment data</b></td><td>Transcriptions, corrections, error labels, scores, grades, teacher edits and comments, improved writing models, similarity results, adaptive practice progress and change history.</td></tr>
         <tr><td><b>Payment data</b></td><td>Plan, Credits and payment records (amount, date and PayPal order reference). Card and bank details are handled by PayPal, not by us.</td></tr>
         <tr><td><b>Communications</b></td><td>Messages you send to support, survey answers and feedback.</td></tr>
@@ -60,6 +60,7 @@
         <tr><td>Create and manage accounts, classes and assignments; deliver submissions to the right teacher</td><td>Performance of a contract; for Institutions, their instructions and legal basis (often public task or legitimate interests)</td></tr>
         <tr><td>Transcribe handwriting and speech, mark work, generate corrections, scores, rubrics, improved writing models and comments</td><td>Performance of a contract; the Institution’s or teacher’s instructions; consent where the law requires it (for example under the Oman PDPL)</td></tr>
         <tr><td>Give you a free try without an account: read your file, mark its first words and show you the corrections</td><td>Your own consent, which you give by ticking the box before you upload</td></tr>
+        <tr><td>Keep a free try in your account, when you choose to</td><td>Your own consent, which you give by pressing “Keep in my account”</td></tr>
         <tr><td>Process payments, manage Credits and send invoices</td><td>Performance of a contract; legal obligation (tax and accounting)</td></tr>
         <tr><td>Keep the Service secure, prevent fraud and abuse, fix errors</td><td>Legitimate interests; legal obligation</td></tr>
         <tr><td>Measure and improve quality using de-identified, aggregated statistics</td><td>Legitimate interests</td></tr>
@@ -69,7 +70,7 @@
       </tbody>
     </table></div>
     <p>Where we rely on consent, you can withdraw it at any time without affecting processing that took place before.</p>
-    <p>For a free try, you can withdraw your consent, or have your upload and result deleted early, by emailing <a [href]="mailto">{{ email }}</a> with the date and time of your try. We ask for these because a free try holds no name or email address.</p>
+    <p>For a free try, you can withdraw your consent, or have your upload and result deleted early, by emailing <a [href]="mailto">{{ email }}</a> with the date and time of your try. We ask for these because a free try holds no name or email address. A free try kept in your account can be deleted at any time from its page in your account.</p>
   </section>
 
   <section class="s" id="ai">
@@ -130,7 +131,7 @@
       <tbody>
         <tr><td>Account, class and submission data (including feedback and scores)</td><td>Kept while the account exists. After the account is closed, or on a request to <a [href]="mailto">{{ email }}</a>, we delete or anonymise it after we verify your identity, within 30 days, except records the law requires us to keep</td></tr>
         <tr><td>Guest submissions</td><td>Same as the assignment they belong to</td></tr>
-        <tr><td>Free try (upload, text, result and the record of your consent)</td><td>Deleted after 7 days, or earlier if you ask us. To keep the limit of one free try, the scrambled browser number stays for about three more months and the scrambled IP address for about three days.</td></tr>
+        <tr><td>Free try (upload, text, result and the record of your consent)</td><td>Deleted after 7 days, or earlier if you ask us. If you keep it in your account: kept until you delete it or delete your account. To keep the limit of one free try, the scrambled browser number stays for about three more months and the scrambled IP address for about three days.</td></tr>
         <tr><td>Billing and invoice records</td><td>As long as tax and accounting laws require (typically 7 to 10 years)</td></tr>
         <tr><td>Backups and security logs</td><td>For a limited time, then overwritten or deleted</td></tr>
         <tr><td>De-identified, aggregated statistics</td><td>May be kept, as they no longer identify anyone</td></tr>
@@ -172,7 +173,7 @@
       <tbody>
         <tr><td><b>Strictly necessary</b></td><td>Browser storage that keeps you signed in and secure (used by us and our sign-in provider, Google Firebase)</td><td>Always on; the Service cannot work without it</td></tr>
         <tr><td><b>Preferences</b></td><td>Browser storage that remembers choices such as dismissed notices and view settings</td><td>You can clear it in your browser</td></tr>
-        <tr><td><b>Free try</b></td><td>Two entries in your browser’s storage, saved when you start a free try: “{{ freeTryVisitorKey }}” (a random number, so that each browser gets one free try) and “{{ freeTryTokenKey }}” (a key that lets you open your own result again). They hold no text from your file</td><td>You can clear them in your browser</td></tr>
+        <tr><td><b>Free try</b></td><td>Two entries in your browser’s storage, saved when you start a free try: “{{ freeTryVisitorKey }}” (a random number, so that each browser gets one free try) and “{{ freeTryTokenKey }}” (a key that lets you open your own result again, and keep it in your account if you sign in on this browser; it is removed once the free try is kept). They hold no text from your file</td><td>You can clear them in your browser</td></tr>
         <tr><td><b>Payment and sign-in providers</b></td><td>PayPal and Google set their own cookies on their checkout and sign-in pages. Our pages load fonts from Google Fonts, which receives your IP address.</td><td>Governed by their own policies</td></tr>
       </tbody>
     </table></div>

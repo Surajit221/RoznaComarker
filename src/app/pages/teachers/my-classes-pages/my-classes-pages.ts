@@ -11,10 +11,11 @@ import { AlertService } from '../../../services/alert.service';
 import { DebounceService } from '../../../services/debounce.service';
 import { Subject, takeUntil } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
+import { KeptTrialCard } from '../../free-trial/kept-trial-page/kept-trial-card';
 
 @Component({
   selector: 'app-my-classes-pages',
-  imports: [CommonModule, FormsModule, MyClassesCard, ModalDialog, MyClassesForm, BottomsheetDialog],
+  imports: [CommonModule, FormsModule, MyClassesCard, ModalDialog, MyClassesForm, BottomsheetDialog, KeptTrialCard],
   templateUrl: './my-classes-pages.html',
   styleUrl: './my-classes-pages.css',
 })
