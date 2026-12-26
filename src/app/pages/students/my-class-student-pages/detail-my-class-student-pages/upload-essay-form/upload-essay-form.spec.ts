@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { of, Subject } from 'rxjs';
 import { ImagePreflightService, ImagePreflightResult } from '../../../../../services/image-preflight.service';
 import { UploadEssayForm } from './upload-essay-form';
+import { CAMERA_SUPPORT, CameraSupport } from '../../../../../components/camera-capture/camera-support';
 
 describe('UploadEssayForm', () => {
   const ready: ImagePreflightResult = { ready: true, checks: [
@@ -13,13 +14,16 @@ describe('UploadEssayForm', () => {
     { id: 'clarity', label: 'Image clarity', required: false, status: 'unavailable', message: 'Check yourself' },
   ] };
   let check: jasmine.Spy;
+  // The browser's camera: none by default (a computer without a webcam); tests change it before creating the form.
+  let cameraSupport: CameraSupport;
   let component: UploadEssayForm;
   let fixture: ComponentFixture<UploadEssayForm>;
 
   beforeEach(async () => {
     check = jasmine.createSpy().and.returnValue(of(ready));
+    cameraSupport = { nativeCapture: () => false, hasWebcam: async () => false, open: () => new Promise<MediaStream>(() => undefined) };
     await TestBed.configureTestingModule({
-      imports: [UploadEssayForm], providers: [{ provide: ImagePreflightService, useValue: { check } }, { provide: SimilarityNoticeService, useValue: { load: async () => null, markShown: () => undefined, appendTo: () => undefined, shownVersion: null } }]
+      imports: [UploadEssayForm], providers: [{ provide: CAMERA_SUPPORT, useFactory: () => cameraSupport }, { provide: ImagePreflightService, useValue: { check } }, { provide: SimilarityNoticeService, useValue: { load: async () => null, markShown: () => undefined, appendTo: () => undefined, shownVersion: null } }]
     })
     .compileComponents();
 
@@ -311,7 +315,7 @@ describe('UploadEssayForm', () => {
     expect(fixture.nativeElement.querySelector('li.failed')).toBeNull();
   });
 
-  describe('"Take photo" (the teacher\'s "Upload student work" only)', () => {
+  describe('"Take photo" (every essay upload: student, guest and teacher)', () => {
     const button = () => fixture.nativeElement.querySelector('[data-take-photo]') as HTMLButtonElement | null;
     const camera = () => fixture.nativeElement.querySelector('input[capture]') as HTMLInputElement | null;
     const withCamera = (supported = true) => { component.cameraCapture = true; component.cameraSupported = supported; fixture.detectChanges(); };
@@ -325,16 +329,78 @@ describe('UploadEssayForm', () => {
     };
     const photo = (name: string, body = name) => new File([body], name, { type: 'image/jpeg' });
 
-    it('is off by default: the student and guest screens have no button and no camera input, even on a phone', () => {
+    it('is on by default: the student and guest screens get the button and the camera input on a phone', () => {
       component.cameraSupported = true; fixture.detectChanges();
+      expect(component.cameraCapture).toBeTrue();
+      expect(button()!.textContent!.trim()).toBe('Take photo');
+      expect(camera()).not.toBeNull();
+    });
+
+    it('can still be switched off', () => {
+      component.cameraCapture = false; component.cameraSupported = true; component.webcamAvailable = true; fixture.detectChanges();
       expect(button()).toBeNull();
       expect(camera()).toBeNull();
     });
 
-    it('is hidden where the browser cannot open a camera (desktop), even when asked for', () => {
+    it('is hidden on a computer without a webcam', () => {
       withCamera(false);
       expect(button()).toBeNull();
       expect(camera()).toBeNull();
+    });
+
+    describe('a computer with a webcam', () => {
+      const dialog = () => fixture.nativeElement.querySelector('app-camera-capture-dialog');
+      const webcam = () => { component.cameraSupported = false; component.webcamAvailable = true; fixture.detectChanges(); };
+
+      it('finds the webcam after the page opens and shows the button (no camera-app input)', async () => {
+        cameraSupport.hasWebcam = async () => true;
+        fixture = TestBed.createComponent(UploadEssayForm); component = fixture.componentInstance;
+        fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+        expect(component.webcamAvailable).toBeTrue();
+        expect(button()!.textContent!.trim()).toBe('Take photo');
+        expect(camera()).toBeNull();
+      });
+
+      it('a phone never asks for the webcam', () => {
+        const asked = jasmine.createSpy('hasWebcam').and.resolveTo(true);
+        cameraSupport.nativeCapture = () => true; cameraSupport.hasWebcam = asked;
+        fixture = TestBed.createComponent(UploadEssayForm); fixture.detectChanges();
+        expect(asked).not.toHaveBeenCalled();
+        expect(fixture.componentInstance.cameraSupported).toBeTrue();
+      });
+
+      it('the button opens the webcam dialog; its photo is the next page, through the crop step', () => {
+        webcam();
+        select('first.jpg'); fixture.detectChanges();
+        button()!.click(); fixture.detectChanges();
+        expect(component.webcamOpen).toBeTrue();
+        expect(dialog()).not.toBeNull();
+        component.onWebcamPhoto(photo('camera-photo-1.jpg', 'webcam page')); fixture.detectChanges();
+        expect(dialog()).toBeNull();
+        expect(component.files.map(entry => entry.name)).toEqual(['first.jpg', 'camera-photo-1.jpg']);
+        expect(component.files[1].preview).toMatch(/^blob:/);
+        expect(component.files[1].original).toBe(component.files[1].file);
+      });
+
+      it('closing the dialog adds nothing; "Choose a file instead" opens the file picker in the same press', () => {
+        webcam();
+        button()!.click(); fixture.detectChanges();
+        component.onWebcamClosed(); fixture.detectChanges();
+        expect(dialog()).toBeNull();
+        expect(component.files).toEqual([]);
+        button()!.click(); fixture.detectChanges();
+        const picker = spyOn(component.fileInput.nativeElement, 'click');
+        component.onWebcamFileInstead(); fixture.detectChanges();
+        expect(picker).toHaveBeenCalledTimes(1);
+        expect(dialog()).toBeNull();
+      });
+
+      it('does not open while the form is disabled', () => {
+        webcam();
+        component.disabled = true; fixture.detectChanges();
+        component.openCamera(); fixture.detectChanges();
+        expect(dialog()).toBeNull();
+      });
     });
 
     it('opens the rear camera for one photo, from the button press itself', () => {

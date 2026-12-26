@@ -23,6 +23,8 @@ describe('MyClassStudentPages', () => {
     fixture.detectChanges();
     TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/memberships/mine')
       .flush({ success: true, data: [] });
+    // The "Your free try" card asks whether the account kept a free try (none here).
+    TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/trial/kept').flush({ success: true, data: { kept: [] } });
   });
 
   it('should create', () => {

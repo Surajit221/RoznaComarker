@@ -13,6 +13,7 @@ import { NotificationRealtimeService } from '../../services/notification-realtim
 import { AccountStateService } from '../../services/account-state.service';
 import { CreditTopupComponent } from '../../components/credit-topup/credit-topup';
 import { PageTutorialLauncher } from '../../components/teacher/page-tutorial/page-tutorial';
+import { KeepTrialPrompt } from '../../components/keep-trial-prompt/keep-trial-prompt';
 import { PageTutorial, sameTutorials, tutorialsFor } from '../../components/teacher/page-tutorial/page-tutorials';
 
 function decodeJwtPayload(token: string): any | null {
@@ -33,7 +34,7 @@ function decodeJwtPayload(token: string): any | null {
 @Component({
   selector: 'app-dashboard-layout',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterModule, AccountUsage, CreditTopupComponent, PageTutorialLauncher],
+  imports: [CommonModule, RouterOutlet, RouterModule, AccountUsage, CreditTopupComponent, PageTutorialLauncher, KeepTrialPrompt],
   templateUrl: './dashboard-layout.html',
   styleUrls: ['./dashboard-layout.css'],
 })

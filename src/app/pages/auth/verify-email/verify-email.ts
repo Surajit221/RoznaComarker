@@ -5,11 +5,14 @@ import { AuthService } from '../../../auth/auth.service';
 import { PostAuthNavigationService } from '../../../auth/post-auth-navigation.service';
 import { authErrorMessage } from '../../../auth/auth-error.util';
 import { isQrJoinUrl, safeInternalReturnUrl } from '../../../auth/safe-return-url';
+import { hasTrialInBrowser } from '../../free-trial/free-trial-api';
 
 @Component({ selector: 'app-verify-email', imports: [CommonModule, RouterLink],
   templateUrl: './verify-email.html', styleUrl: './verify-email.css' })
 export class VerifyEmail implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
+  /** This browser made a free try: it can be kept only from here (the try key is in this browser), so the page says so. */
+  readonly hasFreeTry = hasTrialInBrowser();
   email = '';
   checking = false;
   resending = false;

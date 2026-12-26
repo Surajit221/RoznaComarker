@@ -48,6 +48,9 @@ export function classifyBackendRequest(
 ): BackendRequestClassification {
   const pathname = backendPathname(rawUrl, backendUrl);
   if (!pathname) return { access: 'external', pathname: null };
+  // A free try kept in an account is the signed-in account's own (keep, list, open, photo, delete): it needs the account's token. The rest
+  // of the free trial is for visitors without an account and never carries one.
+  if (matchesRoot(pathname, '/api/trial/keep') || matchesRoot(pathname, '/api/trial/kept')) return { access: 'authenticated', pathname };
   if (matchesRoot(pathname, '/api/guest') || matchesRoot(pathname, '/api/trial')) return { access: 'public', pathname };
   if (PUBLIC_UPLOAD_ROOTS.some((root) => matchesRoot(pathname, root))) {
     return { access: 'public', pathname };

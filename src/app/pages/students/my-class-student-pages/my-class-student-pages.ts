@@ -13,10 +13,11 @@ import { DebounceService } from '../../../services/debounce.service';
 import { Subject, takeUntil } from 'rxjs';
 import { safeHttpErrorMessage } from '../../../utils/safe-http-error-message.util';
 import { teacherDisplayName } from '../../../utils/teacher-display-name.util';
+import { KeptTrialCard } from '../../free-trial/kept-trial-page/kept-trial-card';
 
 @Component({
   selector: 'app-my-class-student-pages',
-  imports: [CommonModule, MyClassesCardStudent, ModalDialog, JoinClassForm, BottomsheetDialog],
+  imports: [CommonModule, MyClassesCardStudent, ModalDialog, JoinClassForm, BottomsheetDialog, KeptTrialCard],
   templateUrl: './my-class-student-pages.html',
   styleUrl: './my-class-student-pages.css',
 })

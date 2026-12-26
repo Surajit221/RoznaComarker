@@ -1,11 +1,9 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { KEPT_LOCK_REASON, LOCK_REASON, TRIAL_VIEW_MODE } from '../trial-view-mode';
 
-/**
- * The one sentence every lock says, visible and in each lock's screen-reader label (the client's wording, 2026-12). The Terms (tnc-page)
- * still say that a free try's result is not moved into an account: the two must agree before this is released.
- */
-export const LOCK_REASON = 'Create an account to view the full feedback';
+/** The one sentence every lock says, visible and in each lock's screen-reader label (trial-view-mode.ts). */
+export { LOCK_REASON };
 
 /**
  * A part of the free result that is not part of the free try. The projected content is a FIXED placeholder (the same for every visitor,
@@ -20,9 +18,12 @@ export const LOCK_REASON = 'Create an account to view the full feedback';
   styleUrl: './locked-block.css',
 })
 export class LockedBlock {
-  /** What is locked, in a few words ("Score", "+64 more words locked"). */
+  /** What is locked, in a few words ("Score", "+64 more words not marked in the free try"). */
   readonly label = input.required<string>();
   /** The reason and the "Create a free account" link; off for a small lock such as the locked words line. */
   readonly action = input(true);
-  readonly reason = LOCK_REASON;
+  private readonly mode = inject(TRIAL_VIEW_MODE);
+  /** A kept try (in an account) offers no account: its locks only say that the part was not in the free try. */
+  readonly reason = this.mode.kept ? KEPT_LOCK_REASON : LOCK_REASON;
+  readonly offer = computed(() => this.action() && !this.mode.kept);
 }

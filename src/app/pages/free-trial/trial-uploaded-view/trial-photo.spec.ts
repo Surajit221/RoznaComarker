@@ -10,7 +10,7 @@ const result = (over: Partial<TrialResult> = {}): TrialResult => ({
   text: 'She go home.\nWe was happy.', correctionsAvailable: true,
   corrections: [{ symbol: 'T', category: 'GRAMMAR', quotedText: 'go', suggestedText: 'goes', message: 'Use the third person.', startChar: 4, endChar: 6, wordIds: ['w2'] },
     { symbol: 'AGR', category: 'GRAMMAR', quotedText: 'was', suggestedText: 'were', message: 'Agreement.', startChar: 16, endChar: 19, wordIds: ['w5'] }],
-  words: { total: 40, shown: 6, locked: 34, label: '+34 more words locked' },
+  words: { total: 40, shown: 6, locked: 34, label: '+34 more words not marked in the free try' },
   photo: { status: 'ready', pages: [{ page: 1, width: 800, height: 1000, locked: false }], words: WORDS },
   ...over,
 });
@@ -51,7 +51,7 @@ describe('trialPhotoPages', () => {
     const tall = (index: number, column: number, row: number): TrialPhotoWord =>
       ({ id: `w${index}`, page: 1, text: `word${index}`, bbox: { x: 10 + column * 20, y: 10 + row * 6, w: 15, h: 8 }, separatorBefore: index > 1 ? ' ' : '' });
     const words = [tall(1, 0, 0), tall(2, 1, 0), tall(3, 2, 0), tall(4, 0, 1)];
-    expect(trialPhotoPages(result({ words: { total: 40, shown: 4, locked: 36, label: '+36 more words locked' }, photo: { ...result().photo!, words } }))[0].lock)
+    expect(trialPhotoPages(result({ words: { total: 40, shown: 4, locked: 36, label: '+36 more words not marked in the free try' }, photo: { ...result().photo!, words } }))[0].lock)
       .toEqual({ top: 24, fade: 0, whole: false });
     // Any invented page (random boxes, sloping lines): every checked box ends at or above the blur.
     let seed = 7;

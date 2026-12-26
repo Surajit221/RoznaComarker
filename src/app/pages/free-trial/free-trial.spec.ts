@@ -11,16 +11,19 @@ import { UnsavedWorkRegistry, unsavedWorkGuard } from '../../core/app-update/uns
 import { FreeTrialPage, POLL_MS } from './free-trial';
 import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY } from './free-trial-api';
 import { FREE_TRIAL_CONSENT } from './free-trial-consent';
+import { CAMERA_SUPPORT, CameraSupport } from '../../components/camera-capture/camera-support';
 
 const TOKEN = 't'.repeat(43);
 const VISITOR = 'v'.repeat(32);
 const result = {
   text: 'She go home.', corrections: [{ symbol: 'VT', category: 'GRAMMAR', quotedText: 'go', suggestedText: 'goes', message: 'Agreement', startChar: 4, endChar: 6 }],
-  correctionsAvailable: true, words: { total: 67, shown: 3, locked: 64, label: '+64 more words locked' }, locked: { score: true, feedback: true, words: true },
+  correctionsAvailable: true, words: { total: 67, shown: 3, locked: 64, label: '+64 more words not marked in the free try' }, locked: { score: true, feedback: true, words: true },
 };
 
 describe('FreeTrialPage', () => {
   let fixture: ComponentFixture<FreeTrialPage>, http: HttpTestingController;
+  // The browser's camera: none by default (a computer without a webcam); tests change it before opening the page.
+  let cameraSupport: CameraSupport;
   const root = () => fixture.nativeElement as HTMLElement;
   const find = <T extends HTMLElement>(selector: string) => root().querySelector<T>(selector);
   const text = () => root().textContent!.replace(/\s+/g, ' ').trim();
@@ -34,7 +37,9 @@ describe('FreeTrialPage', () => {
 
   beforeEach(() => {
     removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY);
-    TestBed.configureTestingModule({ imports: [FreeTrialPage], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    cameraSupport = { nativeCapture: () => false, hasWebcam: async () => false, open: () => new Promise<MediaStream>(() => undefined) };
+    TestBed.configureTestingModule({ imports: [FreeTrialPage], providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: CAMERA_SUPPORT, useFactory: () => cameraSupport }] });
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => {
@@ -73,13 +78,81 @@ describe('FreeTrialPage', () => {
     fixture = TestBed.createComponent(FreeTrialPage);
   });
 
+  describe('"Take photo" (one photo: the try is one file)', () => {
+    const takePhoto = () => find<HTMLButtonElement>('[data-trial-take-photo]');
+    const cameraInput = () => find<HTMLInputElement>('input[capture]');
+    const shot = (name = 'image.jpg') => new File(['camera bytes'], name, { type: 'image/jpeg' });
+
+    it('is hidden where there is no camera', fakeAsync(() => {
+      openForm();
+      expect(takePhoto()).toBeNull();
+      expect(cameraInput()).toBeNull();
+    }));
+
+    it('a phone: opens the camera app for one photo, which goes to the crop step and replaces a chosen file', fakeAsync(() => {
+      cameraSupport.nativeCapture = () => true;
+      openForm();
+      expect(takePhoto()!.textContent!.trim()).toBe('Take photo');
+      const input = cameraInput()!;
+      expect([input.accept, input.getAttribute('capture'), input.multiple]).toEqual(['image/*', 'environment', false]);
+      choose(new File(['%PDF'], 'essay.pdf', { type: 'application/pdf' }), false);
+      expect(find('[data-trial-file]')!.textContent).toContain('essay.pdf');
+      const open = spyOn(input, 'click');
+      takePhoto()!.click();
+      expect(open).toHaveBeenCalledTimes(1);
+      const files = new DataTransfer(); files.items.add(shot());
+      input.files = files.files; input.dispatchEvent(new Event('change')); settle();
+      expect(cropButton('Use full image')).toBeDefined();
+      expect(takePhoto()!.disabled).toBeTrue();
+      cropButton('Use full image')!.click(); settle();
+      expect(find('[data-trial-file]')!.textContent).toContain('image.jpg');
+      expect(takePhoto()!.disabled).toBeFalse();
+    }));
+
+    it('a phone: cancelling the camera changes nothing', fakeAsync(() => {
+      cameraSupport.nativeCapture = () => true;
+      openForm();
+      choose(new File(['%PDF'], 'essay.pdf', { type: 'application/pdf' }), false);
+      const input = cameraInput()!;
+      input.files = new DataTransfer().files; input.dispatchEvent(new Event('change')); settle();
+      expect(find('[data-trial-file]')!.textContent).toContain('essay.pdf');
+      expect(cropButton('Use full image')).toBeUndefined();
+    }));
+
+    it('a computer with a webcam: opens the webcam dialog; its photo goes to the crop step', fakeAsync(() => {
+      cameraSupport.hasWebcam = async () => true;
+      openForm(); settle();
+      expect(cameraInput()).toBeNull();
+      takePhoto()!.click(); settle();
+      expect(find('app-camera-capture-dialog')).not.toBeNull();
+      void fixture.componentInstance.webcamPhoto(shot('camera-photo-1.jpg')); settle();
+      expect(find('app-camera-capture-dialog')).toBeNull();
+      cropButton('Use full image')!.click(); settle();
+      expect(find('[data-trial-file]')!.textContent).toContain('camera-photo-1.jpg');
+    }));
+
+    it('a computer: "Choose a file instead" opens the file picker; closing the dialog changes nothing', fakeAsync(() => {
+      cameraSupport.hasWebcam = async () => true;
+      openForm(); settle();
+      takePhoto()!.click(); settle();
+      fixture.componentInstance.webcamClosed(); settle();
+      expect(find('app-camera-capture-dialog')).toBeNull();
+      expect(find('[data-trial-file]')).toBeNull();
+      takePhoto()!.click(); settle();
+      const picker = spyOn(find<HTMLInputElement>('#trial-file')!, 'click');
+      fixture.componentInstance.webcamFileInstead(); settle();
+      expect(picker).toHaveBeenCalledTimes(1);
+      expect(find('app-camera-capture-dialog')).toBeNull();
+    }));
+  });
+
   it('explains the free try, the limits of the file and the consent', fakeAsync(() => {
     openForm();
     expect(text()).toContain('We check the first 100 words');
     expect(text()).toContain('The rest of the text, the score and the detailed feedback stay locked.');
     expect(text()).toContain('One file: PDF, JPG, PNG or WEBP, up to 10 MB and 2 pages.');
     expect(find('[data-trial-consent]')!.textContent!.trim()).toBe(FREE_TRIAL_CONSENT);
-    expect(FREE_TRIAL_CONSENT).toBe('I am 18 or older and this is my own writing, or I have permission to use it. I agree that it is sent to the outside AI services listed in the Privacy Policy to create this result, and deleted after 7 days.');
+    expect(FREE_TRIAL_CONSENT).toBe('I am 18 or older and this is my own writing, or I have permission to use it. I agree that it is sent to the outside AI services listed in the Privacy Policy to create this result, and deleted after 7 days unless I choose to keep it in a Rubrilo account.');
     expect(find('.consent a')!.getAttribute('href')).toBe('/privacy');
     expect(find<HTMLInputElement>('#trial-file')!.multiple).toBeFalse();
   }));
@@ -170,7 +243,7 @@ describe('FreeTrialPage', () => {
     expect(document.activeElement).toBe(find('h1'));
     expect(find('app-analysis-progress')).toBeNull();
     expect(find('[data-trial-ready]')!.textContent!.trim()).toBe('Your result is ready.');
-    expect(text()).toContain('+64 more words locked');
+    expect(text()).toContain('+64 more words not marked in the free try');
     tick(POLL_MS * 3); // and no more questions
 
     const added = Object.keys(localStorage).filter(key => !before.has(key)).sort();

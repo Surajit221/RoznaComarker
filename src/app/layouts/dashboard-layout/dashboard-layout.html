@@ -226,3 +226,8 @@
 </ng-container>
 
 <app-credit-topup />
+
+<!-- After sign-up from /try: asks once per session whether to keep this browser's free try in the account. -->
+@if (role === 'teacher' || role === 'student') {
+<app-keep-trial-prompt [role]="role" />
+}

@@ -29,6 +29,8 @@ export const STUDENT_ROUTE: Routes = [
       { path: 'my-notification', component: MyNotificationStudentPages },
       { path: 'my-profile', component: MyProfileStudentPages },
       { path: 'my-classes', component: MyClassStudentPages },
+      // A free try kept in the account (client request 2, 2027-01).
+      { path: 'free-try', data: { role: 'student' }, loadComponent: () => import('../free-trial/kept-trial-page/kept-trial-page').then((m) => m.KeptTrialPage) },
       // The unsaved-work guard keeps a recording upload in progress from being lost to a navigation (stage 7d).
       { path: 'my-classes/detail/:slug', component: DetailMyClassStudentPages, canDeactivate: [unsavedWorkGuard] },
       { path: 'my-classes/detail/my-submissions/:slug', component: MySubmissionPage },

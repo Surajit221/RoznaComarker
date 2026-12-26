@@ -5,6 +5,9 @@
     <h1 id="verify-title">Verify your email</h1>
     <p>We sent a verification link to <strong>{{ maskedEmail }}</strong>.</p>
     <p class="hint">It may take a minute to arrive. Open the link, then return here to continue.</p>
+    @if (hasFreeTry) {
+      <p class="hint" data-verify-free-try>You can open the link on any device. To keep your free try, come back to this browser and sign in here.</p>
+    }
     <aside class="delivery-hint">
       <strong>Didn't see the email?</strong>
       <span>Check your Spam or Junk folder.</span>

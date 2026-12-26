@@ -37,6 +37,9 @@ describe('authenticated backend request classification', () => {
   it('keeps the free try anonymous: its calls never carry the account of someone who is signed in', () => {
     expect(classifyBackendRequest(`${backend}/api/trial/status`).access).toBe('public');
     expect(classifyBackendRequest(`${backend}/api/trials/x`).access).toBe('authenticated');
+    // A kept free try is the account's own: the account's token goes with it, and only with these paths.
+    for (const path of ['/api/trial/keep', '/api/trial/kept', '/api/trial/kept/abc', '/api/trial/kept/abc/photo/1']) expect(classifyBackendRequest(`${backend}${path}`).access).withContext(path).toBe('authenticated');
+    for (const path of ['/api/trial/result', '/api/trial/photo/1', '/api/trial/try', '/api/trial/keeper', '/api/trial/kepts']) expect(classifyBackendRequest(`${backend}${path}`).access).withContext(path).toBe('public');
     expect(classifyBackendRequest('https://evil.example/api/trial/status').access).toBe('external');
   });
 

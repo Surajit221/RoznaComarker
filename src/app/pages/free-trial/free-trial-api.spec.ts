@@ -33,3 +33,56 @@ describe('FreeTrialApi: the photo', () => {
     });
   }
 });
+
+describe('FreeTrialApi: keeping a try in the account', () => {
+  let api: FreeTrialApi, http: HttpTestingController;
+  const base = `${environment.apiUrl}/trial`;
+  beforeEach(() => {
+    localStorage.setItem(TRIAL_VISITOR_KEY, 'v'.repeat(32)); localStorage.setItem(TRIAL_TOKEN_KEY, 't'.repeat(43));
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    api = TestBed.inject(FreeTrialApi); http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => { http.verify(); removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY); });
+
+  it('keeps with this browser\'s key and the agreement, then lets the key go (the visitor number stays)', async () => {
+    const answer = api.keep();
+    const request = http.expectOne(`${base}/keep`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ keepConsent: true });
+    expect([request.request.headers.get('X-Trial-Visitor'), request.request.headers.get('X-Trial-Token')]).toEqual(['v'.repeat(32), 't'.repeat(43)]);
+    request.flush({ success: true, data: { id: 'a'.repeat(24) } });
+    expect(await answer).toEqual({ id: 'a'.repeat(24) });
+    expect(localStorage.getItem(TRIAL_TOKEN_KEY)).toBeNull();
+    expect(localStorage.getItem(TRIAL_VISITOR_KEY)).toBe('v'.repeat(32));
+    expect(api.hasTry).toBeFalse();
+  });
+
+  it('keeps the key when keeping is refused, so the try is not lost', async () => {
+    const answer = api.keep();
+    http.expectOne(`${base}/keep`).flush({ code: 'TRIAL_NOT_READY' }, { status: 409, statusText: 'Conflict' });
+    await expectAsync(answer).toBeRejected();
+    expect(localStorage.getItem(TRIAL_TOKEN_KEY)).toBe('t'.repeat(43));
+  });
+
+  it('lists, opens and deletes kept tries without the browser key; a kept photo must be a picture', async () => {
+    const list = api.kept();
+    const listed = http.expectOne(`${base}/kept`);
+    expect(listed.request.headers.has('X-Trial-Token')).toBeFalse();
+    listed.flush({ success: true, data: { kept: [{ id: 'b'.repeat(24), submittedAt: null }] } });
+    expect(await list).toEqual([{ id: 'b'.repeat(24), submittedAt: null }]);
+
+    const one = api.keptResult('b'.repeat(24));
+    http.expectOne(`${base}/kept/${'b'.repeat(24)}`).flush({ success: true, data: { id: 'b'.repeat(24), submittedAt: null, result: { text: 'x' } } });
+    expect((await one).id).toBe('b'.repeat(24));
+
+    const photo = api.keptPhoto('b'.repeat(24), 1);
+    http.expectOne(`${base}/kept/${'b'.repeat(24)}/photo/1`).flush(new Blob(['<svg/>'], { type: 'image/svg+xml' }));
+    await expectAsync(photo).toBeRejected();
+
+    const removed = api.deleteKept('b'.repeat(24));
+    const call = http.expectOne(`${base}/kept/${'b'.repeat(24)}`);
+    expect(call.request.method).toBe('DELETE');
+    call.flush({ success: true, data: { deleted: true } });
+    expect(await removed).toEqual({ deleted: true });
+  });
+});

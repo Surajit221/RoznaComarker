@@ -6,6 +6,7 @@ import { environment } from '../../../../environments/environment';
 import { removeStorage } from '../../../auth/safe-browser-storage';
 import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY, type TrialPhotoWord, type TrialResult } from '../free-trial-api';
 import { TrialUploadedView } from './trial-uploaded-view';
+import { TRIAL_VIEW_MODE } from '../trial-view-mode';
 
 // Invented words, not a student's: one line of three words near the top of a 400 x 500 picture.
 const word = (index: number, text: string, y = 10, placed = true): TrialPhotoWord =>
@@ -13,7 +14,7 @@ const word = (index: number, text: string, y = 10, placed = true): TrialPhotoWor
 const result = (over: Partial<TrialResult> = {}): TrialResult => ({
   text: 'She go home.', correctionsAvailable: true,
   corrections: [{ symbol: 'T', category: 'GRAMMAR', quotedText: 'go', suggestedText: 'goes', message: 'Use the third person.', startChar: 4, endChar: 6, wordIds: ['w2'] }],
-  words: { total: 40, shown: 3, locked: 37, label: '+37 more words locked' },
+  words: { total: 40, shown: 3, locked: 37, label: '+37 more words not marked in the free try' },
   photo: { status: 'ready', pages: [{ page: 1, width: 400, height: 500, locked: false }], words: [word(1, 'She'), word(2, 'go'), word(3, 'home.')] },
   ...over,
 });
@@ -115,9 +116,9 @@ describe('TrialUploadedView', () => {
       node = node.parentElement;
     }
     const text = find('[data-trial-photo-lock-text]')!;
-    expect(text.getAttribute('aria-label')).toBe('+37 more words locked: Create an account to view the full feedback');
-    expect(text.querySelector('[data-locked-label]')!.textContent!.trim()).toBe('+37 more words locked');
-    expect(text.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create an account to view the full feedback');
+    expect(text.getAttribute('aria-label')).toBe('+37 more words not marked in the free try: Create a free account to keep this result');
+    expect(text.querySelector('[data-locked-label]')!.textContent!.trim()).toBe('+37 more words not marked in the free try');
+    expect(text.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create a free account to keep this result');
     expect(text.querySelector('a')!.getAttribute('href')).toBe('/register');
     // On the picture (there is room), on the fully blurred part under the fade; never first under the photo (it would jump).
     expect(find('[data-trial-photo-lock] [data-trial-photo-lock-text]')).toBe(text);
@@ -205,5 +206,28 @@ describe('TrialUploadedView', () => {
     const url = find<HTMLImageElement>('app-correction-overlay img')!.src;
     fixture.destroy();
     expect(revoke).toHaveBeenCalledWith(url);
+  });
+});
+
+describe('TrialUploadedView of a kept try', () => {
+  it('loads the photo from the kept try, not with this browser\'s key, and its lock offers no account', async () => {
+    const photo = jasmine.createSpy('photo').and.callFake(() => picture());
+    TestBed.configureTestingModule({ imports: [TrialUploadedView], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+      { provide: TRIAL_VIEW_MODE, useValue: { kept: true, photo } }] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TrialUploadedView);
+    document.body.appendChild(fixture.nativeElement);
+    (fixture.nativeElement as HTMLElement).style.cssText = 'display: block; width: 600px';
+    fixture.componentRef.setInput('result', result());
+    const lockText = () => (fixture.nativeElement as HTMLElement).querySelector('[data-trial-photo-lock-text]');
+    for (let i = 0; i < 250 && !(fixture.componentInstance.media() === 'loaded' && lockText()); i += 1) { fixture.detectChanges(); await new Promise(resolve => setTimeout(resolve, 20)); }
+    fixture.detectChanges();
+    expect(photo).toHaveBeenCalledWith(1);
+    http.expectNone(() => true);
+    const text = (fixture.nativeElement as HTMLElement).querySelector('[data-trial-photo-lock-text]')!;
+    expect(text.getAttribute('aria-label')).toBe('+37 more words not marked in the free try: Not part of the free try');
+    expect(text.querySelector('a')).toBeNull();
+    http.verify();
+    fixture.destroy();
   });
 });

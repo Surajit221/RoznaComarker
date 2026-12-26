@@ -15,6 +15,7 @@ import { LockedBlock } from './locked-block/locked-block';
 import { TrialPdfDialog } from './trial-pdf-dialog/trial-pdf-dialog';
 import { TrialStudioTeaser } from './trial-studio-teaser/trial-studio-teaser';
 import { TrialUploadedView } from './trial-uploaded-view/trial-uploaded-view';
+import { KEPT_LOCK_REASON, LOCK_REASON, TRIAL_VIEW_MODE } from './trial-view-mode';
 
 /**
  * A finished free try, in the layout of the student's result page. Real: the marked words, the Correction Statistics and the first two
@@ -46,6 +47,9 @@ export class FreeTrialResult {
   /** The file that was sent, from this browser's memory (null after the page was opened again). */
   readonly preview = input<File | null>(null);
   readonly offline = input(false);
+  /** Kept in an account ("Your free try"): no account offer, no PDF button, no "deleted after 7 days" (trial-view-mode.ts). */
+  readonly kept = inject(TRIAL_VIEW_MODE).kept;
+  readonly reason = this.kept ? KEPT_LOCK_REASON : LOCK_REASON;
   readonly done = computed(() => this.result() ?? MARKING);
   readonly marks = computed(() => trialMarks(this.done()));
   readonly statistics = computed(() => trialStatisticsState(this.done()));
@@ -95,7 +99,7 @@ export class FreeTrialResult {
   readonly pdfOpen = signal(false);
 
   private readonly evaluation = viewChild.required<ElementRef<HTMLElement>>('evaluation');
-  private readonly pdfButton = viewChild.required<ElementRef<HTMLButtonElement>>('pdfButton');
+  private readonly pdfButton = viewChild<ElementRef<HTMLButtonElement>>('pdfButton');
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -126,6 +130,6 @@ export class FreeTrialResult {
   /** Closed by Escape, Close or the backdrop: the focus goes back to the button. */
   closePdf(): void {
     this.pdfOpen.set(false);
-    afterNextRender(() => this.pdfButton().nativeElement.focus(), { injector: this.injector });
+    afterNextRender(() => this.pdfButton()?.nativeElement.focus(), { injector: this.injector });
   }
 }

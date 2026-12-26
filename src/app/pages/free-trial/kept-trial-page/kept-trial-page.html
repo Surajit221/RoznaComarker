@@ -1,0 +1,60 @@
+<div class="kept-page" data-kept-trial-page>
+  <p class="kept-sr" role="status" data-kept-notice>{{ notice() }}</p>
+
+  @switch (load()) {
+    @case ('loading') {
+      <p class="kept-card" role="status" data-kept-loading>Loading your free try…</p>
+    }
+    @case ('failed') {
+      <section class="kept-card" data-kept-failed>
+        <h1 class="kept-title" tabindex="-1" data-kept-heading>Your free try</h1>
+        <p role="alert">We could not load your free try. Please try again.</p>
+        <button type="button" class="kept-btn kept-btn--primary" (click)="refresh(current()?.id)">Try again</button>
+      </section>
+    }
+    @case ('none') {
+      <section class="kept-card" data-kept-none>
+        <h1 class="kept-title" tabindex="-1" data-kept-heading>Your free try</h1>
+        <p>There is no free try in your account.</p>
+        <a class="kept-btn" [routerLink]="['/', role, 'my-classes']">Go to My Classes</a>
+      </section>
+    }
+    @case ('ready') {
+      @if (current(); as shown) {
+        <!-- One result view per kept try, so its photo is loaded for that try. The note goes under its heading. -->
+        @for (item of [shown]; track item.id) {
+        <app-free-trial-result [result]="item.result">
+        <section trialKeptIntro class="kept-card kept-intro" aria-label="About your free try" data-kept-intro>
+          <p class="kept-text">
+            This is the result of your free try, as it was shown then: only the first part of your writing was marked. It is not marked again and uses no credits.
+            @if (shown.submittedAt) { Sent on {{ shown.submittedAt | date: 'd MMMM y' }}. }
+          </p>
+          @if (kept().length > 1) {
+            <div class="kept-choices" role="group" aria-label="Your free tries">
+              @for (choice of kept(); track choice.id; let i = $index) {
+                <button type="button" class="kept-btn" [attr.aria-pressed]="choice.id === shown.id" data-kept-choice (click)="show(choice.id)">
+                  Free try {{ i + 1 }}@if (choice.submittedAt) {, {{ choice.submittedAt | date: 'd MMM y' }}}
+                </button>
+              }
+            </div>
+          }
+          <button type="button" class="kept-btn kept-btn--danger" data-kept-delete (click)="askDelete()">Delete this free try</button>
+        </section>
+        </app-free-trial-result>
+        }
+      }
+    }
+  }
+
+  @if (confirming()) {
+    <dialog #confirm class="kept-dialog" aria-labelledby="kept-confirm-title" aria-describedby="kept-confirm-text" aria-modal="true" (cancel)="onCancelEvent($event)" data-kept-confirm>
+      <h2 id="kept-confirm-title" class="kept-dialog__title">Delete your free try?</h2>
+      <p id="kept-confirm-text">The essay, its picture and its result are deleted for good. This cannot be undone.</p>
+      @if (deleteError()) { <p role="alert" class="kept-error" data-kept-delete-error>{{ deleteError() }}</p> }
+      <div class="kept-actions">
+        <button type="button" class="kept-btn kept-btn--danger" data-kept-confirm-delete [disabled]="deleting()" (click)="confirmDelete()">{{ deleting() ? 'Deleting…' : 'Delete' }}</button>
+        <button type="button" class="kept-btn" data-kept-cancel [disabled]="deleting()" (click)="cancelDelete()">Cancel</button>
+      </div>
+    </dialog>
+  }
+</div>

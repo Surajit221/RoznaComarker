@@ -16,8 +16,19 @@
 
           <div class="field">
             <label for="trial-file">Your essay</label>
-            <input id="trial-file" type="file" [accept]="accept" (change)="choose($event)" aria-describedby="trial-file-help" />
+            <input #trialFile id="trial-file" type="file" [accept]="accept" (change)="choose($event)" aria-describedby="trial-file-help" />
             <p id="trial-file-help" class="muted">One file: PDF, JPG, PNG or WEBP, up to {{ maxMb }} MB and {{ maxPages }} pages.</p>
+            @if (nativeCamera || webcamAvailable()) {
+              <button type="button" class="button take-photo" data-trial-take-photo [disabled]="!!cropping() || preparing()" (click)="openCamera()">
+                <i class="bx bx-camera" aria-hidden="true"></i> Take photo
+              </button>
+            }
+            @if (nativeCamera) {
+              <input #trialCamera type="file" hidden accept="image/*" capture="environment" aria-label="Take a photo of your essay" (change)="takePhoto($event)" />
+            }
+            @if (webcamOpen()) {
+              <app-camera-capture-dialog (captured)="webcamPhoto($event)" (closed)="webcamClosed()" (fileInstead)="webcamFileInstead()" />
+            }
             @if (preparing()) { <p class="muted" role="status" data-trial-preparing>Preparing large image…</p> }
             @if (file(); as chosen) { <p class="muted" data-trial-file>Chosen file: {{ chosen.name }}</p> }
             @if (cropping(); as step) {
