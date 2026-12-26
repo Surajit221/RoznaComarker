@@ -182,6 +182,37 @@ describe('PayPalManageComponent', () => {
     expect(fixture.nativeElement.querySelector('button[aria-label="Add assessment credits"]')).not.toBeNull();
   });
 
+  it('a Free wallet (credits given once) says so, shows no renewal, and uses Free wording', () => {
+    accountState.wallet.set({ availableCredits: 4, monthlyCredits: 30, monthlyCreditsUsed: 26, monthlyCreditsRemaining: 4,
+      purchasedCredits: 0, bonusCredits: 0, creditsRenew: false, resetDate: null });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="credit-renewal"]')?.textContent).toContain('Free credits are given once and do not renew.');
+    expect(host.textContent).not.toContain('renew on the 1st');
+    expect(host.textContent).toContain('26 / 30 Free credits used');
+    expect(host.querySelector('[data-testid="credit-usage-context"]')?.textContent)
+      .toContain("You've used 26 of your 30 Free assessment credits. 4 remain. Free credits are given once.");
+    expect(host.querySelector('.metric-card.accent [role="progressbar"]')?.getAttribute('aria-label')).toBe('Free Assessment Credits used');
+  });
+
+  it('a Free wallet with nothing left points to plans, not to a next cycle', () => {
+    accountState.wallet.set({ availableCredits: 0, monthlyCredits: 30, monthlyCreditsUsed: 30, monthlyCreditsRemaining: 0,
+      purchasedCredits: 0, bonusCredits: 0, creditsRenew: false, resetDate: null });
+    fixture.detectChanges();
+    const context = fixture.nativeElement.querySelector('[data-testid="credit-usage-context"]').textContent;
+    expect(context).toContain('Choose a plan to keep assessing'); expect(context).not.toContain('cycle');
+  });
+
+  it('a paid wallet says plan credits renew on the 1st (Oman time) and do not carry over', () => {
+    accountState.wallet.set({ availableCredits: 99, monthlyCredits: 100, monthlyCreditsUsed: 1, monthlyCreditsRemaining: 99,
+      purchasedCredits: 0, bonusCredits: 0, creditsRenew: true, resetDate: '2026-12-31T20:00:00.000Z' });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="credit-renewal"]')?.textContent)
+      .toContain('Plan credits renew on the 1st of each month (Oman time). Unused plan credits do not carry over.');
+    expect(host.textContent).toContain('1 / 100 used this cycle');
+  });
+
   it('renders the bonus balance and monthly-reset persistence guidance on mobile', () => {
     accountState.wallet.set({ availableCredits: 27, monthlyCredits: 20, monthlyCreditsUsed: 0,
       monthlyCreditsRemaining: 20, purchasedCredits: 0, bonusCredits: 7 });

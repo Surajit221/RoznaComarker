@@ -76,14 +76,21 @@ export class PayPalManageComponent {
   get usage() { return this.subscription()?.usage; }
   get referralLink(): string { const code = this.subscription()?.referrals?.code; return code ? `${environment.FRONTEND_URL}/register?ref=${encodeURIComponent(code)}` : ''; }
   get creditPercent(): number | null { const wallet = this.wallet(); return wallet ? clampedUsagePercent(wallet.monthlyCreditsUsed, wallet.monthlyCredits) : null; }
+  /** Free credits are given once; paid plan credits renew monthly. An older backend without the flag means renewing credits. */
+  get creditsRenew(): boolean { return this.wallet()?.creditsRenew !== false; }
   get creditUsageMessage(): string | null {
     const wallet = this.wallet();
     const allowance = Number(wallet?.monthlyCredits);
     const used = Math.max(0, Number(wallet?.monthlyCreditsUsed) || 0);
     if (!wallet || !Number.isFinite(allowance) || allowance <= 0 || used * 100 < allowance * 80) return null;
     const remaining = Math.max(0, allowance - used);
-    if (remaining > 0) return `You've used ${used} of ${allowance} monthly assessment credits. ${remaining} monthly credits remain.`;
     const additional = Math.max(0, Number(wallet.purchasedCredits) || 0) + Math.max(0, Number(wallet.bonusCredits) || 0);
+    if (!this.creditsRenew) {
+      if (remaining > 0) return `You've used ${used} of your ${allowance} Free assessment credits. ${remaining} remain. Free credits are given once.`;
+      return additional > 0 ? `You've used all ${allowance} Free credits. Future assessments will use your additional credits.`
+        : "You've used all your Free assessment credits. Choose a plan to keep assessing.";
+    }
+    if (remaining > 0) return `You've used ${used} of ${allowance} monthly assessment credits. ${remaining} monthly credits remain.`;
     return additional > 0
       ? `You've used all ${allowance} monthly plan credits. Future assessments will use your additional credits.`
       : "You've used all available assessment credits for this cycle.";

@@ -4,6 +4,7 @@
 .back-link { display: inline-block; margin-bottom: 1.5rem; color: #087f80; font-weight: 700; }
 header { max-width: 43rem; margin-bottom: 1.5rem; } header h1 { margin: .2rem 0; font-size: clamp(2rem, 6vw, 3rem); } header > p:last-child { color: #64748b; }
 .eyebrow,.label { margin: 0; color: #087f80; font-size: .75rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.credit-renewal { margin: .5rem 0 0; color: #475467; font-size: .82rem; line-height: 1.4; }
 .credit-usage-context { width: 100%; max-width: 100%; box-sizing: border-box; margin: .75rem 0 0; border-left: 3px solid #b7791f; border-radius: .35rem; padding: .65rem .75rem; background: #fff8e6; color: #684500; font-size: .85rem; line-height: 1.4; overflow-wrap: anywhere; }
 .notice,.error,.loading { margin: 1rem 0; border-radius: .8rem; padding: 1rem; background: #e9f7f7; } .error { background: #fff0f0; color: #8f2424; } .error button { text-decoration: underline; }
 .current-card,.plan-card { border: 1px solid #dbe4e7; border-radius: 1.1rem; background: #fff; box-shadow: 0 8px 24px rgb(15 23 42 / 5%); }

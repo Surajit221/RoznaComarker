@@ -5,7 +5,11 @@ import { environment } from '../../environments/environment';
 
 export interface AssessmentCreditWallet {
   plan: string; monthlyCredits: number; monthlyCreditsUsed: number; monthlyCreditsRemaining: number;
-  purchasedCredits: number; bonusCredits: number; availableCredits: number; billingCycleStart: string; billingCycleEnd: string; resetDate: string;
+  purchasedCredits: number; bonusCredits: number; availableCredits: number; billingCycleStart: string; billingCycleEnd: string;
+  /** null when the plan credits do not renew (Free: given once). */
+  resetDate: string | null;
+  /** false for Free: its credits are given once per account and never renew. Paid plans renew on the 1st of each month (Oman time). */
+  creditsRenew?: boolean;
   usagePercent: number; nudgeThresholds: { soft: number; warning: number }; warningAcknowledged: boolean;
 }
 export interface CreditPack { name: string; code: string; credits: number; price: number; currency: string; allowedPlans: string[]; displayOrder: number; }

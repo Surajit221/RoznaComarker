@@ -3,7 +3,7 @@
     <header class="pricing-header">
       <p class="pricing-eyebrow">Plans for every classroom</p>
       <h1>Simple, flexible pricing</h1>
-      <p>Choose the plan that fits your classroom workflow. Your Assessment Credits refresh monthly, including on yearly plans.</p>
+      <p>Choose the plan that fits your classroom workflow. Paid plan Assessment Credits renew on the 1st of every month (Oman time), including on yearly plans; unused plan credits do not carry over. Free credits are given once.</p>
       <p>Plans are prepaid for a fixed term and never renew automatically.</p>
     </header>
 
@@ -54,7 +54,7 @@
             <div class="credit-highlight">
               <span>Assessment Credits</span>
               <strong>{{ tier.monthly.features.essayAnalysesPerMonth === null ? 'Custom' : tier.monthly.features.essayAnalysesPerMonth }}</strong>
-              <small>{{ tier.monthly.features.essayAnalysesPerMonth === null ? 'Tailored allowance' : 'per month' }}</small>
+              <small>{{ tier.monthly.features.essayAnalysesPerMonth === null ? 'Tailored allowance' : (tier.key === 'free' ? 'one time' : 'per month') }}</small>
             </div>
 
             <ul class="feature-list">
