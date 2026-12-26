@@ -72,10 +72,19 @@ describe('PricingComponent', () => {
     expect(card(fixture, 'free').textContent).toContain('25');
     expect(card(fixture, 'essential').textContent).toContain('300');
     expect(card(fixture, 'pro').textContent).toContain('500');
-    expect(card(fixture, 'free').textContent).toContain('per month');
+    expect(card(fixture, 'free').textContent).toContain('one time');
+    expect(card(fixture, 'free').textContent).not.toContain('per month');
     expect(card(fixture, 'essential').textContent).toContain('per month');
     expect(card(fixture, 'pro').textContent).toContain('per month');
     expect(fixture.nativeElement.querySelector('[role="tab"][aria-selected="true"]').textContent).toContain('Monthly');
+  });
+
+  it('says paid plan credits renew on the 1st (Oman time) without carrying over, and Free credits are given once', async () => {
+    const { fixture } = await create();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('renew on the 1st of every month (Oman time), including on yearly plans');
+    expect(text).toContain('unused plan credits do not carry over');
+    expect(text).toContain('Free credits are given once');
   });
 
   it('switches the same Essential and Pro cards to yearly prices', async () => {

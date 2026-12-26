@@ -23,8 +23,10 @@
 
     <section class="metrics-grid" aria-label="Account usage">
       <article class="metric-card accent"><p class="label">Assessment Credits</p><strong>{{ wallet()?.availableCredits ?? 'Unavailable' }}</strong><span>available</span>
-        @if (creditPercent !== null) { <div class="meter" role="progressbar" aria-label="Monthly Assessment Credits used" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="creditPercent"><i [style.width.%]="creditPercent"></i></div> }
-        <small>{{ wallet()?.monthlyCreditsUsed ?? '—' }} / {{ wallet()?.monthlyCredits ?? '—' }} used this cycle · {{ wallet()?.purchasedCredits ?? '—' }} purchased · {{ wallet()?.bonusCredits ?? '—' }} bonus</small>
+        @if (creditPercent !== null) { <div class="meter" role="progressbar" [attr.aria-label]="creditsRenew ? 'Monthly Assessment Credits used' : 'Free Assessment Credits used'" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="creditPercent"><i [style.width.%]="creditPercent"></i></div> }
+        <small>{{ wallet()?.monthlyCreditsUsed ?? '—' }} / {{ wallet()?.monthlyCredits ?? '—' }} {{ creditsRenew ? 'used this cycle' : 'Free credits used' }} · {{ wallet()?.purchasedCredits ?? '—' }} purchased · {{ wallet()?.bonusCredits ?? '—' }} bonus</small>
+        @if (wallet() && !creditsRenew) { <p class="credit-renewal" data-testid="credit-renewal">Free credits are given once and do not renew.</p> }
+        @else if (wallet()) { <p class="credit-renewal" data-testid="credit-renewal">Plan credits renew on the 1st of each month (Oman time). Unused plan credits do not carry over.</p> }
         @if (creditUsageMessage) { <p class="credit-usage-context" data-testid="credit-usage-context" role="status">{{ creditUsageMessage }}</p> }
         <button type="button" class="add-credits-action" aria-label="Add assessment credits" (click)="openCreditTopup()">Add Credits</button></article>
       <article class="metric-card" data-testid="bonus-credits-section"><p class="label">Bonus Credits</p>
@@ -79,7 +81,7 @@
               <div class="plan-heading"><h3>{{ tier.title }}</h3><p>{{ tier.monthly.display.description }}</p></div>
               <div class="price-row"><span class="plan-price">{{ formatPrice(selectedPlan(tier), billingPeriod) }}</span><span class="plan-period">{{ formatPeriod(selectedPlan(tier), billingPeriod) }}</span></div>
               @if (billingPeriod === 'annual' && savingsPercentForTier(tier); as saving) { <span class="plan-saving">Save {{ saving }}% compared with monthly</span> }
-              <div class="credit-highlight"><span>Assessment Credits</span><strong>{{ tier.monthly.features.essayAnalysesPerMonth === null ? 'Custom' : tier.monthly.features.essayAnalysesPerMonth }}</strong><small>{{ tier.monthly.features.essayAnalysesPerMonth === null ? 'Tailored allowance' : 'per month' }}</small></div>
+              <div class="credit-highlight"><span>Assessment Credits</span><strong>{{ tier.monthly.features.essayAnalysesPerMonth === null ? 'Custom' : tier.monthly.features.essayAnalysesPerMonth }}</strong><small>{{ tier.monthly.features.essayAnalysesPerMonth === null ? 'Tailored allowance' : (tier.key === 'free' ? 'one time' : 'per month') }}</small></div>
               <ul class="feature-list">@for (feature of featuresFor(tier.monthly); track feature.label) {@if (feature.label !== 'Assessment Credits/month') { <li><span class="check-icon" aria-hidden="true"><i class="bx bx-check"></i></span><span>{{ feature.label }}: {{ feature.value }}</span></li> }}</ul>
               <button type="button" class="plan-cta" [class.current-plan-cta]="isCurrentPlan(selectedPlan(tier))" [class.institution-cta]="tier.key === 'institution'" [class.primary]="!isCurrentPlan(selectedPlan(tier)) && tier.key !== 'institution'" [disabled]="isPlanActionDisabled(selectedPlan(tier))" [attr.aria-disabled]="isPlanActionDisabled(selectedPlan(tier))" (click)="choosePlan(selectedPlan(tier))">{{ isCurrentPlan(selectedPlan(tier)) ? (entitlement ? 'Renew plan' : 'Current plan') : (tier.key === 'institution' ? selectedPlan(tier).display.cta : 'Choose ' + tier.title) }}</button>
             </article>
