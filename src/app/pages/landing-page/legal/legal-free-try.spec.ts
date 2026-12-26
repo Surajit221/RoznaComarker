@@ -57,7 +57,7 @@ describe('The free try in the legal pages', () => {
 
     it('says how long a free try is kept, with what stays a little longer', () => {
       const row = open(PpPage).row('Free try (upload, text, result and the record of your consent)', 'retention');
-      for (const part of ['Deleted after 7 days, or earlier if you ask us', 'If you keep it in your account: kept until you delete it or delete your account', 'about three more months', 'about three days']) expect(row).toContain(part);
+      for (const part of ['Deleted after 7 days, or earlier if you ask us', 'If you keep it in your account: kept until you delete it or delete your account', 'If we suspend or remove your account, a kept free try stays with the account like the rest of your work, so it is back if the account is restored, and it is then deleted with the account’s other data.', 'about three more months', 'about three days']) expect(row).toContain(part);
     });
 
     it('names the two browser entries that the page really uses', () => {
