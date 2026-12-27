@@ -92,7 +92,7 @@ describe('FreeTrialResult', () => {
     evaluation.click();
     expect(scroll).toHaveBeenCalledTimes(1);
     const account = header.querySelector('a[href="/register"]')!;
-    expect(words(account)).toBe('Create a free account to keep this result');
+    expect(words(account)).toBe('Create a free account to see your full result');
   });
 
   it('locks the score: a fixed ring that shows "–", never a number', () => {
@@ -310,9 +310,9 @@ describe('FreeTrialResult', () => {
     });
   });
 
-  it('every lock says "Create a free account to keep this result": seen on each lock with a button, heard on every lock', () => {
+  it('every lock says "Create a free account to see your full result": seen on each lock with a button, heard on every lock', () => {
     show(result);
-    const sentence = 'Create a free account to keep this result';
+    const sentence = 'Create a free account to see your full result';
     const locks = [...root().querySelectorAll<HTMLElement>('[data-locked-block]')];
     const reasons = [...root().querySelectorAll<HTMLElement>('[data-locked-reason]')].map(element => element.textContent!.trim());
     // Score, Strengths and action steps, Rubric scores, Adaptive Writing Studio (the photo lock: trial-uploaded-view.spec).
@@ -320,7 +320,7 @@ describe('FreeTrialResult', () => {
     expect(locks.length).toBeGreaterThanOrEqual(8);
     for (const lock of locks) expect(lock.getAttribute('aria-label')).toBe(`${lock.querySelector('[data-locked-label]')!.textContent!.trim()}: ${sentence}`);
     expect(root().querySelector('#trial-evaluation-note')!.textContent!.trim()).toBe(sentence);
-    expect(root().innerHTML).not.toContain('Not part of the free try');
+    expect(root().innerHTML).not.toContain('Not part of this preview');
   });
 
   it('never puts a score, feedback or hidden word in the page, even if the server sent one by mistake; only the locks are blurred', () => {
@@ -335,7 +335,7 @@ describe('FreeTrialResult', () => {
   it('offers a free account in a bar at the bottom of phones only', () => {
     show(result);
     const bar = root().querySelector('[data-trial-sticky]') as HTMLElement;
-    expect([words(bar.querySelector('a')!), bar.querySelector('a')!.getAttribute('href')]).toEqual(['Create a free account to keep this result', '/register']);
+    expect([words(bar.querySelector('a')!), bar.querySelector('a')!.getAttribute('href')]).toEqual(['Create a free account to see your full result', '/register']);
     expect(innerWidth).withContext('karma window must be at least 640 px wide here').toBeGreaterThanOrEqual(640);
     expect(getComputedStyle(bar).display).toBe('none');
   });
@@ -364,7 +364,7 @@ describe('FreeTrialResult', () => {
     it('sits in the header after the evaluation button, with a lock, as a button that opens a dialog', () => {
       show(result);
       const buttons = [...section('header').querySelectorAll('button, a')].map(element => words(element));
-      expect(buttons).toEqual(['View AI-assisted Evaluation', 'Download Feedback PDF', 'Create a free account to keep this result']);
+      expect(buttons).toEqual(['View AI-assisted Evaluation', 'Download Feedback PDF', 'Create a free account to see your full result']);
       expect(pdfButton().getAttribute('aria-haspopup')).toBe('dialog');
       expect(pdfButton().querySelector('svg[aria-hidden="true"]')).not.toBeNull();
       expect(dialog().open).toBeFalse();
@@ -377,7 +377,7 @@ describe('FreeTrialResult', () => {
       pdfButton().click();
       await settle();
       expect(dialog().open).toBeTrue();
-      expect(words(dialog().querySelector('p')!)).toBe('Feedback PDFs come with a free account. The free try has no PDF.');
+      expect(words(dialog().querySelector('p')!)).toBe('The PDF comes with your full result, which you see with a free account.');
       expect([...dialog().querySelectorAll('a')].map(link => [words(link), link.getAttribute('href')])).toEqual([['Create a free account', '/register'], ['Log in', '/login']]);
       expect(dialog().getAttribute('aria-labelledby')).toBe(dialog().querySelector('h2')!.id);
       expect(document.activeElement).toBe(dialog().querySelector('a[href="/register"]'));
@@ -425,13 +425,14 @@ describe('FreeTrialResult', () => {
     });
   });
 
-  it('offers an account first and the prices second, and never says that either unlocks this result', () => {
+  it('offers an account first and the prices second, says what the full result has, and never says that a payment is needed for it', () => {
     show(result);
     const links = [...root().querySelectorAll<HTMLAnchorElement>('.next a')];
-    expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href')])).toEqual([['Create a free account to keep this result', '/register'], ['See pricing', '/pricing']]);
+    expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href')])).toEqual([['Create a free account to see your full result', '/register'], ['See pricing', '/pricing']]);
     expect(links.map(link => link.classList.contains('primary'))).toEqual([true, false]);
-    expect(text()).not.toMatch(/\bunlock|upgrade|\bbuy|see (the|your) (score|full|rest)/i);
-    expect(text()).toContain('are saved in that account and stay until you delete them or delete your account.');
+    expect(text()).not.toMatch(/\bunlock|upgrade|\bbuy/i);
+    expect(text()).toContain('With a free account your whole text is checked: all corrections, all scores, detailed feedback, practice and a PDF.');
+    expect(text()).toContain('your whole text is sent to our AI services to be checked once per account.');
   });
 });
 
@@ -443,7 +444,7 @@ describe('FreeTrialResult on /try: keeping the result', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('[data-trial-keep-note]')!.textContent!.trim())
-      .toBe('Press “Create a free account to keep this result”, then create an account or log in on this browser: your text, its picture and this result are saved in that account and stay until you delete them or delete your account. Otherwise they are deleted after 7 days.');
+      .toBe('Press “Create a free account to see your full result”, then create an account or log in on this browser: your text, its picture and this result are saved in that account, and your whole text is sent to our AI services to be checked once per account. They stay until you delete them or delete your account. Otherwise they are deleted after 7 days.');
     expect(root.textContent).not.toContain('not moved into an account');
     expect(root.textContent).not.toContain('view the full feedback');
   });
@@ -459,7 +460,7 @@ describe('FreeTrialResult on /try: keeping the result', () => {
     expect(buttons.length).toBeGreaterThanOrEqual(7); // header, four locks, the next card, the phone bar
     for (const button of buttons) {
       forgetKeepIntent();
-      expect(button.getAttribute('aria-label') ?? button.textContent!.trim()).toBe('Create a free account to keep this result');
+      expect(button.getAttribute('aria-label') ?? button.textContent!.trim()).toBe('Create a free account to see your full result');
       button.click();
       expect(claimKeepIntent('someone')).withContext(button.className).toBeTrue();
     }
@@ -498,8 +499,8 @@ describe('FreeTrialResult kept in an account', () => {
     expect(root().textContent).not.toContain('Create a free account');
   });
 
-  it('every lock says only that the part was not in the free try', () => {
-    const sentence = 'Not part of the free try';
+  it('every lock says only that the part is not in this preview', () => {
+    const sentence = 'Not part of this preview';
     const locks = [...root().querySelectorAll<HTMLElement>('[data-locked-block]')];
     expect(locks.length).toBeGreaterThanOrEqual(8);
     for (const lock of locks) expect(lock.getAttribute('aria-label')).toBe(`${lock.querySelector('[data-locked-label]')!.textContent!.trim()}: ${sentence}`);

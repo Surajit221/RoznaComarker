@@ -173,7 +173,7 @@ describe('FreeTrialPage', () => {
   it('explains the free try, the limits of the file and the consent', fakeAsync(() => {
     openForm();
     expect(text()).toContain('We check the first 100 words');
-    expect(text()).toContain('The rest of the text, the score and the detailed feedback stay locked.');
+    expect(text()).toContain('The rest of the text, the score and the detailed feedback stay locked until you create a free account.');
     expect(text()).toContain('One file: PDF, JPG, PNG or WEBP, up to 10 MB and 2 pages.');
     expect(find('[data-trial-consent]')!.textContent!.trim()).toBe(FREE_TRIAL_CONSENT);
     expect(FREE_TRIAL_CONSENT).toBe('I am 18 or older and this is my own writing, or I have permission to use it. I agree that it is sent to the outside AI services listed in the Privacy Policy to create this result, and deleted after 7 days unless it is kept in my Rubrilo account.');

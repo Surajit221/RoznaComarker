@@ -74,6 +74,7 @@ export class MySubmissionPage {
   /** A guest result opened from the recovery portal list (remembered in this tab, so also after a refresh). */
   get openedFromPortal(): boolean { return Boolean(this.guestAccess) && this.recoveryPortal.openedFromPortal(this.guestAccess?.submissionId || ''); }
   get backNavigationLabel(): string {
+    if (this.guestAccess?.back) return this.guestAccess.back.label;
     return this.guestAccess ? (this.openedFromPortal ? 'Back to my submissions' : 'Back To Assignment') : 'Back To Student Profile';
   }
   canonicalResultState: CanonicalResultViewState | null = null;
@@ -2129,6 +2130,7 @@ export class MySubmissionPage {
   }
 
   toBack() {
+    if (this.guestAccess?.back) { this.guestAccess.back.go(); return; }
     if (this.guestAccess) {
       // From the portal: back to the list while its session is valid, otherwise to /recover to ask for a new link.
       if (this.openedFromPortal) { void this.router.navigateByUrl(this.recoveryPortal.backTarget()); return; }

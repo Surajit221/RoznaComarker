@@ -45,10 +45,10 @@ describe('FreeTrialApi: keeping a try in the account', () => {
   afterEach(() => { http.verify(); removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY); });
 
   it('keeps with this browser\'s key and the agreement, then lets the key go (the visitor number stays)', async () => {
-    const answer = api.keep('banner');
+    const answer = api.keep('banner_full');
     const request = http.expectOne(`${base}/keep`);
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ keepConsent: true, method: 'banner' });
+    expect(request.request.body).toEqual({ keepConsent: true, method: 'banner_full' });
     expect([request.request.headers.get('X-Trial-Visitor'), request.request.headers.get('X-Trial-Token')]).toEqual(['v'.repeat(32), 't'.repeat(43)]);
     request.flush({ success: true, data: { id: 'a'.repeat(24) } });
     expect(await answer).toEqual({ id: 'a'.repeat(24) });
@@ -58,10 +58,23 @@ describe('FreeTrialApi: keeping a try in the account', () => {
   });
 
   it('keeps the key when keeping is refused, so the try is not lost', async () => {
-    const answer = api.keep('account_button');
+    const answer = api.keep('account_button_full');
     http.expectOne(`${base}/keep`).flush({ code: 'TRIAL_NOT_READY' }, { status: 409, statusText: 'Conflict' });
     await expectAsync(answer).toBeRejected();
     expect(localStorage.getItem(TRIAL_TOKEN_KEY)).toBe('t'.repeat(43));
+  });
+
+  it('asks how the full check stands, and starts it with or without the press', async () => {
+    const id = 'b'.repeat(24), url = `${base}/kept/${id}/full`, full = { state: 'none', automatic: false, available: true, canRetry: false };
+    const status = api.fullCheck(id);
+    http.expectOne({ method: 'GET', url }).flush({ success: true, data: full });
+    expect(await status).toEqual(full as never);
+    for (const [agree, body] of [[true, { agree: true }], [false, {}]] as const) {
+      const started = api.startFullCheck(id, agree), request = http.expectOne({ method: 'POST', url });
+      expect(request.request.body).toEqual(body);
+      request.flush({ success: true, data: { ...full, state: 'checking' } });
+      expect((await started).state).toBe('checking');
+    }
   });
 
   it('lists, opens and deletes kept tries without the browser key; a kept photo must be a picture', async () => {

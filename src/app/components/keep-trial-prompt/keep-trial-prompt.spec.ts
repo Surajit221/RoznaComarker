@@ -67,7 +67,7 @@ describe('KeepTrialPrompt', () => {
     it('a press keeps it and opens "Your free try"', fakeAsync(() => {
       start({ role: 'teacher', url: '/teacher/dashboard' });
       press();
-      expect(api.keep).toHaveBeenCalledOnceWith('banner');
+      expect(api.keep).toHaveBeenCalledOnceWith('banner_full');
       expect(router.navigate).toHaveBeenCalledOnceWith(['/', 'teacher', 'free-try']);
     }));
 
@@ -136,16 +136,29 @@ describe('KeepTrialPrompt', () => {
     }));
   });
 
-  describe('after "Create a free account to keep this result"', () => {
+  describe('after "Create a free account to see your full result"', () => {
     it('keeps it by itself, on any page, and says where it is', fakeAsync(() => {
       rememberKeepIntent();
       start({ url: '/student/my-classes' });
-      expect(api.keep).toHaveBeenCalledOnceWith('account_button');
+      expect(api.keep).toHaveBeenCalledOnceWith('account_button_full');
       expect(router.navigate).not.toHaveBeenCalled();
       expect(banner()!.textContent).toContain('Your free try is saved in your account.');
       find('[data-keep-trial-open]')!.click(); settle();
       expect(router.navigate).toHaveBeenCalledOnceWith(['/', 'student', 'free-try']);
       goTo('/student/dashboard'); expect(banner()).toBeNull();
+    }));
+
+    it('says that the full result is there, or, when the account used its full check on another try, that this one shows the first part only', fakeAsync(() => {
+      const said = () => banner()!.textContent!.replace(/\s+/g, ' ');
+      rememberKeepIntent();
+      start();
+      expect(said()).toContain('Open it to see your full result.');
+      fixture.destroy(); TestBed.resetTestingModule();
+      rememberKeepIntent();
+      start({ keeps: [() => Promise.resolve({ id: 'a', fullUsed: true })] });
+      expect(said()).toContain('Your free try is saved in your account. It shows the first part of your writing only, because your account has already used its one full check on another free try. It stays until you delete it or delete your account.');
+      expect(said()).not.toContain('see your full result');
+      expect(find('[data-keep-trial-open]')).not.toBeNull();
     }));
 
     it('kept on a page without the banner: said on the next page that has one', fakeAsync(() => {
@@ -163,7 +176,7 @@ describe('KeepTrialPrompt', () => {
       expect(api.keep).not.toHaveBeenCalled();
       expect(claimKeepIntent('me', Date.now() + 5 * KEEP_INTENT_MS)).toBeTrue();
       wait(KEEP_POLL_MS);
-      expect(api.keep).toHaveBeenCalledOnceWith('account_button');
+      expect(api.keep).toHaveBeenCalledOnceWith('account_button_full');
     }));
 
     it('a failed keep is tried again by itself', fakeAsync(() => {
@@ -205,6 +218,10 @@ describe('KeepTrialPrompt', () => {
       expect(claimKeepIntent('a', now + 10 * KEEP_INTENT_MS)).toBeTrue();
       rememberKeepIntent(now);
       expect(claimKeepIntent('a', now + KEEP_INTENT_MS + 1)).toBeFalse();
+      expect(localStorage.getItem(KEEP_INTENT_KEY)).toBeNull();
+      // A press on the button of an earlier version did not agree to the whole text being checked.
+      localStorage.setItem(KEEP_INTENT_KEY, JSON.stringify({ at: now }));
+      expect(claimKeepIntent('a', now)).toBeFalse();
       expect(localStorage.getItem(KEEP_INTENT_KEY)).toBeNull();
       localStorage.setItem(KEEP_INTENT_KEY, 'not json');
       expect(claimKeepIntent('a', now)).toBeFalse();

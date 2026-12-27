@@ -46,6 +46,11 @@ export interface TrialCheck { status: 'ready' | 'needs_attention' | 'try_again';
 /** A free try kept in the signed-in account: its id and when it was sent. */
 export interface KeptTrial { id: string; submittedAt: string | null; }
 export interface KeptTrialResult extends KeptTrial { result: TrialResult; }
+/**
+ * The full check of a kept try. none: not started (`automatic`: agreed to when it was kept, so it starts by itself). used: the account's one
+ * full check went to another try. `available`: the server can start one now. `canRetry`: a failed one may be started again.
+ */
+export interface FullCheck { state: 'none' | 'checking' | 'ready' | 'failed' | 'used'; automatic: boolean; available: boolean; canRetry: boolean; progress?: TrialProgress; }
 
 /** Whether this browser holds a free try's key (its result can be opened, or kept in an account, from here). No call. */
 export function hasTrialInBrowser(): boolean { return Boolean(readStorage(TRIAL_TOKEN_KEY) && readStorage(TRIAL_VISITOR_KEY)); }
@@ -93,11 +98,12 @@ export class FreeTrialApi {
   /**
    * Keeps this browser's finished try in the signed-in account (teacher or student), with the browser's try key: the server refuses an id
    * alone or another browser's key. Once kept, this browser's key is let go: the try now opens from the account. `keepConsent` is the
-   * press on "Keep in my account" (banner) or on "Create a free account to keep this result" (account_button, FREE_TRIAL_KEEP); the server
-   * records which one, with the version of the text.
+   * press on "Keep in my account" (banner_full) or on "Create a free account to see your full result" (account_button_full, FREE_TRIAL_KEEP); the
+   * server records which one, with the version of the text, and then starts the full check.
    */
-  async keep(method: 'account_button' | 'banner'): Promise<{ id: string }> {
-    const kept = await this.send(this.http.post<{ data: { id: string } }>(`${this.base}/keep`, { keepConsent: true, method }, { headers: this.headers() }), 30_000);
+  /** `fullUsed`: the account used its one full check on another try, so this one stays a preview. */
+  async keep(method: 'account_button_full' | 'banner_full'): Promise<{ id: string; fullUsed?: boolean }> {
+    const kept = await this.send(this.http.post<{ data: { id: string; fullUsed?: boolean } }>(`${this.base}/keep`, { keepConsent: true, method }, { headers: this.headers() }), 30_000);
     this.forgetTry();
     return kept;
   }
@@ -112,6 +118,13 @@ export class FreeTrialApi {
     const picture = await firstValueFrom(this.http.get(`${this.base}/kept/${encodeURIComponent(id)}/photo/${page}`, { responseType: 'blob' }).pipe(timeout(60_000)));
     if (!/^image\/(jpeg|png|webp)$/u.test(picture.type)) throw new Error('Not a picture');
     return picture;
+  }
+  fullCheck(id: string): Promise<FullCheck> {
+    return this.send(this.http.get<{ data: FullCheck }>(`${this.base}/kept/${encodeURIComponent(id)}/full`), 30_000);
+  }
+  /** Starts the one full check of a kept try, or answers how it stands. `agree`: the button was pressed (not needed for an automatic one). */
+  startFullCheck(id: string, agree: boolean): Promise<FullCheck> {
+    return this.send(this.http.post<{ data: FullCheck }>(`${this.base}/kept/${encodeURIComponent(id)}/full`, agree ? { agree: true } : {}), 60_000);
   }
   deleteKept(id: string): Promise<{ deleted: boolean }> {
     return this.send(this.http.delete<{ data: { deleted: boolean } }>(`${this.base}/kept/${encodeURIComponent(id)}`), 30_000);

@@ -240,7 +240,7 @@ async function main() {
     await new Promise(done => setTimeout(done, 500));
     const dialog = await page.$eval('dialog[data-trial-pdf-dialog]', element => ({ open: element.open, text: element.innerText.replace(/\s+/g, ' ').trim(), focus: document.activeElement.textContent.trim(),
       box: (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(element.getBoundingClientRect()) }));
-    check(`${width} PDF: the dialog says that PDFs come with an account, and offers it`, dialog.open && dialog.text === 'Feedback PDF Feedback PDFs come with a free account. The free try has no PDF. Create a free account Log in Close'
+    check(`${width} PDF: the dialog says that PDFs come with an account, and offers it`, dialog.open && dialog.text === 'Feedback PDF The PDF comes with your full result, which you see with a free account. Create a free account Log in Close'
       && dialog.focus === 'Create a free account', dialog);
     check(`${width} PDF: the dialog fits the screen`, dialog.box.left >= 0 && dialog.box.right <= width && dialog.box.top >= 0 && dialog.box.bottom <= 900, dialog.box);
     await page.screenshot({ path: path.join(outDir, `result-pdf-dialog-${width}.png`) });
@@ -361,7 +361,7 @@ async function main() {
     check(`${width} uploaded: every mark is at its words on the picture`, near.every(Boolean), near);
     await blurChecks(`${width} uploaded`, facts, answer, page);
     check(`${width} uploaded: the lock says what is locked, why, and offers a free account`, facts.lockText && facts.lockText.chip === answer.words.label
-      && facts.lockText.label === `${answer.words.label}: Create a free account to keep this result` && facts.lockText.link === '/register', facts.lockText);
+      && facts.lockText.label === `${answer.words.label}: Create a free account to see your full result` && facts.lockText.link === '/register', facts.lockText);
     check(`${width} uploaded: no score or feedback in the page; no sideways scrolling`, !/8787|SECRET/.test(html) && await overflow(page) <= 0);
     // This answer has no evaluation (as when it is not finished): no Grammar card, every rubric row locked.
     check(`${width} uploaded: without an evaluation there is no Grammar card and all five rows stay locked`, await page.evaluate(() => !document.querySelector('[data-trial-grammar]')

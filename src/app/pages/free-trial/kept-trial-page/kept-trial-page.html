@@ -21,12 +21,28 @@
     }
     @case ('ready') {
       @if (current(); as shown) {
-        <!-- One result view per kept try, so its photo is loaded for that try. The note goes under its heading. -->
+        <!-- One result view per kept try, so its photo is loaded for that try. The note goes under its heading, or above the full result. -->
         @for (item of [shown]; track item.id) {
-        <app-free-trial-result [result]="item.result">
-        <section trialKeptIntro class="kept-card kept-intro" aria-label="About your free try" data-kept-intro>
-          <p class="kept-text">
-            This is the result of your free try, as it was shown then: only the first part of your writing was marked. It is not marked again and uses no credits.
+        @if (full()?.state === 'ready') {
+          <ng-container [ngTemplateOutlet]="intro" />
+          <app-kept-trial-full [trialId]="item.id" [role]="role" />
+        } @else {
+          <app-free-trial-result [result]="item.result">
+            <div trialKeptIntro><ng-container [ngTemplateOutlet]="intro" /></div>
+          </app-free-trial-result>
+        }
+        }
+        <ng-template #intro>
+        <section class="kept-card kept-intro" aria-label="About your free try" tabindex="-1" data-kept-intro>
+          <p class="kept-text" data-kept-full-text>
+            @switch (full()?.state) {
+              @case ('ready') { This is the full result of your free try: your whole text was checked. It used none of your credits. }
+              @case ('checking') { {{ text.checking }} }
+              @case ('failed') { {{ !full()?.canRetry ? text.failedForGood : full()?.available ? text.failed : text.off }} }
+              @case ('used') { {{ text.used }} }
+              @case ('none') { {{ !full()?.available ? text.off : full()?.automatic ? 'Your whole text will be checked. Until then you see the result of the first part below.' : text.note }} }
+              @default { This is the result of the first part of your writing. }
+            }
             @if (shown.submittedAt) { Sent on {{ shown.submittedAt | date: 'd MMMM y' }}. }
           </p>
           @if (kept().length > 1) {
@@ -38,10 +54,15 @@
               }
             </div>
           }
+          @if (canStart()) {
+            <button type="button" class="kept-btn kept-btn--primary" data-kept-full-start [disabled]="starting()" (click)="startFull()">
+              {{ starting() ? 'Starting…' : full()?.state === 'failed' || full()?.automatic ? 'Try again' : text.check }}</button>
+          }
           <button type="button" class="kept-btn kept-btn--danger" data-kept-delete (click)="askDelete()">Delete this free try</button>
+          @if (fullError()) { <p role="alert" class="kept-error kept-wide" data-kept-full-error>{{ fullError() }}</p> }
+          @if (full()?.state === 'checking') { <app-analysis-progress class="kept-wide" [progress]="progress()" /> }
         </section>
-        </app-free-trial-result>
-        }
+        </ng-template>
       }
     }
   }
@@ -49,7 +70,7 @@
   @if (confirming()) {
     <dialog #confirm class="kept-dialog" aria-labelledby="kept-confirm-title" aria-describedby="kept-confirm-text" aria-modal="true" (cancel)="onCancelEvent($event)" data-kept-confirm>
       <h2 id="kept-confirm-title" class="kept-dialog__title">Delete your free try?</h2>
-      <p id="kept-confirm-text">The essay, its picture and its result are deleted for good. This cannot be undone.</p>
+      <p id="kept-confirm-text">The essay, its picture, its results and your practice are deleted for good. This cannot be undone.</p>
       @if (deleteError()) { <p role="alert" class="kept-error" data-kept-delete-error>{{ deleteError() }}</p> }
       <div class="kept-actions">
         <button type="button" class="kept-btn kept-btn--danger" data-kept-confirm-delete [disabled]="deleting()" (click)="confirmDelete()">{{ deleting() ? 'Deleting…' : 'Delete' }}</button>

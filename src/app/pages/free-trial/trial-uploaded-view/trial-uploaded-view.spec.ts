@@ -116,9 +116,9 @@ describe('TrialUploadedView', () => {
       node = node.parentElement;
     }
     const text = find('[data-trial-photo-lock-text]')!;
-    expect(text.getAttribute('aria-label')).toBe('+37 more words not marked in the free try: Create a free account to keep this result');
+    expect(text.getAttribute('aria-label')).toBe('+37 more words not marked in the free try: Create a free account to see your full result');
     expect(text.querySelector('[data-locked-label]')!.textContent!.trim()).toBe('+37 more words not marked in the free try');
-    expect(text.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create a free account to keep this result');
+    expect(text.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create a free account to see your full result');
     expect(text.querySelector('a')!.getAttribute('href')).toBe('/register');
     // On the picture (there is room), on the fully blurred part under the fade; never first under the photo (it would jump).
     expect(find('[data-trial-photo-lock] [data-trial-photo-lock-text]')).toBe(text);
@@ -225,7 +225,7 @@ describe('TrialUploadedView of a kept try', () => {
     expect(photo).toHaveBeenCalledWith(1);
     http.expectNone(() => true);
     const text = (fixture.nativeElement as HTMLElement).querySelector('[data-trial-photo-lock-text]')!;
-    expect(text.getAttribute('aria-label')).toBe('+37 more words not marked in the free try: Not part of the free try');
+    expect(text.getAttribute('aria-label')).toBe('+37 more words not marked in the free try: Not part of this preview');
     expect(text.querySelector('a')).toBeNull();
     http.verify();
     fixture.destroy();

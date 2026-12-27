@@ -2,8 +2,8 @@ import { InjectionToken } from '@angular/core';
 
 /**
  * Where a free result is shown. On /try (the default) it belongs to this browser: its photo comes with the browser's try key, and every lock
- * offers a free account to keep it. In an account ("Your free try", kept-trial-page) it is the same result, kept: its photo comes from the
- * kept try, and the locks only say what was not part of the free try (no account offer, no PDF, no "deleted after 7 days").
+ * offers a free account to see the full result. In an account ("Your free try", kept-trial-page) it is the same result, kept: its photo comes from the
+ * kept try, and the locks only say what this preview does not show (no account offer, no PDF, no "deleted after 7 days").
  */
 export interface TrialViewMode {
   readonly kept: boolean;
@@ -13,6 +13,6 @@ export interface TrialViewMode {
 export const TRIAL_VIEW_MODE = new InjectionToken<TrialViewMode>('TRIAL_VIEW_MODE', { factory: () => ({ kept: false }) });
 
 /** What a lock says on /try (the client's wording, 2027-01). */
-export const LOCK_REASON = 'Create a free account to keep this result';
-/** What a lock says on a kept try: those parts were never part of the free try, and keeping it does not add them. */
-export const KEPT_LOCK_REASON = 'Not part of the free try';
+export const LOCK_REASON = 'Create a free account to see your full result';
+/** What a lock says on a kept try's preview: the full result has those parts, once per account (kept-trial-full). */
+export const KEPT_LOCK_REASON = 'Not part of this preview';
