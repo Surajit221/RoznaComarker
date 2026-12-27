@@ -17,6 +17,10 @@ export const FREE_TRIAL_KEEP = {
   about: 'Your free try',
   text: 'A free try made on this browser is not in your account yet. Keep the essay, its picture and its result in your account: they stay until you '
     + 'delete them or delete your account, and your whole text is sent to our AI services to be checked once, so that you see the full result. If you do not keep them, they are deleted 7 days after the try.',
+  /** The same offer to an account that used its one full check on another try (recorded as banner_preview). */
+  textPreview: 'A free try made on this browser is not in your account yet. Keep the essay, its picture and its result in your account: they stay until you '
+    + 'delete them or delete your account. Your account has already used its one full check on another free try, so this one shows the first part of your '
+    + 'writing only. If you do not keep them, they are deleted 7 days after the try.',
   keep: 'Keep in my account',
   kept: 'Your free try is saved in your account. Open it to see your full result. It stays until you delete it or delete your account.',
   keptPreview: 'Your free try is saved in your account. It shows the first part of your writing only, because your account has already used its one full check '

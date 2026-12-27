@@ -356,6 +356,22 @@ need('src/services/semanticRubricAssessment.service').assess = async input => {
       await context.close();
     }
 
+    // 6c. The same account after a normal sign-in: the banner that offers a try promises no full result either.
+    {
+      const third = await finishedTry(), before = ai.scoring;
+      const { tab, context, go } = await phone({ trial: third, jwt: student.token });
+      await go('/student/my-classes');
+      await until(tab, () => Boolean(document.querySelector('[data-keep-trial-yes]')), 'banner');
+      const said = await tab.evaluate(() => document.querySelector('.keep-banner__text')?.textContent.trim());
+      check('6c the banner says that this try shows the first part only', said === 'A free try made on this browser is not in your account yet. Keep the essay, its picture and its result in your account: they stay until you delete them or delete your account. Your account has already used its one full check on another free try, so this one shows the first part of your writing only. If you do not keep them, they are deleted 7 days after the try.', said);
+      check('6c no sideways scroll at 390 px', (await overflow(tab)) <= 0, await overflow(tab));
+      await shot(tab, '6c-offer-phone');
+      await tab.evaluate(() => document.querySelector('[data-keep-trial-yes]').click());
+      const opened = await says(tab, 'Your account has already used its one full check'), saved = await TrialSession.findById(visitorKey(third.visitorId)).lean();
+      check('6c kept with those words, and nothing was checked', opened && saved.keepMethod === 'banner_preview' && saved.keepConsentVersion === 'free-trial-keep-2027-01-v3-preview' && ai.scoring === before, [opened, saved.keepMethod, saved.keepConsentVersion]);
+      await context.close();
+    }
+
     // 7. A try kept with the earlier words, on a desktop and two phones.
     {
       const early = await person('student', 'qa-early'), trial = await finishedTry();

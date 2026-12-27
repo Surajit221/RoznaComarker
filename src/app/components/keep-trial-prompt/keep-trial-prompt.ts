@@ -46,6 +46,7 @@ export class KeepTrialPrompt implements OnInit, OnDestroy {
   readonly message = signal('');
   /** The account used its one full check on another try: this one stays a preview. */
   private readonly previewOnly = signal(false);
+  readonly askText = computed(() => (this.previewOnly() ? this.text.textPreview : this.text.text));
   readonly keptText = computed(() => (this.previewOnly() ? this.text.keptPreview : this.text.kept));
 
   private readonly router = inject(Router);
@@ -108,6 +109,10 @@ export class KeepTrialPrompt implements OnInit, OnDestroy {
       ready = true;
     }
     if (!ready) return this.stop();
+    // Asked before anything is offered or kept, so that no full result is promised to an account that used its full check.
+    try { this.previewOnly.set(await this.api.accountFullUsed()); }
+    catch { return this.retryLater(); }
+    if (this.destroyed) return;
     if (this.auto()) return this.keep();
     this.state.set('asking');
   }
@@ -120,7 +125,7 @@ export class KeepTrialPrompt implements OnInit, OnDestroy {
     this.message.set('');
     this.state.set('keeping');
     try {
-      const { fullUsed } = await this.api.keep(pressed ? 'banner_full' : 'account_button_full');
+      const { fullUsed } = await this.api.keep(!pressed ? 'account_button_full' : this.previewOnly() ? 'banner_preview' : 'banner_full');
       if (this.destroyed) return;
       this.previewOnly.set(fullUsed === true);
       this.state.set('kept');

@@ -9,7 +9,7 @@
         @case ('refused') { <p class="keep-banner__text" role="alert" data-keep-trial-message>{{ message() }}</p> }
         @case ('waiting') { <p class="keep-banner__text">{{ auto() ? text.waitingAuto : text.waiting }}</p> }
         @default {
-          <p class="keep-banner__text">{{ text.text }}</p>
+          <p class="keep-banner__text">{{ askText() }}</p>
           @if (message()) { <p class="keep-banner__text" role="alert" data-keep-trial-message>{{ message() }}</p> }
         }
       }

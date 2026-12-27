@@ -102,13 +102,17 @@ export class FreeTrialApi {
    * server records which one, with the version of the text, and then starts the full check.
    */
   /** `fullUsed`: the account used its one full check on another try, so this one stays a preview. */
-  async keep(method: 'account_button_full' | 'banner_full'): Promise<{ id: string; fullUsed?: boolean }> {
+  async keep(method: 'account_button_full' | 'banner_full' | 'banner_preview'): Promise<{ id: string; fullUsed?: boolean }> {
     const kept = await this.send(this.http.post<{ data: { id: string; fullUsed?: boolean } }>(`${this.base}/keep`, { keepConsent: true, method }, { headers: this.headers() }), 30_000);
     this.forgetTry();
     return kept;
   }
   kept(): Promise<KeptTrial[]> {
     return this.send(this.http.get<{ data: { kept: KeptTrial[] } }>(`${this.base}/kept`), 30_000).then(data => data.kept);
+  }
+  /** Whether the account used its one full check already: a try kept from now on stays a preview. */
+  accountFullUsed(): Promise<boolean> {
+    return this.send(this.http.get<{ data: { fullUsed?: boolean } }>(`${this.base}/kept`), 30_000).then(data => data.fullUsed === true);
   }
   keptResult(id: string): Promise<KeptTrialResult> {
     return this.send(this.http.get<{ data: KeptTrialResult }>(`${this.base}/kept/${encodeURIComponent(id)}`), 30_000);

@@ -78,6 +78,11 @@ describe('FreeTrialApi: keeping a try in the account', () => {
   });
 
   it('lists, opens and deletes kept tries without the browser key; a kept photo must be a picture', async () => {
+    for (const [data, used] of [[{ kept: [], fullUsed: true }, true], [{ kept: [] }, false]] as const) {
+      const asked = api.accountFullUsed();
+      http.expectOne(`${base}/kept`).flush({ success: true, data });
+      expect(await asked).toBe(used);
+    }
     const list = api.kept();
     const listed = http.expectOne(`${base}/kept`);
     expect(listed.request.headers.has('X-Trial-Token')).toBeFalse();
