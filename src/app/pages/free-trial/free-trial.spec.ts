@@ -146,13 +146,37 @@ describe('FreeTrialPage', () => {
     }));
   });
 
+  describe('signed in, without a try in this browser', () => {
+    const signIn = (role: string) => localStorage.setItem('backend_jwt', `x.${btoa(JSON.stringify({ sub: 'me', role, exp: Math.floor(Date.now() / 1000) + 3600 }))}.x`);
+    afterEach(() => removeStorage('backend_jwt'));
+
+    it('a kept try: says that it is in the account and links to it, instead of an empty form', fakeAsync(() => {
+      signIn('student'); open();
+      answer(call('kept'), { kept: [{ id: 'a'.repeat(24), submittedAt: null }] });
+      expect(heading()).toBe('Your free try is in your account');
+      expect(find('[data-trial-kept-link]')!.getAttribute('href')).toBe('/student/free-try');
+      expect(find('a[href="/register"]')).toBeNull();
+    }));
+
+    it('no kept try, or a failed call: the form as usual', fakeAsync(() => {
+      signIn('teacher'); open();
+      answer(call('kept'), { kept: [] });
+      answer(call('status'), { enabled: true, available: true });
+      expect(find('[data-trial-form]')).not.toBeNull();
+      fixture.destroy(); open();
+      refuse(call('kept'), 500, 'X');
+      answer(call('status'), { enabled: true, available: true });
+      expect(find('[data-trial-form]')).not.toBeNull();
+    }));
+  });
+
   it('explains the free try, the limits of the file and the consent', fakeAsync(() => {
     openForm();
     expect(text()).toContain('We check the first 100 words');
     expect(text()).toContain('The rest of the text, the score and the detailed feedback stay locked.');
     expect(text()).toContain('One file: PDF, JPG, PNG or WEBP, up to 10 MB and 2 pages.');
     expect(find('[data-trial-consent]')!.textContent!.trim()).toBe(FREE_TRIAL_CONSENT);
-    expect(FREE_TRIAL_CONSENT).toBe('I am 18 or older and this is my own writing, or I have permission to use it. I agree that it is sent to the outside AI services listed in the Privacy Policy to create this result, and deleted after 7 days unless I choose to keep it in a Rubrilo account.');
+    expect(FREE_TRIAL_CONSENT).toBe('I am 18 or older and this is my own writing, or I have permission to use it. I agree that it is sent to the outside AI services listed in the Privacy Policy to create this result, and deleted after 7 days unless it is kept in my Rubrilo account.');
     expect(find('.consent a')!.getAttribute('href')).toBe('/privacy');
     expect(find<HTMLInputElement>('#trial-file')!.multiple).toBeFalse();
   }));

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { rememberKeepIntent } from '../keep-intent';
 import { KEPT_LOCK_REASON, LOCK_REASON, TRIAL_VIEW_MODE } from '../trial-view-mode';
 
 /** The one sentence every lock says, visible and in each lock's screen-reader label (trial-view-mode.ts). */
@@ -26,4 +27,6 @@ export class LockedBlock {
   /** A kept try (in an account) offers no account: its locks only say that the part was not in the free try. */
   readonly reason = this.mode.kept ? KEPT_LOCK_REASON : LOCK_REASON;
   readonly offer = computed(() => this.action() && !this.mode.kept);
+  /** The sentence above the link says "to keep this result": the sign-in that follows keeps it (keep-intent.ts). */
+  keepIntent(): void { rememberKeepIntent(); }
 }

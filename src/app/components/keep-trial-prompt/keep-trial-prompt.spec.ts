@@ -1,163 +1,213 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
-import { FreeTrialApi, type TrialState } from '../../pages/free-trial/free-trial-api';
-import { KEEP_ASKED_KEY, KeepTrialPrompt } from './keep-trial-prompt';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { NavigationEnd, Router } from '@angular/router';
+import { Subject } from 'rxjs';
 import { removeStorage } from '../../auth/safe-browser-storage';
-import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY } from '../../pages/free-trial/free-trial-api';
+import { FreeTrialApi, TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY, type TrialState } from '../../pages/free-trial/free-trial-api';
+import { KEEP_INTENT_KEY, KEEP_INTENT_MS, claimKeepIntent, forgetKeepIntent, rememberKeepIntent } from '../../pages/free-trial/keep-intent';
+import { KEEP_POLL_MS, KEEP_RETRY_MS, KeepTrialPrompt } from './keep-trial-prompt';
 
-/** A fake of the trial calls: this browser's try key, the status answer and the keep answer. */
-function fakeApi(over: { hasTry?: boolean; result?: () => Promise<TrialState>; keep?: () => Promise<{ id: string }> } = {}) {
-  return {
-    hasTry: over.hasTry ?? true,
-    result: jasmine.createSpy('result').and.callFake(over.result ?? (() => Promise.resolve({ status: 'ready' } as TrialState))),
-    keep: jasmine.createSpy('keep').and.callFake(over.keep ?? (() => Promise.resolve({ id: 'a'.repeat(24) }))),
-    forgetTry: jasmine.createSpy('forgetTry'),
-  };
-}
-const refused = (code: string, status = 409) => () => Promise.reject(new HttpErrorResponse({ status, error: { code } }));
+const jwt = (id: string) => `x.${btoa(JSON.stringify({ sub: id, exp: Math.floor(Date.now() / 1000) + 3600 }))}.x`;
+const signIn = (id: string) => localStorage.setItem('backend_jwt', jwt(id));
+const status = (value: TrialState['status']) => () => Promise.resolve({ status: value } as TrialState);
+const refused = (code: string, http = 409) => () => Promise.reject(new HttpErrorResponse({ status: http, error: { code } }));
+const offline = () => Promise.reject(new HttpErrorResponse({ status: 0 }));
+type Answer = () => Promise<unknown>;
 
 describe('KeepTrialPrompt', () => {
-  let fixture: ComponentFixture<KeepTrialPrompt>, api: ReturnType<typeof fakeApi>, router: Router;
+  let fixture: ComponentFixture<KeepTrialPrompt>;
+  let events: Subject<unknown>, router: { url: string; events: Subject<unknown>; navigate: jasmine.Spy };
+  let api: { result: jasmine.Spy; keep: jasmine.Spy; forgetTry: jasmine.Spy };
   const root = () => fixture.nativeElement as HTMLElement;
-  const dialog = () => root().querySelector('dialog') as HTMLDialogElement;
   const find = (selector: string) => root().querySelector<HTMLElement>(selector);
-  const settle = async () => { for (let i = 0; i < 5; i += 1) { await fixture.whenStable(); fixture.detectChanges(); } };
+  const banner = () => find('[data-keep-trial]');
+  const button = () => find('[data-keep-trial-yes]') as HTMLButtonElement | null;
+  const settle = () => { tick(); fixture.detectChanges(); };
+  const wait = (ms: number) => { tick(ms); fixture.detectChanges(); };
+  const press = () => { button()!.click(); settle(); };
+  const goTo = (url: string) => { router.url = url; events.next(new NavigationEnd(1, url, url)); settle(); };
 
-  async function start(fake = fakeApi(), role: string | null = 'student'): Promise<void> {
-    api = fake;
-    if (fake.hasTry) { localStorage.setItem(TRIAL_VISITOR_KEY, 'v'.repeat(32)); localStorage.setItem(TRIAL_TOKEN_KEY, 't'.repeat(43)); }
-    else { removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY); }
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ imports: [KeepTrialPrompt], providers: [provideRouter([]), { provide: FreeTrialApi, useValue: api }] });
-    router = TestBed.inject(Router);
-    spyOn(router, 'navigate').and.resolveTo(true);
+  /** Each answer list is used in order; the last one repeats. */
+  function start({ results = [status('ready')], keeps = [() => Promise.resolve({ id: 'a' })], role = 'student' as string | null, url = '/student/my-classes', hasTry = true }
+  : { results?: Answer[]; keeps?: Answer[]; role?: string | null; url?: string; hasTry?: boolean } = {}): void {
+    if (hasTry) { localStorage.setItem(TRIAL_VISITOR_KEY, 'v'.repeat(32)); localStorage.setItem(TRIAL_TOKEN_KEY, 't'.repeat(43)); }
+    const next = (list: Answer[]) => { let i = 0; return () => list[Math.min(i++, list.length - 1)](); };
+    api = { result: jasmine.createSpy('result').and.callFake(next(results)), keep: jasmine.createSpy('keep').and.callFake(next(keeps)), forgetTry: jasmine.createSpy('forgetTry') };
+    events = new Subject(); router = { url, events, navigate: jasmine.createSpy('navigate').and.resolveTo(true) };
+    TestBed.configureTestingModule({ imports: [KeepTrialPrompt], providers: [{ provide: Router, useValue: router }, { provide: FreeTrialApi, useValue: api }] });
     fixture = TestBed.createComponent(KeepTrialPrompt);
-    document.body.appendChild(fixture.nativeElement);
     fixture.componentRef.setInput('role', role);
     fixture.detectChanges();
-    await settle();
+    settle();
   }
-  beforeEach(() => sessionStorage.removeItem(KEEP_ASKED_KEY));
-  afterEach(() => { if (dialog()?.open) dialog().close(); fixture?.destroy(); sessionStorage.removeItem(KEEP_ASKED_KEY); removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY); });
+  const clear = () => { removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY); removeStorage('backend_jwt'); forgetKeepIntent(); };
+  beforeEach(() => { clear(); signIn('me'); });
+  afterEach(() => { fixture?.destroy(); clear(); });
 
-  it('asks a signed-in student about a finished try, with the approved words, focus on Keep', async () => {
-    await start();
-    expect(dialog().open).toBeTrue();
-    expect(find('#keep-trial-title')!.textContent!.trim()).toBe('Keep your free try?');
-    expect(find('#keep-trial-text')!.textContent!.trim()).toBe('Keep this essay, its picture and its result in your account. They stay until you delete them or delete your account.');
-    expect(find('[data-keep-trial-yes]')!.textContent!.trim()).toBe('Keep in my account');
-    expect(find('[data-keep-trial-later]')!.textContent!.trim()).toBe('Not now');
-    expect(document.activeElement).toBe(find('[data-keep-trial-yes]'));
-  });
+  describe('after a normal sign-in', () => {
+    it('keeps nothing by itself: the banner offers it, on My Classes and the Dashboard only', fakeAsync(() => {
+      start();
+      expect(banner()!.textContent).toContain('Keep your free try?');
+      expect(banner()!.textContent).toContain('they stay until you delete them or delete your account');
+      expect(button()!.textContent!.trim()).toBe('Keep in my account');
+      goTo('/student/reports'); expect(banner()).toBeNull();
+      goTo('/student/dashboard'); expect(banner()).not.toBeNull();
+      goTo('/student/my-classes?x=1'); expect(banner()).not.toBeNull();
+      expect(api.keep).not.toHaveBeenCalled();
+    }));
 
-  it('Keep: keeps the try and opens "Your free try" for the role', async () => {
-    await start(fakeApi(), 'teacher');
-    find('[data-keep-trial-yes]')!.click();
-    await settle();
-    expect(api.keep).toHaveBeenCalledTimes(1);
-    expect(router.navigate).toHaveBeenCalledWith(['/', 'teacher', 'free-try']);
-    expect(dialog().open).toBeFalse();
-  });
+    it('lasts: it is there again after the page is opened anew, and has no button that hides it', fakeAsync(() => {
+      start();
+      expect(root().querySelectorAll('button').length).toBe(1);
+      fixture.destroy(); TestBed.resetTestingModule();
+      start();
+      expect(banner()).not.toBeNull();
+    }));
 
-  it('a second press while keeping sends nothing more', async () => {
-    let finish!: (value: { id: string }) => void;
-    await start(fakeApi({ keep: () => new Promise(resolve => { finish = resolve; }) }));
-    find('[data-keep-trial-yes]')!.click();
-    fixture.detectChanges();
-    expect((find('[data-keep-trial-yes]') as HTMLButtonElement).disabled).toBeTrue();
-    void fixture.componentInstance.keep();
-    expect(api.keep).toHaveBeenCalledTimes(1);
-    expect(find('[data-keep-trial-status]')!.textContent!.trim()).toBe('Keeping your free try.');
-    finish({ id: 'a'.repeat(24) });
-    await settle();
-  });
+    it('a press keeps it and opens "Your free try"', fakeAsync(() => {
+      start({ role: 'teacher', url: '/teacher/dashboard' });
+      press();
+      expect(api.keep).toHaveBeenCalledOnceWith('banner');
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/', 'teacher', 'free-try']);
+    }));
 
-  it('Not now and Escape close it and do not ask again in this session', async () => {
-    await start();
-    find('[data-keep-trial-later]')!.click();
-    fixture.detectChanges();
-    expect(dialog().open).toBeFalse();
-    expect(sessionStorage.getItem(KEEP_ASKED_KEY)).toBe('1');
-    expect(api.keep).not.toHaveBeenCalled();
-    expect(api.forgetTry).not.toHaveBeenCalled();
-    fixture.destroy();
-    await start();
-    expect(api.result).not.toHaveBeenCalled();
-    expect(dialog().open).toBeFalse();
-  });
+    it('still being marked: says so and offers it as soon as it is ready, without a reload', fakeAsync(() => {
+      start({ results: [status('processing'), status('processing'), status('ready')] });
+      expect(banner()!.textContent).toContain('still being marked');
+      expect(button()).toBeNull();
+      wait(KEEP_POLL_MS); expect(button()).toBeNull();
+      wait(KEEP_POLL_MS); expect(button()).not.toBeNull();
+    }));
 
-  it('Escape is "Not now"', async () => {
-    await start();
-    dialog().dispatchEvent(new Event('cancel', { cancelable: true }));
-    fixture.detectChanges();
-    expect(dialog().open).toBeFalse();
-    expect(sessionStorage.getItem(KEEP_ASKED_KEY)).toBe('1');
-  });
+    it('a status check that failed is made again', fakeAsync(() => {
+      start({ results: [offline, refused('X', 503), status('ready')] });
+      expect(banner()).toBeNull();
+      wait(KEEP_RETRY_MS[0]); expect(banner()).toBeNull();
+      wait(KEEP_RETRY_MS[1]); expect(button()).not.toBeNull();
+      expect(api.forgetTry).not.toHaveBeenCalled();
+    }));
 
-  it('asks nothing without a try on this browser, for another role, or while the try is not finished', async () => {
-    await start(fakeApi({ hasTry: false }));
-    expect(api.result).not.toHaveBeenCalled();
-    fixture.destroy();
-    await start(fakeApi(), 'admin');
-    expect(api.result).not.toHaveBeenCalled();
-    fixture.destroy();
-    await start(fakeApi({ result: () => Promise.resolve({ status: 'processing' } as TrialState) }));
-    expect(dialog().open).toBeFalse();
-    expect(api.forgetTry).not.toHaveBeenCalled();
-    fixture.destroy();
-    await start(fakeApi({ result: () => Promise.resolve({ status: 'reserved' } as TrialState) }));
-    expect(dialog().open).toBeFalse();
-  });
-
-  it('a try that failed, expired or is unknown is forgotten without asking', async () => {
-    for (const fake of [fakeApi({ result: () => Promise.resolve({ status: 'failed' } as TrialState) }), fakeApi({ result: refused('TRIAL_EXPIRED') }),
-      fakeApi({ result: refused('TRIAL_SESSION_INVALID', 401) })]) {
-      await start(fake);
-      expect(dialog().open).toBeFalse();
-      expect(api.forgetTry).toHaveBeenCalled();
-      fixture.destroy();
-    }
-  });
-
-  it('asks while the free trial is switched off (the server decides), and stays quiet without a connection', async () => {
-    await start(fakeApi({ result: refused('TRIAL_NOT_FOUND', 404) }));
-    expect(dialog().open).toBeTrue();
-    dialog().close(); fixture.destroy();
-    await start(fakeApi({ result: () => Promise.reject(new HttpErrorResponse({ status: 0 })) }));
-    expect(dialog().open).toBeFalse();
-    expect(api.forgetTry).not.toHaveBeenCalled();
-  });
-
-  const cases: [string, string, boolean][] = [
-    ['TRIAL_ALREADY_KEPT', 'This free try is already kept in another account.', true],
-    ['TRIAL_EXPIRED', 'Your free try is no longer available. Free tries are deleted after 7 days.', true],
-    ['TRIAL_FAILED', 'Your free try could not be marked, so there is nothing to keep.', true],
-    ['TRIAL_NOT_READY', 'Your free try is still being marked. We will ask you again later.', false],
-  ];
-  for (const [code, message, forget] of cases) {
-    it(`${code}: says "${message}" in an alert${forget ? ' and forgets the try' : ''}`, async () => {
-      await start(fakeApi({ keep: refused(code) }));
-      find('[data-keep-trial-yes]')!.click();
-      await settle();
-      expect(find('[data-keep-trial-message]')!.textContent!.trim()).toBe(message);
+    it('a lost connection while keeping: says so and can be pressed again', fakeAsync(() => {
+      start({ keeps: [offline, () => Promise.resolve({ id: 'a' })] });
+      press();
       expect(find('[data-keep-trial-message]')!.getAttribute('role')).toBe('alert');
-      expect(api.forgetTry).toHaveBeenCalledTimes(forget ? 1 : 0);
-      expect(find('[data-keep-trial-retry]')).toBeNull();
-      expect(router.navigate).not.toHaveBeenCalled();
-      expect(document.activeElement).toBe(find('[data-keep-trial-close]'));
-    });
-  }
+      expect(find('[data-keep-trial-message]')!.textContent).toContain('We could not keep your free try. Please try again.');
+      expect(api.forgetTry).not.toHaveBeenCalled();
+      press();
+      expect(router.navigate).toHaveBeenCalledTimes(1);
+    }));
 
-  it('a lost connection offers Try again, and keeps the try', async () => {
-    let calls = 0;
-    await start(fakeApi({ keep: () => (++calls === 1 ? Promise.reject(new HttpErrorResponse({ status: 0 })) : Promise.resolve({ id: 'a'.repeat(24) })) }));
-    find('[data-keep-trial-yes]')!.click();
-    await settle();
-    expect(find('[data-keep-trial-message]')!.textContent!.trim()).toBe('We could not keep your free try. Please try again.');
-    expect(api.forgetTry).not.toHaveBeenCalled();
-    find('[data-keep-trial-retry]')!.click();
-    await settle();
-    expect(router.navigate).toHaveBeenCalledWith(['/', 'student', 'free-try']);
+    it('a try that is gone, failed or was never sent is not offered', fakeAsync(() => {
+      for (const [result, forgotten] of [[refused('TRIAL_EXPIRED'), 1], [refused('TRIAL_SESSION_INVALID', 401), 1], [status('failed'), 1], [status('reserved'), 0]] as [Answer, number][]) {
+        start({ results: [result] });
+        expect(banner()).toBeNull();
+        expect(api.forgetTry).toHaveBeenCalledTimes(forgotten);
+        fixture.destroy(); TestBed.resetTestingModule();
+      }
+    }));
+
+    it('offers it while the free trial is switched off (the server decides)', fakeAsync(() => {
+      start({ results: [refused('TRIAL_NOT_FOUND', 404)] });
+      expect(button()).not.toBeNull();
+    }));
+
+    it('makes no call without a try on this browser or for another role', fakeAsync(() => {
+      start({ hasTry: false }); expect(api.result).not.toHaveBeenCalled();
+      fixture.destroy(); TestBed.resetTestingModule();
+      start({ role: 'admin' }); expect(api.result).not.toHaveBeenCalled();
+    }));
+
+    for (const [code, message] of [['TRIAL_ALREADY_KEPT', 'already kept in another account'], ['TRIAL_EXPIRED', 'Free tries that are not kept in an account are deleted after 7 days.'],
+      ['TRIAL_FAILED', 'nothing to keep']]) {
+      it(`${code}: says why, lets the key go, and can be closed`, fakeAsync(() => {
+        start({ keeps: [refused(code)] });
+        press();
+        expect(find('[data-keep-trial-message]')!.textContent).toContain(message);
+        expect(api.forgetTry).toHaveBeenCalledTimes(1);
+        find('[data-keep-trial-close]')!.click(); settle();
+        expect(banner()).toBeNull();
+      }));
+    }
+
+    it('another tab kept it: the banner goes', fakeAsync(() => {
+      start();
+      window.dispatchEvent(new StorageEvent('storage', { key: TRIAL_TOKEN_KEY, newValue: null })); settle();
+      expect(banner()).toBeNull();
+    }));
+  });
+
+  describe('after "Create a free account to keep this result"', () => {
+    it('keeps it by itself, on any page, and says where it is', fakeAsync(() => {
+      rememberKeepIntent();
+      start({ url: '/student/my-classes' });
+      expect(api.keep).toHaveBeenCalledOnceWith('account_button');
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(banner()!.textContent).toContain('Your free try is saved in your account.');
+      find('[data-keep-trial-open]')!.click(); settle();
+      expect(router.navigate).toHaveBeenCalledOnceWith(['/', 'student', 'free-try']);
+      goTo('/student/dashboard'); expect(banner()).toBeNull();
+    }));
+
+    it('kept on a page without the banner: said on the next page that has one', fakeAsync(() => {
+      rememberKeepIntent();
+      start({ url: '/student/join-class' });
+      expect(api.keep).toHaveBeenCalledTimes(1);
+      expect(banner()).toBeNull();
+      goTo('/student/my-classes'); expect(banner()!.textContent).toContain('saved in your account');
+    }));
+
+    it('still being marked: waits, then keeps it, also when that takes longer than the press counts', fakeAsync(() => {
+      rememberKeepIntent();
+      start({ results: [status('processing'), status('ready')] });
+      expect(banner()!.textContent).toContain('It is saved in your account when it is ready.');
+      expect(api.keep).not.toHaveBeenCalled();
+      expect(claimKeepIntent('me', Date.now() + 5 * KEEP_INTENT_MS)).toBeTrue();
+      wait(KEEP_POLL_MS);
+      expect(api.keep).toHaveBeenCalledOnceWith('account_button');
+    }));
+
+    it('a failed keep is tried again by itself', fakeAsync(() => {
+      rememberKeepIntent();
+      start({ keeps: [offline, () => Promise.resolve({ id: 'a' })] });
+      expect(button()).not.toBeNull();
+      wait(KEEP_RETRY_MS[0]);
+      expect(api.keep).toHaveBeenCalledTimes(2);
+      expect(banner()!.textContent).toContain('saved in your account');
+    }));
+
+    it('when it is gone already, says so', fakeAsync(() => {
+      rememberKeepIntent();
+      start({ results: [refused('TRIAL_EXPIRED')] });
+      expect(find('[data-keep-trial-message]')!.textContent).toContain('no longer available');
+    }));
+
+    it('never keeps it in the account of somebody who signed in meanwhile', fakeAsync(() => {
+      rememberKeepIntent();
+      start({ results: [status('processing'), status('ready')] });
+      signIn('somebody-else');
+      wait(KEEP_POLL_MS);
+      expect(api.keep).not.toHaveBeenCalled();
+      fixture.destroy(); TestBed.resetTestingModule();
+      start();
+      expect(api.keep).not.toHaveBeenCalled();
+      expect(button()).not.toBeNull();
+    }));
+  });
+
+  describe('the press on /try (keep-intent)', () => {
+    it('counts for one hour, for the first account that signs in, and for nobody without a press', () => {
+      const now = Date.now();
+      expect(claimKeepIntent('a', now)).toBeFalse();
+      rememberKeepIntent(now);
+      expect(claimKeepIntent(null, now)).toBeFalse();
+      expect(claimKeepIntent('a', now + KEEP_INTENT_MS)).toBeTrue();
+      expect(claimKeepIntent('b', now + KEEP_INTENT_MS)).toBeFalse();
+      expect(claimKeepIntent('a', now + 10 * KEEP_INTENT_MS)).toBeTrue();
+      rememberKeepIntent(now);
+      expect(claimKeepIntent('a', now + KEEP_INTENT_MS + 1)).toBeFalse();
+      expect(localStorage.getItem(KEEP_INTENT_KEY)).toBeNull();
+      localStorage.setItem(KEEP_INTENT_KEY, 'not json');
+      expect(claimKeepIntent('a', now)).toBeFalse();
+    });
   });
 });

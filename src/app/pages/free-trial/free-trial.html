@@ -71,6 +71,7 @@
           <p>{{ message().text }}</p>
           <p class="actions">
             @if (message().retry) { <button type="button" class="button primary" (click)="open()">Try again</button> }
+            @else if (message().link; as link) { <a class="button primary" [routerLink]="link.url" data-trial-kept-link>{{ link.label }}</a> }
             @else { <a class="button primary" routerLink="/register">Create a free account</a> }
             <a class="button" routerLink="/">Back to the home page</a>
           </p>

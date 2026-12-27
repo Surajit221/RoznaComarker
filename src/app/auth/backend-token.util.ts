@@ -45,6 +45,13 @@ export function backendAccountId(): string | null {
   return typeof id === 'string' && id.trim() ? id : null;
 }
 
+/** The signed-in account's role from the stored backend token, or null without a usable token. Read only, as backendAccountId. */
+export function backendAccountRole(): string | null {
+  const token = readStorage('backend_jwt');
+  const role = isBackendJwtUsable(token) ? decodeBackendJwt(token)?.role : null;
+  return typeof role === 'string' ? role : null;
+}
+
 export function clearPrivateAuthStorage(): void {
   for (const key of ['backend_jwt', 'token', 'authToken', 'role', 'intended_role', 'preferred_role']) removeStorage(key);
   for (const key of ['token', 'authToken']) removeStorage(key, 'sessionStorage');

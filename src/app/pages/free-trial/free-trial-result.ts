@@ -8,9 +8,11 @@ import { assessmentCategoryLabel } from '../../constants/assessment-categories';
 import { categoryTone } from '../../constants/category-palette';
 import type { CodedCorrection } from '../../utils/canonical-result-state.util';
 import type { TrialProgress, TrialResult } from './free-trial-api';
+import { FREE_TRIAL_KEEP } from './free-trial-consent';
 import { trialMarks } from './free-trial-marks';
 import { LOCKED_DASH, PLACEHOLDER_FEEDBACK_CARDS, PLACEHOLDER_RUBRIC, PLACEHOLDER_SENTENCE } from './free-trial-placeholders';
 import { trialBarWidths, trialFeedbackAreas, trialLegendItems, trialStatisticsState } from './free-trial-view';
+import { rememberKeepIntent } from './keep-intent';
 import { LockedBlock } from './locked-block/locked-block';
 import { TrialPdfDialog } from './trial-pdf-dialog/trial-pdf-dialog';
 import { TrialStudioTeaser } from './trial-studio-teaser/trial-studio-teaser';
@@ -50,6 +52,9 @@ export class FreeTrialResult {
   /** Kept in an account ("Your free try"): no account offer, no PDF button, no "deleted after 7 days" (trial-view-mode.ts). */
   readonly kept = inject(TRIAL_VIEW_MODE).kept;
   readonly reason = this.kept ? KEPT_LOCK_REASON : LOCK_REASON;
+  readonly keepNote = FREE_TRIAL_KEEP.note;
+  /** The account button was pressed: the sign-in that follows keeps this result (keep-intent.ts). */
+  keepIntent(): void { rememberKeepIntent(); }
   readonly done = computed(() => this.result() ?? MARKING);
   readonly marks = computed(() => trialMarks(this.done()));
   readonly statistics = computed(() => trialStatisticsState(this.done()));

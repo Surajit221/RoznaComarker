@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY } from '../../free-trial/free-trial-api';
+import { KEEP_INTENT_KEY } from '../../free-trial/keep-intent';
 import { FREE_TRIAL_CONSENT } from '../../free-trial/free-trial-consent';
 import { LegalAnchor, LegalDocument, LegalSection, useLegalPageMeta } from '../legal/legal-document';
 import { AI_PROVIDERS } from '../legal/legal-providers';
@@ -46,6 +47,7 @@ export class PpPage {
   readonly freeTryConsent = FREE_TRIAL_CONSENT;
   readonly freeTryVisitorKey = TRIAL_VISITOR_KEY;
   readonly freeTryTokenKey = TRIAL_TOKEN_KEY;
+  readonly freeTryKeepKey = KEEP_INTENT_KEY;
 
   constructor() { useLegalPageMeta(PRIVACY_TITLE, PRIVACY_DESCRIPTION); }
 }
