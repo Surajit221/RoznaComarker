@@ -43,12 +43,12 @@ describe('LockedBlock', () => {
     expect(style.pointerEvents).toBe('none');
   });
 
-  it('shows what is locked, says "Create a free account to keep this result" and offers a free account, outside the inert part', () => {
+  it('shows what is locked, says "Create a free account to see your full result" and offers a free account, outside the inert part', () => {
     expect(overlay()).withContext('overlay').not.toBeNull();
     expect(placeholder().contains(overlay())).toBeFalse();
     expect(overlay().querySelector('[data-locked-label]')!.textContent!.trim()).toBe('Score');
     expect(overlay().querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
-    expect(overlay().querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create a free account to keep this result');
+    expect(overlay().querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Create a free account to see your full result');
     expect([link()!.textContent!.trim(), link()!.getAttribute('href')]).toEqual(['Create a free account', '/register']);
     link()!.focus();
     expect(document.activeElement).toBe(link());
@@ -58,7 +58,7 @@ describe('LockedBlock', () => {
   it('names the whole block for screen readers by what is locked', () => {
     const group = root().querySelector('[data-locked-block]')!;
     expect(group.getAttribute('role')).toBe('group');
-    expect(group.getAttribute('aria-label')).toBe('Score: Create a free account to keep this result');
+    expect(group.getAttribute('aria-label')).toBe('Score: Create a free account to see your full result');
   });
 
   it('without an action shows only what is locked (for the locked words line)', () => {
@@ -74,13 +74,13 @@ describe('LockedBlock', () => {
 });
 
 describe('LockedBlock of a kept try', () => {
-  it('says only that the part was not in the free try, and offers no account', () => {
+  it('says only that the part is not in this preview, and offers no account', () => {
     TestBed.configureTestingModule({ imports: [Host], providers: [provideRouter([]), { provide: TRIAL_VIEW_MODE, useValue: { kept: true } }] });
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Not part of the free try');
-    expect(root.querySelector('[data-locked-block]')!.getAttribute('aria-label')).toBe('Score: Not part of the free try');
+    expect(root.querySelector('[data-locked-reason]')!.textContent!.trim()).toBe('Not part of this preview');
+    expect(root.querySelector('[data-locked-block]')!.getAttribute('aria-label')).toBe('Score: Not part of this preview');
     expect(root.querySelector('[data-locked-overlay] a')).toBeNull();
   });
 });

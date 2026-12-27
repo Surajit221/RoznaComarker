@@ -39,6 +39,8 @@ export class GuestStudentAccess {
   email = '';
   requestKey = '';
   onRevisionRequested: (() => void) | null = null;
+  /** Where the result page's Back button goes, when it is not the assignment or the recovery portal (a kept free try). */
+  back: { label: string; go: () => void } | null = null;
   private metadata: Promise<GuestPresentation> | null = null;
   restoreReturnToken(id: string, fragment: string | null): string {
     const key = `comarker:guest-return:${id}`;

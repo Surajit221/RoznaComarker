@@ -1,15 +1,15 @@
 <!-- One live region that is always there, so that every change below is read out. -->
-<p class="keep-banner__sr" role="status" data-keep-trial-status>{{ !visible() ? '' : state() === 'keeping' ? 'Keeping your free try.' : state() === 'kept' ? text.kept : '' }}</p>
+<p class="keep-banner__sr" role="status" data-keep-trial-status>{{ !visible() ? '' : state() === 'keeping' ? 'Keeping your free try.' : state() === 'kept' ? keptText() : '' }}</p>
 @if (visible()) {
   <section class="keep-banner" aria-labelledby="keep-trial-title" data-keep-trial [attr.data-keep-state]="state()">
     <div class="keep-banner__words">
       <h2 id="keep-trial-title" class="keep-banner__title">{{ state() === 'kept' || state() === 'refused' ? text.about : text.title }}</h2>
       @switch (state()) {
-        @case ('kept') { <p class="keep-banner__text">{{ text.kept }}</p> }
+        @case ('kept') { <p class="keep-banner__text">{{ keptText() }}</p> }
         @case ('refused') { <p class="keep-banner__text" role="alert" data-keep-trial-message>{{ message() }}</p> }
         @case ('waiting') { <p class="keep-banner__text">{{ auto() ? text.waitingAuto : text.waiting }}</p> }
         @default {
-          <p class="keep-banner__text">{{ text.text }}</p>
+          <p class="keep-banner__text">{{ askText() }}</p>
           @if (message()) { <p class="keep-banner__text" role="alert" data-keep-trial-message>{{ message() }}</p> }
         }
       }

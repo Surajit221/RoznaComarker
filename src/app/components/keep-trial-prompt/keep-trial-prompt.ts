@@ -25,7 +25,7 @@ const pathOf = (url: string) => url.split(/[?#]/u)[0];
 type State = 'closed' | 'waiting' | 'asking' | 'keeping' | 'kept' | 'refused';
 
 /**
- * The free try this browser made (on /try) and a signed-in teacher or student. After "Create a free account to keep this result" the try is
+ * The free try this browser made (on /try) and a signed-in teacher or student. After "Create a free account to see your full result" the try is
  * kept by itself at the sign-in that follows (keep-intent.ts). After any other sign-in nothing is kept without a press: a banner on My Classes
  * and the Dashboard offers it, for as long as this browser holds the try's key. A try still being marked, and a call that failed, are asked
  * about again. The server checks the key, so only this browser can keep its try, once.
@@ -44,6 +44,10 @@ export class KeepTrialPrompt implements OnInit, OnDestroy {
   /** The try is kept without a press (it was agreed to on /try). */
   readonly auto = signal(false);
   readonly message = signal('');
+  /** The account used its one full check on another try: this one stays a preview. */
+  private readonly previewOnly = signal(false);
+  readonly askText = computed(() => (this.previewOnly() ? this.text.textPreview : this.text.text));
+  readonly keptText = computed(() => (this.previewOnly() ? this.text.keptPreview : this.text.kept));
 
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
@@ -105,6 +109,10 @@ export class KeepTrialPrompt implements OnInit, OnDestroy {
       ready = true;
     }
     if (!ready) return this.stop();
+    // Asked before anything is offered or kept, so that no full result is promised to an account that used its full check.
+    try { this.previewOnly.set(await this.api.accountFullUsed()); }
+    catch { return this.retryLater(); }
+    if (this.destroyed) return;
     if (this.auto()) return this.keep();
     this.state.set('asking');
   }
@@ -117,8 +125,9 @@ export class KeepTrialPrompt implements OnInit, OnDestroy {
     this.message.set('');
     this.state.set('keeping');
     try {
-      await this.api.keep(pressed ? 'banner' : 'account_button');
+      const { fullUsed } = await this.api.keep(!pressed ? 'account_button_full' : this.previewOnly() ? 'banner_preview' : 'banner_full');
       if (this.destroyed) return;
+      this.previewOnly.set(fullUsed === true);
       this.state.set('kept');
       if (pressed) await this.open();
     } catch (error) {

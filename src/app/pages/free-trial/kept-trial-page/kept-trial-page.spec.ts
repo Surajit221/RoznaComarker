@@ -19,6 +19,7 @@ function fakeApi(list: KeptTrial[]) {
     keptPhoto: jasmine.createSpy('keptPhoto').and.returnValue(new Promise<Blob>(() => undefined)),
     deleteKept: jasmine.createSpy('deleteKept').and.callFake((id: string) => { store.splice(store.findIndex(item => item.id === id), 1); return Promise.resolve({ deleted: true }); }),
     photo: jasmine.createSpy('photo'),
+    fullCheck: jasmine.createSpy('fullCheck').and.resolveTo({ state: 'used', automatic: false, available: true, canRetry: false }),
   };
 }
 
@@ -43,7 +44,7 @@ describe('KeptTrialPage ("Your free try")', () => {
     await open([{ id: ID_A, submittedAt: '2026-12-20T10:00:00.000Z' }]);
     expect(find('h1')!.textContent!.trim()).toBe('Your free try');
     expect(api.keptResult).toHaveBeenCalledOnceWith(ID_A);
-    expect(find('[data-kept-intro]')!.textContent).toContain('It is not marked again and uses no credits.');
+    expect(find('[data-kept-intro]')!.textContent).toContain('This one shows the first part of your writing only.');
     expect(find('[data-kept-intro]')!.textContent).toContain('Sent on 20 December 2026.');
     expect(root().querySelector('a[href="/register"]')).toBeNull();
     expect(find('[data-kept-choice]')).toBeNull();
@@ -86,7 +87,7 @@ describe('KeptTrialPage ("Your free try")', () => {
     await settle();
     const dialog = find('[data-kept-confirm]') as HTMLDialogElement;
     expect(dialog.open).toBeTrue();
-    expect(dialog.textContent).toContain('The essay, its picture and its result are deleted for good.');
+    expect(dialog.textContent).toContain('The essay, its picture, its results and your practice are deleted for good.');
     expect(document.activeElement).toBe(find('[data-kept-cancel]'));
     find('[data-kept-cancel]')!.click();
     await settle();

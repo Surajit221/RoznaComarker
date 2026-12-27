@@ -17,7 +17,7 @@ type Answer = () => Promise<unknown>;
 describe('KeepTrialPrompt', () => {
   let fixture: ComponentFixture<KeepTrialPrompt>;
   let events: Subject<unknown>, router: { url: string; events: Subject<unknown>; navigate: jasmine.Spy };
-  let api: { result: jasmine.Spy; keep: jasmine.Spy; forgetTry: jasmine.Spy };
+  let api: { result: jasmine.Spy; keep: jasmine.Spy; forgetTry: jasmine.Spy; accountFullUsed: jasmine.Spy };
   const root = () => fixture.nativeElement as HTMLElement;
   const find = (selector: string) => root().querySelector<HTMLElement>(selector);
   const banner = () => find('[data-keep-trial]');
@@ -28,11 +28,12 @@ describe('KeepTrialPrompt', () => {
   const goTo = (url: string) => { router.url = url; events.next(new NavigationEnd(1, url, url)); settle(); };
 
   /** Each answer list is used in order; the last one repeats. */
-  function start({ results = [status('ready')], keeps = [() => Promise.resolve({ id: 'a' })], role = 'student' as string | null, url = '/student/my-classes', hasTry = true }
-  : { results?: Answer[]; keeps?: Answer[]; role?: string | null; url?: string; hasTry?: boolean } = {}): void {
+  function start({ results = [status('ready')], keeps = [() => Promise.resolve({ id: 'a' })], used = [() => Promise.resolve(false)], role = 'student' as string | null, url = '/student/my-classes', hasTry = true }
+  : { results?: Answer[]; keeps?: Answer[]; used?: Answer[]; role?: string | null; url?: string; hasTry?: boolean } = {}): void {
     if (hasTry) { localStorage.setItem(TRIAL_VISITOR_KEY, 'v'.repeat(32)); localStorage.setItem(TRIAL_TOKEN_KEY, 't'.repeat(43)); }
     const next = (list: Answer[]) => { let i = 0; return () => list[Math.min(i++, list.length - 1)](); };
-    api = { result: jasmine.createSpy('result').and.callFake(next(results)), keep: jasmine.createSpy('keep').and.callFake(next(keeps)), forgetTry: jasmine.createSpy('forgetTry') };
+    api = { result: jasmine.createSpy('result').and.callFake(next(results)), keep: jasmine.createSpy('keep').and.callFake(next(keeps)), forgetTry: jasmine.createSpy('forgetTry'),
+      accountFullUsed: jasmine.createSpy('accountFullUsed').and.callFake(next(used)) };
     events = new Subject(); router = { url, events, navigate: jasmine.createSpy('navigate').and.resolveTo(true) };
     TestBed.configureTestingModule({ imports: [KeepTrialPrompt], providers: [{ provide: Router, useValue: router }, { provide: FreeTrialApi, useValue: api }] });
     fixture = TestBed.createComponent(KeepTrialPrompt);
@@ -56,6 +57,22 @@ describe('KeepTrialPrompt', () => {
       expect(api.keep).not.toHaveBeenCalled();
     }));
 
+    it('an account that used its full check on another try is offered the first part only, and the server records those words', fakeAsync(() => {
+      start({ used: [() => Promise.resolve(true)] });
+      const said = banner()!.textContent!.replace(/\s+/g, ' ');
+      expect(said).toContain('A free try made on this browser is not in your account yet. Keep the essay, its picture and its result in your account: they stay until you delete them or delete your account. Your account has already used its one full check on another free try, so this one shows the first part of your writing only. If you do not keep them, they are deleted 7 days after the try.');
+      expect(said).not.toMatch(/see the full result|whole text/);
+      press();
+      expect(api.keep).toHaveBeenCalledOnceWith('banner_preview');
+    }));
+
+    it('nothing is offered until it is known whether the full check is used: a failed call is made again', fakeAsync(() => {
+      start({ used: [offline, () => Promise.resolve(true)] });
+      expect(banner()).toBeNull();
+      wait(KEEP_RETRY_MS[0]);
+      expect(banner()!.textContent).toContain('already used its one full check');
+    }));
+
     it('lasts: it is there again after the page is opened anew, and has no button that hides it', fakeAsync(() => {
       start();
       expect(root().querySelectorAll('button').length).toBe(1);
@@ -67,7 +84,7 @@ describe('KeepTrialPrompt', () => {
     it('a press keeps it and opens "Your free try"', fakeAsync(() => {
       start({ role: 'teacher', url: '/teacher/dashboard' });
       press();
-      expect(api.keep).toHaveBeenCalledOnceWith('banner');
+      expect(api.keep).toHaveBeenCalledOnceWith('banner_full');
       expect(router.navigate).toHaveBeenCalledOnceWith(['/', 'teacher', 'free-try']);
     }));
 
@@ -136,16 +153,29 @@ describe('KeepTrialPrompt', () => {
     }));
   });
 
-  describe('after "Create a free account to keep this result"', () => {
+  describe('after "Create a free account to see your full result"', () => {
     it('keeps it by itself, on any page, and says where it is', fakeAsync(() => {
       rememberKeepIntent();
       start({ url: '/student/my-classes' });
-      expect(api.keep).toHaveBeenCalledOnceWith('account_button');
+      expect(api.keep).toHaveBeenCalledOnceWith('account_button_full');
       expect(router.navigate).not.toHaveBeenCalled();
       expect(banner()!.textContent).toContain('Your free try is saved in your account.');
       find('[data-keep-trial-open]')!.click(); settle();
       expect(router.navigate).toHaveBeenCalledOnceWith(['/', 'student', 'free-try']);
       goTo('/student/dashboard'); expect(banner()).toBeNull();
+    }));
+
+    it('says that the full result is there, or, when the account used its full check on another try, that this one shows the first part only', fakeAsync(() => {
+      const said = () => banner()!.textContent!.replace(/\s+/g, ' ');
+      rememberKeepIntent();
+      start();
+      expect(said()).toContain('Open it to see your full result.');
+      fixture.destroy(); TestBed.resetTestingModule();
+      rememberKeepIntent();
+      start({ keeps: [() => Promise.resolve({ id: 'a', fullUsed: true })] });
+      expect(said()).toContain('Your free try is saved in your account. It shows the first part of your writing only, because your account has already used its one full check on another free try. It stays until you delete it or delete your account.');
+      expect(said()).not.toContain('see your full result');
+      expect(find('[data-keep-trial-open]')).not.toBeNull();
     }));
 
     it('kept on a page without the banner: said on the next page that has one', fakeAsync(() => {
@@ -163,7 +193,7 @@ describe('KeepTrialPrompt', () => {
       expect(api.keep).not.toHaveBeenCalled();
       expect(claimKeepIntent('me', Date.now() + 5 * KEEP_INTENT_MS)).toBeTrue();
       wait(KEEP_POLL_MS);
-      expect(api.keep).toHaveBeenCalledOnceWith('account_button');
+      expect(api.keep).toHaveBeenCalledOnceWith('account_button_full');
     }));
 
     it('a failed keep is tried again by itself', fakeAsync(() => {
@@ -173,6 +203,13 @@ describe('KeepTrialPrompt', () => {
       wait(KEEP_RETRY_MS[0]);
       expect(api.keep).toHaveBeenCalledTimes(2);
       expect(banner()!.textContent).toContain('saved in your account');
+    }));
+
+    it('a failed keep in an account that used its full check does not promise a full result either', fakeAsync(() => {
+      rememberKeepIntent();
+      start({ keeps: [offline], used: [() => Promise.resolve(true)] });
+      expect(banner()!.textContent).toContain('We could not keep your free try.');
+      expect(banner()!.textContent).not.toMatch(/see the full result|whole text/);
     }));
 
     it('when it is gone already, says so', fakeAsync(() => {
@@ -205,6 +242,10 @@ describe('KeepTrialPrompt', () => {
       expect(claimKeepIntent('a', now + 10 * KEEP_INTENT_MS)).toBeTrue();
       rememberKeepIntent(now);
       expect(claimKeepIntent('a', now + KEEP_INTENT_MS + 1)).toBeFalse();
+      expect(localStorage.getItem(KEEP_INTENT_KEY)).toBeNull();
+      // A press on the button of an earlier version did not agree to the whole text being checked.
+      localStorage.setItem(KEEP_INTENT_KEY, JSON.stringify({ at: now }));
+      expect(claimKeepIntent('a', now)).toBeFalse();
       expect(localStorage.getItem(KEEP_INTENT_KEY)).toBeNull();
       localStorage.setItem(KEEP_INTENT_KEY, 'not json');
       expect(claimKeepIntent('a', now)).toBeFalse();

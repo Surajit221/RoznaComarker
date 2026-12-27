@@ -38,13 +38,13 @@ describe('The free try in the legal pages', () => {
 
     it('says that keeping a free try in an account is the visitor\'s own choice, and what is then recorded', () => {
       const { row } = open(PpPage);
-      expect(row('Keep a free try in your account, when you choose to', 'use')).toContain('Your own consent, which you give by pressing “Create a free account to keep this result” before you create an account or log in, or by pressing “Keep in my account” when you are signed in');
-      expect(row('Free try data', 'collect')).toContain('If you choose to keep your free try in an account, we link the upload and the result to that account, and record when and how you chose to keep it');
+      expect(row('Keep a free try in your account and check its whole text, when you choose to', 'use')).toContain('Your own consent, which you give by pressing “Create a free account to see your full result” before you create an account or log in, or by pressing “Keep in my account” or “Check my whole text” when you are signed in');
+      expect(row('Free try data', 'collect')).toContain('If you choose to keep your free try in an account, we link the upload and the result to that account, and record when and how you chose to keep it and which version of the sentence you agreed to. We then check your whole text once, and keep that full result and the practice answers you give in it.');
     });
 
-    it('says truthfully what the outside AI services get: the whole file to read it, then only the first 100 words', () => {
+    it('says truthfully what the outside AI services get: the whole file to read it, then only the first 100 words, and the whole text once it is kept', () => {
       const { text, item } = open(PpPage);
-      expect(item('Free try.')).toBe('Free try. Your whole file is sent to an outside AI service that reads it and turns it into text. After that, only the first part of the text (up to 100 words) is sent on to be marked. The rest of the text is not sent to any AI service for marking. The outside services are the ones listed above.');
+      expect(item('Free try.')).toBe('Free try. Your whole file is sent to an outside AI service that reads it and turns it into text. After that, only the first part of the text (up to 100 words) is sent on to be marked. The rest of the text is not sent to any AI service for marking, unless you keep the free try in an account. Then your whole text is sent to be marked, once per account. If you use the practice in your full result, your text and your practice answers are sent to an AI service too. The outside services are the ones listed above.');
       expect(text).not.toMatch(/rest( of the text)? is not sent to any AI( service)?[.,]/i);
       expect(item('Human review, not automated decisions.')).toContain('The free try is different: no teacher looks at its result.');
     });
@@ -57,8 +57,8 @@ describe('The free try in the legal pages', () => {
     });
 
     it('says how long a free try is kept, with what stays a little longer', () => {
-      const row = open(PpPage).row('Free try (upload, text, result and the record of your consent)', 'retention');
-      for (const part of ['Not kept in an account: deleted after 7 days, or earlier if you ask us', 'Kept in your account: it does not expire, and stays until you delete it or delete your account', 'If we suspend or remove your account, a kept free try stays with the account like the rest of your work, so it is back if the account is restored, and it is then deleted with the account’s other data.', 'about three more months', 'about three days']) expect(row).toContain(part);
+      const row = open(PpPage).row('Free try (upload, text, results, practice answers and the record of your consent)', 'retention');
+      for (const part of ['Not kept in an account: deleted after 7 days, or earlier if you ask us', 'Kept in your account: it does not expire, and stays until you delete it or delete your account', 'After that we keep only a note that your account has used its one full check', 'If we suspend or remove your account, a kept free try stays with the account like the rest of your work, so it is back if the account is restored, and it is then deleted with the account’s other data.', 'about three more months', 'about three days']) expect(row).toContain(part);
     });
 
     it('names the three browser entries that the free try really uses', () => {
@@ -84,13 +84,13 @@ describe('The free try in the legal pages', () => {
     it('says who may use the free try and what it is', () => {
       const { item, row } = open(TncPage);
       expect(item('Free try.')).toBe('Free try. A visitor can try Rubrilo once without an account and without a teacher. You must be 18 or older and use your own writing, or have permission to use it, and you agree to this yourself before you upload.');
-      expect(row('Free try', 'definitions')).toContain('One use of Rubrilo without an account: you upload one file, up to its first 100 words are marked, and you see the corrections');
+      expect(row('Free try', 'definitions')).toContain('One use of Rubrilo without an account: you upload one file, up to its first 100 words are marked, and you see the corrections. You see a score and detailed feedback for your whole text only when you keep the free try in an account.');
     });
 
     it('says that it is free, limited, and kept in an account only when the visitor chooses to', () => {
       const { text, root } = open(TncPage);
       expect(clean(root.querySelector('#payments'))).toContain('The free try costs nothing and uses none of your Credits.');
-      expect(text).toContain('The free try can be used once per browser, and the number of free tries is limited. It may be changed or withdrawn at any time. Your upload and the result are deleted after 7 days, unless within those 7 days they are kept in an account. If you press “Create a free account to keep this result” and then create an account or log in on the same browser, they are kept in that account. If you sign in without pressing it, we ask you first. A kept free try shows the same result as before (the first part of the text marked); it is not marked again and uses no Credits. It does not expire: it stays until you delete it or delete your account.');
+      expect(text).toContain('The free try can be used once per browser, and the number of free tries is limited. It may be changed or withdrawn at any time. Your upload and the result are deleted after 7 days, unless within those 7 days they are kept in an account. If you press “Create a free account to see your full result” and then create an account or log in on the same browser, they are kept in that account. If you sign in without pressing it, we ask you first. When a free try is kept, your whole text is marked, once per account, and you see the full result. It uses none of your Credits. The number of full results per day and of practice answers checked by AI is limited. Another free try kept in the same account shows the first part only. A free try kept before this was offered is marked in full only if you press “Check my whole text”. A kept free try does not expire: it stays until you delete it or delete your account.');
       expect(text).toContain('Free plans may have limits and may be changed or withdrawn at any time.');
       expect(text).toContain('Marking a submission uses Credits from the teacher’s account when it is marked.');
     });

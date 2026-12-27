@@ -38,7 +38,7 @@
     @if (!result()) {
       <p class="assignment-brief__class">The corrections, the statistics and the first feedback cards come from the first part of your writing. You can close this page and open it again later in this browser.</p>
     } @else {
-      <p class="assignment-brief__class">The corrections, the statistics and the first feedback cards come from these words. The other parts are not part of the free try.</p>
+      <p class="assignment-brief__class">The corrections, the statistics and the first feedback cards come from these words. {{ kept ? 'The other parts are not in this preview.' : 'Create a free account to see the other parts.' }}</p>
     }
   </section>
 
@@ -237,8 +237,8 @@
 
   @if (!kept) {
   <section class="card next" aria-labelledby="trial-next" data-trial-section="next">
-    <h2 id="trial-next">Mark full essays with Rubrilo</h2>
-    <p>Teachers with an account can mark whole essays, with a score and detailed feedback.</p>
+    <h2 id="trial-next">See your full result</h2>
+    <p>With a free account your whole text is checked: all corrections, all scores, detailed feedback, practice and a PDF. Teachers can also mark their students’ essays.</p>
     <p class="actions"><a class="button primary" routerLink="/register" (click)="keepIntent()">{{ reason }}</a><a class="button" routerLink="/pricing">See pricing</a></p>
     <p class="muted" data-trial-keep-note>{{ keepNote }}</p>
   </section>
