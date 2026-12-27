@@ -5,6 +5,7 @@ import { CorrectionOverlay, type MediaLoadState } from '../../../components/corr
 import { WritingCorrectionsLegendComponent } from '../../../components/writing-corrections-legend/writing-corrections-legend';
 import { DEFAULT_CORRECTION_LEGEND } from '../../../constants/correction-legend.default';
 import { FreeTrialApi, type TrialResult } from '../free-trial-api';
+import { rememberKeepIntent } from '../keep-intent';
 import { KEPT_LOCK_REASON, LOCK_REASON, TRIAL_VIEW_MODE } from '../trial-view-mode';
 import { TRIAL_FILE_ID, trialPhotoPages } from './trial-photo';
 
@@ -41,6 +42,8 @@ export class TrialUploadedView implements OnDestroy {
   readonly reason = this.mode.kept ? KEPT_LOCK_REASON : LOCK_REASON;
   /** A kept try offers no account (it is in one already). */
   readonly offer = !this.mode.kept;
+  /** As in LockedBlock: the sign-in that follows keeps this result. */
+  keepIntent(): void { rememberKeepIntent(); }
   readonly fileId = TRIAL_FILE_ID;
   readonly pages = computed(() => trialPhotoPages(this.result()));
   readonly index = signal(0);

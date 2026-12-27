@@ -2,12 +2,12 @@
 // Real-browser QA of keeping a free try in an account (client request 2), on a phone-size screen (390 px), against the real backend code
 // in-process with an in-memory database. Invented people, text and picture only; no network, no AI: the finished free tries are SEEDED
 // (a session with its token hash, a complete trial submission and its photo), so the reader and the marking never run.
-//   1. /try, signed out: the result's locks and notes say "Create a free account to keep this result".
-//   2. A student signs in on the browser that made a try: asked once, keeps it, lands on "Your free try" (photo from the account), the browser
-//      key is let go, My Classes shows the card.
-//   3. A teacher presses "Not now": not asked again in that session; in a new session asked again and keeps it.
+//   1. /try, signed out: the result's locks, buttons and notes say "Create a free account to keep this result".
+//   2. A student signs in on the browser that made a try: nothing is kept by itself, a banner offers it; Keep lands on "Your free try" (photo
+//      from the account), the browser key is let go, My Classes shows the card.
+//   3. A teacher who pressed the account button on /try: the try is kept by itself, and the banner says so. Without a press the banner lasts.
 //   4. Another account on a browser whose try was kept already: told so, the key is let go.
-//   5. An expired try: not asked, the key is let go.
+//   5. An expired try: not offered, the key is let go.
 //   6. The owner deletes the kept try: asked first, then it is gone.
 //   node scripts/qa-free-try-keep.cjs [outputDir]     (needs the backend next to this repo, and npm run build:prod)
 const crypto = require('crypto');
@@ -81,7 +81,7 @@ const TEXT = 'My weekend was quiet and I read two short books at home. Then I wa
       trialWords: { total: 30, shown: 12 }, sourceTranscriptExact: TEXT.split(' ').slice(0, 12).join(' '), ocrPages: [{ pageNumber: 1, width: 900, height: 1200 }] });
     await TrialSession.create({ _id: visitorKey(visitorId), state: 'used', claimId: crypto.randomUUID(), claimedAt: now, tokenHash: hash(token),
       expiresAt: new Date(now.getTime() + (expired ? -DAY : 7 * DAY)), submissionId: submission._id, submittedAt: now, consentAccepted: true, consentAt: now,
-      consentVersion: 'free-trial-2027-01-v2' });
+      consentVersion: 'free-trial-2027-01-v3' });
     return { visitorId, token, submissionId: String(submission._id) };
   }
 
@@ -94,16 +94,17 @@ const TEXT = 'My weekend was quiet and I read two short books at home. Then I wa
   const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
 
   /** A new phone browser (its own storage) holding a try's key, optionally signed in. Calls that a step expects to fail are listed in `expect`. */
-  async function phone({ trial, jwt, expect = [] } = {}) {
+  async function phone({ trial, jwt, pressed = false, expect = [] } = {}) {
     const context = await browser.createBrowserContext();
     const tab = await context.newPage();
     await tab.setViewport({ ...PHONE, isMobile: true, hasTouch: true });
-    await tab.evaluateOnNewDocument((given, signedIn) => {
+    await tab.evaluateOnNewDocument((given, signedIn, press) => {
       if (sessionStorage.getItem('qa-seeded')) return; // only on the first load: later loads see what the app left
       sessionStorage.setItem('qa-seeded', '1');
       if (given) { localStorage.setItem('comarker:free-trial-visitor', given.visitorId); localStorage.setItem('comarker:free-trial-token', given.token); }
+      if (press) localStorage.setItem('comarker:free-trial-keep-intent', JSON.stringify({ at: Date.now() }));
       if (signedIn) localStorage.setItem('backend_jwt', signedIn);
-    }, trial || null, jwt || null);
+    }, trial || null, jwt || null, pressed);
     const label = `${PHONE.width}`;
     tab.on('console', msg => { if (msg.type() === 'error' && !KNOWN_CONSOLE.test(msg.text())) report.console.push(`${label}: ${msg.text().slice(0, 200)}`); });
     tab.on('pageerror', error => report.console.push(`${label}: pageerror ${String(error.message).slice(0, 200)}`));
@@ -131,9 +132,9 @@ const TEXT = 'My weekend was quiet and I read two short books at home. Then I wa
     for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) if (await tab.evaluate(fn, arg).catch(() => false)) return true;
     return false;
   };
-  const dialogOpen = tab => tab.evaluate(() => Boolean(document.querySelector('[data-keep-trial][open]')));
+  const offered = tab => tab.evaluate(() => Boolean(document.querySelector('[data-keep-trial]')));
   const storage = tab => tab.evaluate(() => ({ token: localStorage.getItem('comarker:free-trial-token'), visitor: localStorage.getItem('comarker:free-trial-visitor'),
-    asked: sessionStorage.getItem('comarker:free-trial-keep-asked') }));
+    pressed: localStorage.getItem('comarker:free-trial-keep-intent') }));
   const overflow = tab => tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const shot = (tab, name) => tab.screenshot({ path: path.join(out, `${name}.png`) });
 
@@ -153,7 +154,7 @@ const TEXT = 'My weekend was quiet and I read two short books at home. Then I wa
       state.label = await tab.evaluate(() => [...document.querySelectorAll('[data-trial-locked-words] [data-locked-label]')].map(e => e.textContent.trim()));
       check('1 /try result shows', ready, null);
       check('1 every lock says "Create a free account to keep this result"', JSON.stringify(state.reasons) === JSON.stringify(['Create a free account to keep this result']), state.reasons);
-      check('1 the note says how to keep it and when it is deleted otherwise', state.note === 'Create a free account and sign in on this browser to keep this result in your account. Otherwise your text and this result are deleted after 7 days.', state.note);
+      check('1 the note says how to keep it and when it is deleted otherwise', state.note === 'Press “Create a free account to keep this result”, then create an account or log in on this browser: your text, its picture and this result are saved in that account and stay until you delete them or delete your account. Otherwise they are deleted after 7 days.', state.note);
       check('1 no "view the full feedback" and no "not moved into an account"', !state.full && !state.moved, state);
       check('1 the words lock says "not marked in the free try"', (state.label || []).some(text => text === '+18 more words not marked in the free try'), state.label);
       check('1 no sideways scroll at 390 px', (await overflow(tab)) <= 0, await overflow(tab));
@@ -173,16 +174,15 @@ const TEXT = 'My weekend was quiet and I read two short books at home. Then I wa
       studentTry = await finishedTry();
       const { tab, context, go } = await phone({ trial: studentTry, jwt: student.token });
       await go('/student/my-classes');
-      const asked = await until(tab, () => Boolean(document.querySelector('[data-keep-trial][open]')), 'dialog');
-      const words = await tab.evaluate(() => ({ title: document.querySelector('#keep-trial-title')?.textContent.trim(), text: document.querySelector('#keep-trial-text')?.textContent.trim(),
+      const asked = await until(tab, () => Boolean(document.querySelector('[data-keep-trial-yes]')), 'banner');
+      const words = await tab.evaluate(() => ({ title: document.querySelector('#keep-trial-title')?.textContent.trim(), text: document.querySelector('.keep-banner__text')?.textContent.trim(),
         buttons: [...document.querySelectorAll('[data-keep-trial] button')].map(b => ({ text: b.textContent.trim(), height: b.getBoundingClientRect().height })),
-        focus: document.activeElement?.textContent?.trim(), width: document.querySelector('[data-keep-trial]').getBoundingClientRect().width }));
-      check('2 the student is asked to keep the try', asked, null);
-      check('2 the dialog has the approved words', words.title === 'Keep your free try?' && words.text === 'Keep this essay, its picture and its result in your account. They stay until you delete them or delete your account.', words);
-      check('2 the buttons are "Keep in my account" and "Not now", 44 px tall, focus on Keep', JSON.stringify(words.buttons.map(b => b.text)) === '["Keep in my account","Not now"]'
-        && words.buttons.every(b => b.height >= 44) && words.focus === 'Keep in my account', words);
-      check('2 the dialog fits the phone', words.width <= PHONE.width - 16, words.width);
-      await shot(tab, '2-keep-dialog-phone');
+        width: document.querySelector('[data-keep-trial]').getBoundingClientRect().width }));
+      check('2 the banner offers the try, and nothing is kept by itself', asked && !(await TrialSession.findById(visitorKey(studentTry.visitorId)).lean()).keptBy, null);
+      check('2 the banner has the approved words', words.title === 'Keep your free try?' && words.text === 'A free try made on this browser is not in your account yet. Keep the essay, its picture and its result in your account: they stay until you delete them or delete your account. If you do not keep them, they are deleted 7 days after the try.', words);
+      check('2 one button, "Keep in my account", 44 px tall', JSON.stringify(words.buttons.map(b => b.text)) === '["Keep in my account"]' && words.buttons.every(b => b.height >= 44), words);
+      check('2 the banner fits the phone', words.width <= PHONE.width - 16, words.width);
+      await shot(tab, '2-keep-banner-phone');
       await tab.evaluate(() => document.querySelector('[data-keep-trial-yes]').click());
       const landed = await until(tab, () => location.pathname === '/student/free-try' && Boolean(document.querySelector('[data-kept-intro]')), 'kept page');
       const photo = await until(tab, () => { const img = document.querySelector('app-correction-overlay img'); return Boolean(img && img.complete && img.naturalWidth > 0); }, 'photo');
@@ -195,37 +195,35 @@ const TEXT = 'My weekend was quiet and I read two short books at home. Then I wa
         && JSON.stringify(page.reasons) === '["Not part of the free try"]', page);
       check('2 the browser key is let go, the visitor number stays', (await storage(tab)).token === null && (await storage(tab)).visitor === studentTry.visitorId, await storage(tab));
       const saved = await TrialSession.findById(visitorKey(studentTry.visitorId)).lean();
-      check('2 the server recorded the keep with the sentence version', String(saved.keptBy) === String(student.user._id) && saved.keepConsentVersion === 'free-trial-keep-2027-01-v1', { keptBy: String(saved.keptBy), version: saved.keepConsentVersion });
+      check('2 the server recorded the keep with the sentence version', String(saved.keptBy) === String(student.user._id) && saved.keepConsentVersion === 'free-trial-keep-2027-01-v2' && saved.keepMethod === 'banner', { keptBy: String(saved.keptBy), version: saved.keepConsentVersion, method: saved.keepMethod });
       check('2 no sideways scroll at 390 px', (await overflow(tab)) <= 0, await overflow(tab));
       await shot(tab, '2-kept-page-phone');
       await go('/student/my-classes');
       const card = await until(tab, () => Boolean(document.querySelector('[data-kept-trial-card]')), 'card');
-      check('2 My Classes shows "Your free try" with its link, and no dialog', card && !(await dialogOpen(tab))
+      check('2 My Classes shows "Your free try" with its link, and no banner', card && !(await offered(tab))
         && (await tab.evaluate(() => document.querySelector('[data-kept-trial-link]')?.getAttribute('href'))) === '/student/free-try', null);
       await shot(tab, '2-my-classes-card-phone');
       await context.close();
     }
 
-    // 3. A teacher: "Not now", not asked again in the session; a new session asks again, and Keep works.
+    // 3. A teacher: without a press the banner lasts; after the account button on /try the try is kept by itself.
     {
       const trial = await finishedTry();
       const first = await phone({ trial, jwt: teacher.token });
       await first.go('/teacher/my-classes');
-      check('3 the teacher is asked', await until(first.tab, () => Boolean(document.querySelector('[data-keep-trial][open]')), 'dialog'), null);
-      await first.tab.evaluate(() => document.querySelector('[data-keep-trial-later]').click());
-      await sleep(400);
-      check('3 Not now closes it and keeps the try', !(await dialogOpen(first.tab)) && (await storage(first.tab)).token === trial.token && (await storage(first.tab)).asked === '1', await storage(first.tab));
-      await first.go('/teacher/my-classes');
-      await sleep(2500);
-      check('3 not asked again in the same session', !(await dialogOpen(first.tab)), null);
-      // A new sign-in session on the same browser: the same storage, a fresh sessionStorage.
-      const kept = await first.tab.evaluate(() => ({ visitorId: localStorage.getItem('comarker:free-trial-visitor'), token: localStorage.getItem('comarker:free-trial-token') }));
+      check('3 the banner offers it', await until(first.tab, () => Boolean(document.querySelector('[data-keep-trial-yes]')), 'banner'), null);
+      await first.go('/teacher/dashboard');
+      check('3 it is there again after a reload, also on the Dashboard', await until(first.tab, () => Boolean(document.querySelector('[data-keep-trial-yes]')), 'banner') && (await storage(first.tab)).token === trial.token, await storage(first.tab));
       await first.context.close();
-      const second = await phone({ trial: kept, jwt: teacher.token });
+      const second = await phone({ trial, jwt: teacher.token, pressed: true });
       await second.go('/teacher/my-classes');
-      check('3 a new session asks again', await until(second.tab, () => Boolean(document.querySelector('[data-keep-trial][open]')), 'dialog'), null);
-      await second.tab.evaluate(() => document.querySelector('[data-keep-trial-yes]').click());
-      check('3 the teacher keeps it and lands on /teacher/free-try', await until(second.tab, () => location.pathname === '/teacher/free-try' && Boolean(document.querySelector('[data-kept-intro]')), 'kept page'), null);
+      check('3 after the account button on /try it is kept by itself, and the banner says so', await until(second.tab, () => document.querySelector('[data-keep-trial]')?.getAttribute('data-keep-state') === 'kept', 'kept'), null);
+      const saved = await TrialSession.findById(visitorKey(trial.visitorId)).lean();
+      check('3 the server recorded the button', String(saved.keptBy) === String(teacher.user._id) && saved.keepMethod === 'account_button', saved.keepMethod);
+      check('3 the key and the remembered press are let go', (await storage(second.tab)).token === null && (await storage(second.tab)).pressed === null, await storage(second.tab));
+      await shot(second.tab, '3-kept-by-itself-phone');
+      await second.tab.evaluate(() => document.querySelector('[data-keep-trial-open]').click());
+      check('3 the banner opens /teacher/free-try', await until(second.tab, () => location.pathname === '/teacher/free-try' && Boolean(document.querySelector('[data-kept-intro]')), 'kept page'), null);
       await shot(second.tab, '3-teacher-kept-page-phone');
       await second.context.close();
     }
@@ -234,12 +232,12 @@ const TEXT = 'My weekend was quiet and I read two short books at home. Then I wa
     {
       const { tab, context, go } = await phone({ trial: studentTry, jwt: other.token, expect: ['POST /api/trial/keep 409'] });
       await go('/student/my-classes');
-      await until(tab, () => Boolean(document.querySelector('[data-keep-trial][open]')), 'dialog');
+      await until(tab, () => Boolean(document.querySelector('[data-keep-trial-yes]')), 'banner');
       await tab.evaluate(() => document.querySelector('[data-keep-trial-yes]')?.click());
       const told = await until(tab, () => document.querySelector('[data-keep-trial-message]')?.textContent.trim() === 'This free try is already kept in another account.', 'message');
       check('4 another account is told the try is kept already', told, await tab.evaluate(() => document.querySelector('[data-keep-trial-message]')?.textContent));
-      check('4 the message is an alert with the focus on Close', await tab.evaluate(() => document.querySelector('[data-keep-trial-message]')?.getAttribute('role') === 'alert'
-        && document.activeElement?.hasAttribute('data-keep-trial-close')), null);
+      check('4 the message is an alert with a Close button', await tab.evaluate(() => document.querySelector('[data-keep-trial-message]')?.getAttribute('role') === 'alert'
+        && Boolean(document.querySelector('[data-keep-trial-close]'))), null);
       check('4 the key is let go', (await storage(tab)).token === null, await storage(tab));
       await shot(tab, '4-already-kept-phone');
       check('4 nothing changed on the server', String((await TrialSession.findById(visitorKey(studentTry.visitorId)).lean()).keptBy) === String(student.user._id), null);
@@ -252,7 +250,7 @@ const TEXT = 'My weekend was quiet and I read two short books at home. Then I wa
       const { tab, context, go } = await phone({ trial, jwt: other.token, expect: ['GET /api/trial/result 409'] });
       await go('/student/my-classes');
       const forgotten = await until(tab, () => localStorage.getItem('comarker:free-trial-token') === null, 'forgotten');
-      check('5 an expired try is not offered and its key is let go', forgotten && !(await dialogOpen(tab)), await storage(tab));
+      check('5 an expired try is not offered and its key is let go', forgotten && !(await offered(tab)), await storage(tab));
       await context.close();
     }
 

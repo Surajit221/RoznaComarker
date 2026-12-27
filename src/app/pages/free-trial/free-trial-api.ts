@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http
 import { Observable, firstValueFrom, map, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { readStorage, removeStorage, writeStorage } from '../../auth/safe-browser-storage';
+import { forgetKeepIntent } from './keep-intent';
 
 /** localStorage. A random number for this browser, so that it gets one free try. Not linked to a person or an account. */
 export const TRIAL_VISITOR_KEY = 'comarker:free-trial-visitor';
@@ -65,7 +66,7 @@ export class FreeTrialApi {
 
   get hasTry(): boolean { return hasTrialInBrowser(); }
   /** The visitor number stays: the server allows one free try for it. */
-  forgetTry(): void { removeStorage(TRIAL_TOKEN_KEY); }
+  forgetTry(): void { removeStorage(TRIAL_TOKEN_KEY); forgetKeepIntent(); }
 
   /** The server starts no try without `consentAccepted: true`, and records it with the time and the version of the text. */
   async start(consentAccepted: boolean): Promise<void> {
@@ -92,10 +93,11 @@ export class FreeTrialApi {
   /**
    * Keeps this browser's finished try in the signed-in account (teacher or student), with the browser's try key: the server refuses an id
    * alone or another browser's key. Once kept, this browser's key is let go: the try now opens from the account. `keepConsent` is the
-   * press on "Keep in my account" (FREE_TRIAL_KEEP); the server records it with the version of the sentence.
+   * press on "Keep in my account" (banner) or on "Create a free account to keep this result" (account_button, FREE_TRIAL_KEEP); the server
+   * records which one, with the version of the text.
    */
-  async keep(): Promise<{ id: string }> {
-    const kept = await this.send(this.http.post<{ data: { id: string } }>(`${this.base}/keep`, { keepConsent: true }, { headers: this.headers() }), 30_000);
+  async keep(method: 'account_button' | 'banner'): Promise<{ id: string }> {
+    const kept = await this.send(this.http.post<{ data: { id: string } }>(`${this.base}/keep`, { keepConsent: true, method }, { headers: this.headers() }), 30_000);
     this.forgetTry();
     return kept;
   }

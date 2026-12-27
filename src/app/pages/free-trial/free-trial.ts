@@ -5,6 +5,7 @@ import { CameraCaptureDialog } from '../../components/camera-capture/camera-capt
 import { CAMERA_SUPPORT } from '../../components/camera-capture/camera-support';
 import { compressOversizedOriginal, type AppliedCrop, type CropRect } from '../../components/image-crop/image-crop.util';
 import { UnsavedWorkRegistry } from '../../core/app-update/unsaved-work';
+import { backendAccountRole } from '../../auth/backend-token.util';
 import { FreeTrialStatusService } from '../../services/free-trial-status.service';
 import { PublicBrand } from '../../shared/public-brand/public-brand';
 import { FreeTrialApi, TRIAL_FILE_TYPES, TRIAL_MAX_MB, TRIAL_MAX_PAGES, TrialProgress, TrialResult, TrialState, trialErrorCode } from './free-trial-api';
@@ -13,7 +14,7 @@ import { FreeTrialResult } from './free-trial-result';
 
 /** The file check and the sending, in the real upload's panel. The marking itself is waited for on the result page, as for a real submission. */
 type Step = 'check' | 'send';
-interface Message { title: string; text: string; retry?: boolean; }
+interface Message { title: string; text: string; retry?: boolean; link?: { url: string; label: string }; }
 
 export const POLL_MS = 5000;
 /** The photo types that get the crop step (a PDF does not), and the largest photo that is made smaller instead of refused: as in the ordinary upload. */
@@ -130,11 +131,22 @@ export class FreeTrialPage implements OnInit, OnDestroy {
         const found = await this.earlierTry();
         if (found) return this.follow(found);
       }
+      const role = backendAccountRole();
+      if ((role === 'teacher' || role === 'student') && await this.keptInAccount(role)) return;
       const { enabled, available } = await this.status.read();
       if (available) this.show('form');
       // The status does not say whether the day is full or something else is wrong, so neither does the page.
       else this.end(enabled ? { title: 'No free tries available right now', text: 'Please try again tomorrow or create a free account.' } : ENDINGS['TRIAL_UNAVAILABLE']);
     } catch (error) { this.end(this.ending(error) ?? ENDINGS['UNREACHABLE']); }
+  }
+
+  /** Signed in with a kept try: this page says where it is, instead of an empty form that looks as if it was deleted. */
+  private async keptInAccount(role: 'teacher' | 'student'): Promise<boolean> {
+    const kept = await this.api.kept().catch(() => []); // a fault here never blocks the free try
+    if (!kept.length) return false;
+    this.end({ title: 'Your free try is in your account', text: 'It stays there until you delete it or delete your account.',
+      link: { url: `/${role}/free-try`, label: 'Open your free try' } });
+    return true;
   }
 
   /** A photo goes to the crop step first (made smaller first when it is over 10 MB); a PDF is ready to send at once. */

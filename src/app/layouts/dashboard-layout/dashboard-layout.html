@@ -199,6 +199,10 @@
 
       <main class="dashboard-main" [ngClass]="device.isDesktop() ? 'flex-1 overflow-y-auto' : 'flex-1 overflow-auto'" [class.p-6]="device.isDesktop() && !isFullScreen()" [class.page-tutorial-clearance]="role === 'teacher' && pageTutorials().length > 0">
         <div [ngClass]="device.isDesktop() ? 'contents' : { 'mt-20 px-4': !isFullScreen(), 'mobile-teacher-content': !isFullScreen() && showBottomNav() && role === 'teacher', 'mobile-nav-clearance': showBottomNav() && !isFullScreen() }">
+          <!-- This browser's free try (/try): kept by itself after the account button there, else offered on My Classes and the Dashboard. -->
+          @if (role === 'teacher' || role === 'student') {
+          <app-keep-trial-prompt [role]="role" />
+          }
           <router-outlet></router-outlet>
         </div>
       </main>
@@ -226,8 +230,3 @@
 </ng-container>
 
 <app-credit-topup />
-
-<!-- After sign-up from /try: asks once per session whether to keep this browser's free try in the account. -->
-@if (role === 'teacher' || role === 'student') {
-<app-keep-trial-prompt [role]="role" />
-}

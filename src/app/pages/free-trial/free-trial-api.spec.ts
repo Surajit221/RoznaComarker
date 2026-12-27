@@ -45,10 +45,10 @@ describe('FreeTrialApi: keeping a try in the account', () => {
   afterEach(() => { http.verify(); removeStorage(TRIAL_TOKEN_KEY); removeStorage(TRIAL_VISITOR_KEY); });
 
   it('keeps with this browser\'s key and the agreement, then lets the key go (the visitor number stays)', async () => {
-    const answer = api.keep();
+    const answer = api.keep('banner');
     const request = http.expectOne(`${base}/keep`);
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ keepConsent: true });
+    expect(request.request.body).toEqual({ keepConsent: true, method: 'banner' });
     expect([request.request.headers.get('X-Trial-Visitor'), request.request.headers.get('X-Trial-Token')]).toEqual(['v'.repeat(32), 't'.repeat(43)]);
     request.flush({ success: true, data: { id: 'a'.repeat(24) } });
     expect(await answer).toEqual({ id: 'a'.repeat(24) });
@@ -58,7 +58,7 @@ describe('FreeTrialApi: keeping a try in the account', () => {
   });
 
   it('keeps the key when keeping is refused, so the try is not lost', async () => {
-    const answer = api.keep();
+    const answer = api.keep('account_button');
     http.expectOne(`${base}/keep`).flush({ code: 'TRIAL_NOT_READY' }, { status: 409, statusText: 'Conflict' });
     await expectAsync(answer).toBeRejected();
     expect(localStorage.getItem(TRIAL_TOKEN_KEY)).toBe('t'.repeat(43));

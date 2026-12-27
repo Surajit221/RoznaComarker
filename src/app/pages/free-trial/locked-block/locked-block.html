@@ -6,7 +6,7 @@
       <p class="locked-reason" data-locked-reason>{{ reason }}</p>
     }
     @if (offer()) {
-      <a class="locked-action" routerLink="/register">Create a free account</a>
+      <a class="locked-action" routerLink="/register" [attr.aria-label]="reason" (click)="keepIntent()">Create a free account</a>
     }
   </div>
 </div>

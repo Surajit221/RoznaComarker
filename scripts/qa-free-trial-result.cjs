@@ -319,6 +319,9 @@ async function main() {
     const badges = facts.markers.filter(under);
     check(`${name}: no badge is under the blur or its fade`, facts.markers.length > 0 && badges.length === 0, { badges, blur: facts.blur.map(area => [area.left, area.top]) });
     const reaching = facts.strokes.filter(under), blurred = [];
+    // The phone's bar at the bottom of the screen can lie over the pixel that is looked at; it is not what this checks.
+    const bar = visibility => page.evaluate(value => { const element = document.querySelector('[data-trial-sticky]'); if (element) element.style.visibility = value; }, visibility);
+    await bar('hidden');
     for (const stroke of reaching) {
       const x = Math.floor((stroke.left + stroke.right) / 2), y = Math.floor((stroke.top + stroke.bottom) / 2);
       const shot = await page.screenshot({ encoding: 'base64', clip: { x, y, width: 1, height: 1 } });
@@ -328,6 +331,7 @@ async function main() {
       const own = stroke.color.match(/\d+/g).slice(0, 3).map(Number);
       if (own.some((value, index) => Math.abs(value - seen[index]) > 40)) blurred.push({ stroke, seen, own });
     }
+    await bar('');
     check(`${name}: every underline or bracket that reaches into the fade is drawn sharp above the blur (${reaching.length} reach into it)`, facts.strokes.length > 0 && blurred.length === 0, blurred);
   }
 
@@ -357,7 +361,7 @@ async function main() {
     check(`${width} uploaded: every mark is at its words on the picture`, near.every(Boolean), near);
     await blurChecks(`${width} uploaded`, facts, answer, page);
     check(`${width} uploaded: the lock says what is locked, why, and offers a free account`, facts.lockText && facts.lockText.chip === answer.words.label
-      && facts.lockText.label === `${answer.words.label}: Create an account to view the full feedback` && facts.lockText.link === '/register', facts.lockText);
+      && facts.lockText.label === `${answer.words.label}: Create a free account to keep this result` && facts.lockText.link === '/register', facts.lockText);
     check(`${width} uploaded: no score or feedback in the page; no sideways scrolling`, !/8787|SECRET/.test(html) && await overflow(page) <= 0);
     // This answer has no evaluation (as when it is not finished): no Grammar card, every rubric row locked.
     check(`${width} uploaded: without an evaluation there is no Grammar card and all five rows stay locked`, await page.evaluate(() => !document.querySelector('[data-trial-grammar]')

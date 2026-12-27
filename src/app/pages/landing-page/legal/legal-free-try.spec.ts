@@ -1,10 +1,11 @@
 // What the Privacy Policy and the Terms of Use say about the free try (/try). The facts here are the ones the code keeps: the whole file is read
-// by an outside AI service, at most the first 100 words are marked, everything is deleted after 7 days unless the visitor signs in on the same
-// browser and keeps it in their account (then it stays until they delete it or their account), two entries stay in the browser.
+// by an outside AI service, at most the first 100 words are marked, everything is deleted after 7 days unless it is kept in an
+// account (then it never expires and stays until its owner deletes it or their account), up to three entries stay in the browser.
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TRIAL_TOKEN_KEY, TRIAL_VISITOR_KEY } from '../../free-trial/free-trial-api';
 import { FREE_TRIAL_CONSENT } from '../../free-trial/free-trial-consent';
+import { KEEP_INTENT_KEY } from '../../free-trial/keep-intent';
 import { PpPage } from '../pp-page/pp-page';
 import { TncPage } from '../tnc-page/tnc-page';
 
@@ -37,8 +38,8 @@ describe('The free try in the legal pages', () => {
 
     it('says that keeping a free try in an account is the visitor\'s own choice, and what is then recorded', () => {
       const { row } = open(PpPage);
-      expect(row('Keep a free try in your account, when you choose to', 'use')).toContain('Your own consent, which you give by pressing “Keep in my account”');
-      expect(row('Free try data', 'collect')).toContain('If you later sign in on the same browser and choose to keep your free try, we link the upload and the result to your account');
+      expect(row('Keep a free try in your account, when you choose to', 'use')).toContain('Your own consent, which you give by pressing “Create a free account to keep this result” before you create an account or log in, or by pressing “Keep in my account” when you are signed in');
+      expect(row('Free try data', 'collect')).toContain('If you choose to keep your free try in an account, we link the upload and the result to that account, and record when and how you chose to keep it');
     });
 
     it('says truthfully what the outside AI services get: the whole file to read it, then only the first 100 words', () => {
@@ -57,13 +58,13 @@ describe('The free try in the legal pages', () => {
 
     it('says how long a free try is kept, with what stays a little longer', () => {
       const row = open(PpPage).row('Free try (upload, text, result and the record of your consent)', 'retention');
-      for (const part of ['Deleted after 7 days, or earlier if you ask us', 'If you keep it in your account: kept until you delete it or delete your account', 'If we suspend or remove your account, a kept free try stays with the account like the rest of your work, so it is back if the account is restored, and it is then deleted with the account’s other data.', 'about three more months', 'about three days']) expect(row).toContain(part);
+      for (const part of ['Not kept in an account: deleted after 7 days, or earlier if you ask us', 'Kept in your account: it does not expire, and stays until you delete it or delete your account', 'If we suspend or remove your account, a kept free try stays with the account like the rest of your work, so it is back if the account is restored, and it is then deleted with the account’s other data.', 'about three more months', 'about three days']) expect(row).toContain(part);
     });
 
-    it('names the two browser entries that the page really uses', () => {
+    it('names the three browser entries that the free try really uses', () => {
       const row = open(PpPage).row('Free try', 'cookies');
       expect([TRIAL_VISITOR_KEY, TRIAL_TOKEN_KEY]).toEqual(['comarker:free-trial-visitor', 'comarker:free-trial-token']);
-      expect(row).toContain(TRIAL_VISITOR_KEY); expect(row).toContain(TRIAL_TOKEN_KEY);
+      expect(row).toContain(TRIAL_VISITOR_KEY); expect(row).toContain(TRIAL_TOKEN_KEY); expect(row).toContain(KEEP_INTENT_KEY);
       expect(row).toContain('They hold no text from your file');
       expect(row).toContain('You can clear them in your browser');
     });
@@ -89,7 +90,7 @@ describe('The free try in the legal pages', () => {
     it('says that it is free, limited, and kept in an account only when the visitor chooses to', () => {
       const { text, root } = open(TncPage);
       expect(clean(root.querySelector('#payments'))).toContain('The free try costs nothing and uses none of your Credits.');
-      expect(text).toContain('The free try can be used once per browser, and the number of free tries is limited. It may be changed or withdrawn at any time. Your upload and the result are deleted after 7 days, unless within those 7 days you sign in on the same browser and choose to keep them in your account. A kept free try shows the same result as before (the first part of the text marked); it is not marked again and uses no Credits. It stays until you delete it or delete your account.');
+      expect(text).toContain('The free try can be used once per browser, and the number of free tries is limited. It may be changed or withdrawn at any time. Your upload and the result are deleted after 7 days, unless within those 7 days they are kept in an account. If you press “Create a free account to keep this result” and then create an account or log in on the same browser, they are kept in that account. If you sign in without pressing it, we ask you first. A kept free try shows the same result as before (the first part of the text marked); it is not marked again and uses no Credits. It does not expire: it stays until you delete it or delete your account.');
       expect(text).toContain('Free plans may have limits and may be changed or withdrawn at any time.');
       expect(text).toContain('Marking a submission uses Credits from the teacher’s account when it is marked.');
     });
