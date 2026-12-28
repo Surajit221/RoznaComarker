@@ -4,6 +4,7 @@ import { Component, computed, HostListener } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { BackendPlan } from '../../api/plans-api.service';
 import { SubscriptionApiService } from '../../api/subscription-api.service';
+import { billingFailure } from '../../api/billing-admin-api.service';
 import { trustedPayPalApprovalUrl } from '../../utils/trusted-navigation.util';
 import { AccountStateService } from '../../services/account-state.service';
 import { environment } from '../../../environments/environment';
@@ -29,8 +30,8 @@ export class PayPalManageComponent {
   loading = true;
   catalogLoading = true;
   catalogError: string | null = null;
-  submitting: 'cancel' | 'change' | null = null;
-  dialog: 'cancel' | 'change' | null = null;
+  submitting: 'cancel' | 'change' | 'renewal' | null = null;
+  dialog: 'cancel' | 'change' | 'renewal' | null = null;
   target: BackendPlan | null = null;
   changeAttemptId: string | null = null;
   message: string | null = null;
@@ -72,6 +73,23 @@ export class PayPalManageComponent {
   get currentPlan() { return this.subscription()?.plan; }
   get entitlement() { return this.subscription()?.entitlement; }
   get nextEntitlement() { return this.subscription()?.nextEntitlement; }
+  get renewal() { return this.subscription()?.renewal || null; }
+  get renewalText(): string {
+    const renewal = this.renewal;
+    if (!renewal) return this.entitlement ? 'Manual renewal' : this.billing?.subscriptionId ? 'Automatic subscription' : 'Not applicable';
+    if (renewal.paymentProblem) return 'Automatic: payment failed';
+    return `Automatic: ${renewal.currency} ${renewal.amount}${renewal.nextChargeAt ? ` on ${formatOmanDay(renewal.nextChargeAt)}` : ''}`;
+  }
+  planName(slug: string): string { const plan = this.plans().find(item => item.slug === slug); return plan?.display?.title || plan?.name || slug; }
+  /** This plan and period already renew by themselves, so there is nothing to buy (unless the last payment failed). */
+  private isRenewing(plan: BackendPlan): boolean {
+    return !!this.renewal && !this.renewal.paymentProblem && plan.slug === this.renewal.planSlug && this.billingPeriod === this.renewal.billingPeriod;
+  }
+  planActionLabel(plan: BackendPlan, tier: PricingTier): string {
+    if (this.isRenewing(plan)) return 'Renews automatically';
+    if (this.isCurrentPlan(plan)) return this.renewal?.paymentProblem ? 'Subscribe again' : this.entitlement ? 'Renew plan' : 'Current plan';
+    return (tier.key === 'institution' ? plan.display.cta : '') || `Choose ${tier.title}`;
+  }
   get daysRemaining(): number | null { const end=this.entitlement?.endsAt;if(!end)return null;
     return Math.max(0,Math.ceil((new Date(end).getTime()-Date.now())/86400000)); }
   get usage() { return this.subscription()?.usage; }
@@ -118,7 +136,7 @@ export class PayPalManageComponent {
   setBillingPeriod(period: BillingPeriod): void { this.billingPeriod = period; }
   isCurrentPlan(plan: BackendPlan): boolean { return (plan.slug === this.billing?.planCode || plan.slug === this.currentPlan?.slug) && this.billingPeriod === (this.billing?.billingPeriod || 'monthly'); }
   isPlanActionDisabled(plan: BackendPlan): boolean {
-    return (this.isCurrentPlan(plan) && !!this.billing?.subscriptionId) || ['custom', 'institution'].includes(plan.slug) ||
+    return this.isRenewing(plan) || (this.isCurrentPlan(plan) && !!this.billing?.subscriptionId) || ['custom', 'institution'].includes(plan.slug) ||
       !!this.billing?.pendingPlanChange || !!this.billing?.pendingCancellation || !!this.submitting;
   }
   formatPrice(plan: BackendPlan | null | undefined, selection?: BillingSelection): string {
@@ -132,8 +150,9 @@ export class PayPalManageComponent {
   /** When the plan credits reset. A term that ends with this period and has no renewal gets no new credits, so that is what it says. */
   get creditRenewalText(): string {
     const reset = this.wallet()?.resetDate; const endsAt = this.entitlement?.endsAt;
+    if (this.renewal?.graceEndsAt) return 'You can use the plan credits you have left. New credits come when your payment goes through.';
     if (!reset) return 'Plan credits follow the dates of your plan (Oman time). Unused plan credits do not carry over.';
-    if (endsAt && !this.nextEntitlement && new Date(endsAt) <= new Date(reset)) {
+    if (endsAt && !this.nextEntitlement && !this.renewal && new Date(endsAt) <= new Date(reset)) {
       return `Your plan credits can be used until the end of ${formatLastOmanDay(endsAt)} (Oman time). Renew your plan to get new credits.`;
     }
     return `Your plan credits reset on ${formatOmanDay(reset)} (Oman time). Unused plan credits do not carry over.`;
@@ -162,6 +181,18 @@ export class PayPalManageComponent {
     this.target = plan; this.dialog = 'change';
   }
   openCancel(): void { this.dialog = 'cancel'; }
+  async confirmRenewalOff(): Promise<void> {
+    if (this.submitting) return;
+    this.submitting = 'renewal'; this.error = null;
+    try {
+      const result = await this.subscriptionApi.cancelAutoRenewal();
+      this.message = `Auto-renewal is off. ${result.planEndsAt ? `Your plan stays on until the end of ${formatLastOmanDay(result.planEndsAt)}.` : 'Your account is on the Free plan.'}${
+        result.pending ? ' We are still waiting for PayPal to confirm.' : ''}`;
+      await this.accountState.refreshSubscription();
+      await this.accountState.refreshCredits();
+    } catch (error: unknown) { this.error = billingFailure(error).message || "We couldn't turn off auto-renewal. Please try again."; }
+    finally { this.dialog = null; this.submitting = null; }
+  }
   closeDialog(): void {
     if (!this.submitting) { this.dialog = null; this.target = null; this.changeAttemptId = null; }
   }

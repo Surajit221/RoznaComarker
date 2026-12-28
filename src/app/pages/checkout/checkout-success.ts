@@ -2,7 +2,8 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 
 import { AccountStateService } from '../../services/account-state.service';
-import { SubscriptionApiService } from '../../api/subscription-api.service';
+import { AutoRenewalResult, SubscriptionApiService } from '../../api/subscription-api.service';
+import { formatOmanDay } from '../../utils/oman-date.util';
 
 @Component({
   selector: 'app-checkout-success',
@@ -15,6 +16,7 @@ export class CheckoutSuccessComponent implements OnInit, OnDestroy {
   private static readonly prepaidMaxAttempts = 5;
   private static readonly legacyMaxAttempts = 12;
   private static readonly pollIntervalMs = 1000;
+  private static readonly renewalPollIntervalMs = 2500;
 
   active = false;
   finishedWaiting = false;
@@ -25,6 +27,10 @@ export class CheckoutSuccessComponent implements OnInit, OnDestroy {
   readonly isPrepaidPurchase: boolean;
 
   private readonly purchaseAttemptId: string | null;
+  /** Set after an auto-renewal checkout, also when PayPal sent the whole page back. */
+  readonly renewalAttemptId: string | null;
+  renewal: AutoRenewalResult | null = null;
+  readonly formatDay = formatOmanDay;
 
   constructor(
     private accountState: AccountStateService,
@@ -37,9 +43,14 @@ export class CheckoutSuccessComponent implements OnInit, OnDestroy {
     this.isPrepaidPurchase = this.route.snapshot.queryParamMap.get('purchase') === 'prepaid';
 
     this.purchaseAttemptId = this.route.snapshot.queryParamMap.get('attempt');
+    this.renewalAttemptId = this.route.snapshot.queryParamMap.get('renewal');
   }
 
   async ngOnInit(): Promise<void> {
+    if (this.renewalAttemptId) {
+      await this.confirmRenewal(this.renewalAttemptId);
+      return;
+    }
     /*
      * New prepaid PayPal Orders flow.
      *
@@ -57,6 +68,23 @@ export class CheckoutSuccessComponent implements OnInit, OnDestroy {
      * Preserve the old behaviour for existing recurring users.
      */
     await this.confirmLegacySubscription();
+  }
+
+  /** PayPal takes the first payment shortly after approval, so the plan can follow a little later than the return to this page. */
+  private async confirmRenewal(attemptId: string): Promise<void> {
+    for (let attempt = 0; attempt < CheckoutSuccessComponent.legacyMaxAttempts && !this.stopped; attempt++) {
+      try {
+        this.renewal = await this.subscriptions.reconcileAutoRenewal(attemptId);
+        if (this.renewal.state !== 'pending') break;
+      } catch {
+        // Bounded polling continues.
+      }
+      if (attempt < CheckoutSuccessComponent.legacyMaxAttempts - 1) await this.delay(CheckoutSuccessComponent.renewalPollIntervalMs);
+    }
+    if (this.renewal && ['active', 'scheduled'].includes(this.renewal.state)) {
+      await Promise.allSettled([this.accountState.refreshSubscription(), this.accountState.refreshCredits()]);
+    }
+    if (!this.stopped) this.finishedWaiting = true;
   }
 
   private async confirmPrepaidPurchase(): Promise<void> {

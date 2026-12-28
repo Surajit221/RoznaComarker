@@ -19,7 +19,7 @@ export interface PayPalCreditPurchase { attemptId: string; orderId?: string; app
   packCode: string; credits: number; amount: string; currency: string; credited: boolean; failureCode?: string; message?: string; }
 export interface PayPalCapabilities { provider:'paypal';environment:'sandbox'|'live';clientId:string;paypalCheckout:boolean;
   advancedCardPayments:boolean;embeddedCardFields:boolean;cardTopups:boolean;cardSubscriptions:boolean;diagnostic?:string;
-  subscriptionCheckout?:boolean;subscriptionHostedCardFunding?:'eligible_on_paypal'|'unavailable'|'unknown';embeddedCardSubscriptions?:boolean; }
+  subscriptionCheckout?:boolean;subscriptionHostedCardFunding?:'eligible_on_paypal'|'unavailable'|'unknown';embeddedCardSubscriptions?:boolean;autoRenewal?:boolean; }
 export interface CreditTeacher { _id: string; displayName?: string; email: string; plan?: string; monthlyRemaining?: number; purchasedCredits?: number; bonusCredits?: number; totalAvailable?: number; }
 export interface CreditTeacherDirectory { teachers: CreditTeacher[]; pagination: { page:number;limit:number;total:number;pages:number } }
 export interface CreditTransaction { _id: string; type: string; amount: number; balanceAfter: number; reason: string; createdAt: string; metadata?: { adminActorId?: string }; }

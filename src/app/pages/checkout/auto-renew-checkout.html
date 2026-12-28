@@ -1,0 +1,26 @@
+<section class="auto-renew" aria-labelledby="auto-renew-title">
+  <h3 id="auto-renew-title">Renew automatically</h3>
+  @if (loading) { <p role="status">Checking your plan dates…</p> }
+  @if (preview; as terms) {
+    <dl class="price-breakdown auto-renew-terms">
+      <div class="price-row"><dt>Price</dt><dd>{{ price }} {{ every }}</dd></div>
+      <div class="price-row"><dt>First charge</dt><dd>{{ terms.firstChargeAt ? formatDay(terms.firstChargeAt) : 'Today' }}</dd></div>
+      <div class="price-row"><dt>Next charge</dt><dd>{{ formatDay(terms.nextChargeAt) }}</dd></div>
+    </dl>
+    @if (terms.planStartsAt) { <p>You have already paid until your current plan ends. This plan starts on {{ formatDay(terms.planStartsAt) }}, so nothing overlaps.</p> }
+    @if (terms.replaces) { <p>This replaces the auto-renewal you have now. The old one is cancelled when you approve this one.</p> }
+    <p>Your plan renews at this price until you cancel. You can turn off auto-renewal at any time on the <a routerLink="/billing/paypal/manage">Account &amp; Plan</a> page, before the next charge. Your plan then stays on to the end of the period you paid for. Promo codes work with one-time payments only.</p>
+    <label class="auto-renew-consent">
+      <input type="checkbox" name="auto-renew-consent" [ngModel]="agreed" (ngModelChange)="agree($event)">
+      <span>I agree that PayPal charges {{ price }} {{ every }}, starting {{ terms.firstChargeAt ? 'on ' + formatDay(terms.firstChargeAt) : 'today' }}, until I cancel. I accept the <a routerLink="/terms" target="_blank" rel="noopener">Terms of Use</a>.</span>
+    </label>
+    @if (!agreed) { <p class="auto-renew-hint">Tick the box to see the payment buttons.</p> }
+  }
+  @if (error) { <div class="error" role="alert">{{ error }} @if (!preview) { <button type="button" (click)="load()">Try Again</button> }</div> }
+  <p class="checkout-notice" aria-live="polite">{{ notice }}</p>
+  <div class="paypal-methods" [hidden]="!agreed">
+    @if (testMode && agreed) { <p class="test-mode" role="note">Test mode: PayPal sandbox. No real money is charged.</p> }
+    @if (paypalEligible) { <div id="auto-renew-paypal-button" class="paypal-funding-button" role="group" aria-label="Subscribe with PayPal"></div> }
+    @if (cardEligible) { <div id="auto-renew-card-button" class="paypal-funding-button" role="group" aria-label="Subscribe with debit or credit card"></div> }
+  </div>
+</section>

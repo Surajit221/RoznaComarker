@@ -11,7 +11,8 @@ import {
   formatPlanPeriod,
   formatPlanPrice,
 } from '../../utils/billing-price.util';
-import { CreditsApiService } from '../../api/credits-api.service';
+import { CreditsApiService, type PayPalCapabilities } from '../../api/credits-api.service';
+import { AutoRenewCheckoutComponent } from './auto-renew-checkout';
 import { AccountStateService } from '../../services/account-state.service';
 import {
   PayPalSdkLoaderService,
@@ -33,7 +34,7 @@ function isPendingCheckout(value: unknown): value is PendingPlanCheckout {
 @Component({
   selector: 'app-checkout',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, AutoRenewCheckoutComponent],
   templateUrl: './checkout.html',
   styleUrl: './checkout.css',
 })
@@ -68,6 +69,11 @@ export class CheckoutComponent implements OnInit, OnDestroy {
   paymentEnvironment: 'sandbox' | 'live' | null = null;
   /** The server offers no checkout (for example live PayPal that is not switched on yet): no payment buttons at all. */
   paymentUnavailable = false;
+  /** Set when the server offers auto-renewal (PAYPAL_AUTO_RENEWAL_ENABLED): the buyer then chooses how to pay. */
+  renewalOffer: PayPalCapabilities | null = null;
+  payMode: 'once' | 'renew' = 'once';
+  /** Auto-renewal is already on, so a one-time payment is refused; only another auto-renewing plan can be chosen. */
+  renewOnly = false;
   private createFailureShown = false;
   private popupCancelPromise: Promise<void> | null = null;
   private paypalButtons: PayPalButtonInstance[] = [];
@@ -91,8 +97,22 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     this.billingPeriod =
       this.route.snapshot.queryParamMap.get('billing') === 'annual' ? 'annual' : 'monthly';
     await this.initializeCheckout();
+    await this.loadRenewalOffer();
     if (this.canShowPayment) await this.mountPayPalButtons();
   }
+
+  private async loadRenewalOffer(): Promise<void> {
+    if (!this.plan || this.plan.paymentProvider !== 'paypal' || this.destroyed) return;
+    try {
+      const capability = await this.credits.getPayPalCapabilities();
+      if (capability.autoRenewal && capability.paypalCheckout && capability.clientId) this.renewalOffer = capability;
+    } catch { /* the one-time payment asks again and shows its own error */ }
+    if (this.renewalOffer && this.renewOnly) this.payMode = 'renew';
+    this.cdr.detectChanges();
+  }
+  get canChooseRenewal(): boolean { return !!this.renewalOffer && !this.loading && !this.pendingCheckout; }
+  /** The one-time payment is on the page (it stays mounted, only hidden, while auto-renewal is chosen). */
+  get showsRenewal(): boolean { return this.canChooseRenewal && this.payMode === 'renew'; }
 
   get canShowPayment(): boolean {
     const amount = this.quote?.finalAmount;
@@ -146,6 +166,9 @@ export class CheckoutComponent implements OnInit, OnDestroy {
       const code = err?.error?.code;
       if (code === 'ALREADY_SUBSCRIBED') {
         this.errorMessage = 'A subscription is already active. Use Manage Plan to update billing.';
+      } else if (code === 'AUTO_RENEWAL_ACTIVE') {
+        this.renewOnly = true;
+        this.errorMessage = err.error.message || 'Auto-renewal is on for this account.';
       } else if (code === 'SUBSCRIPTION_REQUIRES_MANAGEMENT') {
         this.errorMessage =
           'Your PayPal subscription needs attention. Use Manage Plan to review billing.';
@@ -494,6 +517,7 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     return this.plan ? formatPlanPeriod(this.plan, this.billingPeriod) : '';
   }
   get billingDescription(): string {
+    if (this.showsRenewal) return `Renews automatically every ${this.billingPeriod === 'annual' ? 'year' : 'month'} until you cancel.`;
     return `Valid for ${this.billingPeriod === 'annual' ? '1 year' : '1 month'}. Renew manually before expiration.`;
   }
   async retry(): Promise<void> {
