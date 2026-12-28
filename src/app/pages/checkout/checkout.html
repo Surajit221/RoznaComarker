@@ -43,11 +43,17 @@
       @if (loading) { <div class="state" aria-live="polite"><span class="spinner"></span>Preparing secure checkout…</div> }
       @if (pendingCheckout; as pending) {
         <div class="error conflict pending-checkout" role="alert">
-          <h3>Unfinished checkout</h3>
-          <p>You have an unfinished checkout for {{ pendingCheckoutLabel(pending) }}, {{ pending.currency }} {{ pending.amount }}.</p>
+          @if (isPaymentProcessing(pending)) {
+            <h3>Payment in progress</h3>
+            <p><strong>Your payment is being processed. Do not pay again.</strong></p>
+            <p>{{ pendingCheckoutLabel(pending) }}, {{ pending.currency }} {{ pending.amount }}. Your plan starts when PayPal confirms the payment.</p>
+          } @else {
+            <h3>Unfinished checkout</h3>
+            <p>You have an unfinished checkout for {{ pendingCheckoutLabel(pending) }}, {{ pending.currency }} {{ pending.amount }}.</p>
+          }
           @if (pendingCancelMessage) { <p class="pending-checkout__message">{{ pendingCancelMessage }}</p> }
           <div class="conflict-actions">
-            @if (!pendingCancelRefused) {
+            @if (!pendingCancelRefused && !isPaymentProcessing(pending)) {
               <button type="button" class="pending-checkout__cancel" (click)="cancelPendingCheckout()" [disabled]="cancellingPending">{{ cancellingPending ? 'Cancelling…' : 'Cancel it and start again' }}</button>
             }
             <a routerLink="/pricing">Return to Pricing</a>
