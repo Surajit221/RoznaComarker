@@ -55,7 +55,7 @@ export type SpeakingResultState = 'transcribing' | 'transcription_failed' | 'ass
 export type SpeakingNotAssessableReason = 'not_english' | 'unintelligible' | 'too_long';
 /** A result's reason: why it could not be marked, or (with 'transcription_failed') that speech-to-text is temporarily unavailable (stage 12f). */
 export type SpeakingResultReason = SpeakingNotAssessableReason | 'stt_unavailable';
-export interface SpeakingCriterionResult { criterionId: string; title: string; level: string; weightPercent: number; points?: number; comment: string; }
+export interface SpeakingCriterionResult { criterionId: string; title: string; level: string; weightPercent: number; points?: number; rubricScore?: number; rubricMaxScore?: number; comment: string; }
 export interface SpeakingCategoryResult { key: string; label: string; score?: number; maxScore?: number; comment: string; }
 export interface SpeakingResultBlock {
   overallScore?: number; maxScore?: number; grade?: string;

@@ -11,6 +11,8 @@ export class CanonicalDetailedFeedbackComponent {
   @Input({ required: true }) model!: DetailedFeedbackDisplayModel;
   @Input() teacher = false;
   @Input() marksVisible = true;
+  /** False when the page shows the teacher's own criteria: these cards score our built-in categories. */
+  @Input() categoryScoresVisible = true;
   @Input() manualRetryAllowed = false;
   @Input() retrying = false;
   @Output() retryRequested = new EventEmitter<void>();

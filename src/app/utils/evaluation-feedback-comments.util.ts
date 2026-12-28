@@ -2,7 +2,7 @@ import type { RubricFeedbackItem } from './dynamic-ai-feedback.util';
 import { ASSESSMENT_CATEGORY_LABELS, ASSESSMENT_CATEGORY_ORDER } from '../constants/assessment-categories';
 
 export type EvaluationCommentItem = Pick<RubricFeedbackItem, 'category' | 'description'>
-  & Partial<Pick<RubricFeedbackItem, 'score' | 'maxScore' | 'selectedLevel'>>;
+  & Partial<Pick<RubricFeedbackItem, 'score' | 'maxScore' | 'selectedLevel' | 'rubricScale'>>;
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object'
   ? value as Record<string, unknown> : {};
 

@@ -140,7 +140,7 @@ import { RubricDesignerModal } from '../../../../../components/teacher/rubric-de
 
 
 
-import { customRubricScoresToFeedbackItems, rubricScoresToFeedbackItems,
+import { customRubricScoresToFeedbackItems, hasRubricPoints, rubricScoresToFeedbackItems,
   type CustomRubricFeedbackItem, type RubricFeedbackItem } from '../../../../../utils/dynamic-ai-feedback.util';
 
 
@@ -1906,6 +1906,11 @@ export class StudentSubmissionPages {
     return this.hasAssignmentRubric
       && this.currentFeedback?.scoringAudit?.overallMethod === 'custom_rubric_weighted_total'
       && this.customRubricFeedbackItems.length > 0;
+  }
+
+  /** The criteria are shown on the teacher's own scale: the built-in category scores are not shown next to them. */
+  get showsRubricScale(): boolean {
+    return this.isCustomRubricResult && hasRubricPoints(this.currentFeedback?.customRubricScores);
   }
 
   get customRubricFeedbackItems(): CustomRubricFeedbackItem[] {

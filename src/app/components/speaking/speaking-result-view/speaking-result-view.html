@@ -28,7 +28,7 @@
               <p class="text-xl font-bold mb-1 break-words">{{ c.title }}</p>
               @if (marksVisible && c.points !== undefined && c.points !== null) {
                 <div class="rounded-full bg-[#008081] flex items-center justify-center shrink-0 h-12 w-16">
-                  <p class="font-bold text-white text-xs">{{ c.points | number:'1.0-2' }}/{{ c.weightPercent | number:'1.0-2' }}</p>
+                  <p class="font-bold text-white text-xs">{{ (c.rubricScore ?? c.points) | number:'1.0-2' }}/{{ (c.rubricMaxScore ?? c.weightPercent) | number:'1.0-2' }}</p>
                 </div>
               }
             </div>

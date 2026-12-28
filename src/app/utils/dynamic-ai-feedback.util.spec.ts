@@ -131,6 +131,17 @@ describe('dynamic-ai-feedback.util', () => {
   });
 
   describe('customRubricScoresToFeedbackItems', () => {
+    const criterion = (over: Record<string, unknown> = {}) => ({ criterionId: 'a', title: 'Ideas', normalizedWeight: 25, selectedLevel: 'Good',
+      configuredLevelPercentage: 80, weightedPoints: 20, comment: '', evidenceIds: [], ...over });
+
+    it('shows the teacher\'s own scale when every criterion has it, and never a mix', () => {
+      const scaled = customRubricScoresToFeedbackItems({ criteria: [criterion({ rubricScore: 4, rubricMaxScore: 5 }), criterion({ criterionId: 'b', rubricScore: 85, rubricMaxScore: 100 })] });
+      expect(scaled.map(i => [i.score, i.maxScore, i.rubricScale])).toEqual([[4, 5, true], [85, 100, true]]);
+      expect(scaled[0].weightedPoints).toBe(20);
+      const mixed = customRubricScoresToFeedbackItems({ criteria: [criterion({ rubricScore: 4, rubricMaxScore: 5 }), criterion({ criterionId: 'b' })] });
+      expect(mixed.map(i => [i.score, i.maxScore, i.rubricScale])).toEqual([[20, 25, undefined], [20, 25, undefined]]);
+    });
+
     it('maps canonical custom-rubric fields without recalculating weighted points', () => {
       const result = customRubricScoresToFeedbackItems({
         criteria: [{

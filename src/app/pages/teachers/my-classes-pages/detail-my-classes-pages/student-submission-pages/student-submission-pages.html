@@ -263,7 +263,7 @@
 
                   <!-- Feedback and Suggestions -->
                   <div class="gradient-card hover-lift fade-in p-4" [attr.aria-busy]="feedbackState === 'loading'">
-                    <app-canonical-detailed-feedback [model]="detailedFeedbackDisplay" [teacher]="true" [manualRetryAllowed]="canonicalResultState?.manualRetryAllowed || false" [retrying]="isRetryingAnalysis" (retryRequested)="reEvaluateCurrentSubmission()"></app-canonical-detailed-feedback>
+                    <app-canonical-detailed-feedback [model]="detailedFeedbackDisplay" [teacher]="true" [categoryScoresVisible]="!showsRubricScale" [manualRetryAllowed]="canonicalResultState?.manualRetryAllowed || false" [retrying]="isRetryingAnalysis" (retryRequested)="reEvaluateCurrentSubmission()"></app-canonical-detailed-feedback>
                     @if (false) {
                     <ng-container *ngTemplateOutlet="feedbackSkeleton"></ng-container>
                     } @else if (false && feedbackState === 'error') {
@@ -387,7 +387,7 @@
                 <div class="flex flex-row gap-2 items-center flex-wrap">
                   <p class="text-xl font-bold mb-1 break-words">{{ item.category }}</p>
                   <div class="score-badge rounded-full bg-[#008081] flex items-center justify-center shrink-0">
-                    <span class="score-earned text-white">{{ item.score | number:'1.1-1' }}</span>
+                    <span class="score-earned text-white">{{ item.score | number:(item.rubricScale ? '1.0-2' : '1.1-1') }}</span>
                     <span class="score-maximum text-white"> / {{ item.maxScore }}</span>
                   </div>
                 </div>

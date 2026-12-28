@@ -58,6 +58,9 @@ export interface CustomRubricCriterionScore {
   selectedLevel: string;
   configuredLevelPercentage: number;
   weightedPoints: number;
+  /** Display only: the points of the given level and of the highest level on the teacher's rubric. Absent on older results that cannot be converted. */
+  rubricScore?: number;
+  rubricMaxScore?: number;
   comment: string;
   evidenceIds: string[];
   weight?: number;
