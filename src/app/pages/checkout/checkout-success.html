@@ -1,3 +1,31 @@
+@if (renewalAttemptId) {
+<main class="status-page">
+  <section class="status-card" aria-live="polite">
+    @if (!finishedWaiting) {
+      <h1>Confirming your subscription</h1>
+      <p>PayPal is confirming your payment. This can take up to half a minute. Please keep this page open.</p>
+    } @else if (renewal?.state === 'active') {
+      <div class="icon success" aria-hidden="true">✓</div>
+      <h1>Auto-renewal is on</h1>
+      <p>Your payment is confirmed and your plan is ready to use.</p>
+      <a class="btn-primary action" routerLink="/teacher/dashboard">Go to Dashboard</a>
+    } @else if (renewal?.state === 'scheduled') {
+      <div class="icon success" aria-hidden="true">✓</div>
+      <h1>Auto-renewal is on</h1>
+      <p>Nothing was charged today. PayPal takes the first payment on {{ formatDay(renewal?.firstChargeAt) }}, and your plan continues from there.</p>
+      <a class="btn-primary action" routerLink="/billing/paypal/manage">Go to Account &amp; Plan</a>
+    } @else if (renewal?.state === 'ended') {
+      <h1>Auto-renewal did not start</h1>
+      <p>PayPal did not complete this subscription. Your plan has not changed.</p>
+      <a class="btn-primary action" routerLink="/pricing">Return to Pricing</a>
+    } @else {
+      <h1>Not confirmed yet</h1>
+      <p>{{ renewal?.state === 'review' ? 'We received a payment that needs a check by our team.' : 'PayPal has not confirmed the first payment yet. Your plan starts by itself as soon as it does.' }} Please do not subscribe again.</p>
+      <a class="btn-primary action" routerLink="/billing/paypal/manage">Check Account &amp; Plan</a>
+    }
+  </section>
+</main>
+} @else {
 <main class="status-page">
   <section class="status-card">
     <div class="icon success">✓</div>
@@ -30,3 +58,4 @@
     }
   </section>
 </main>
+}

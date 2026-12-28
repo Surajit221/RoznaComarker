@@ -26,3 +26,20 @@
 /* PayPal sandbox: test money only. Text plus border, never colour alone. */
 .test-mode { margin: 0 0 .75rem; padding: .5rem .75rem; border: 2px dashed #B45309; border-radius: .5rem; background: #FFFBEB; color: #78350F; font-weight: 600; font-size: .875rem; }
 .payment-unavailable { margin: 0 0 1rem; padding: .75rem 1rem; border: 1px solid #CBD5E1; border-radius: .5rem; background: #F8FAFC; color: #1F2937; }
+
+/* Pay once or renew automatically (only when the server offers auto-renewal). */
+[hidden] { display: none !important; }
+.pay-mode { display: grid; gap: .75rem; margin: 0 0 1.25rem; padding: 0; border: 0; min-width: 0; }
+.pay-mode legend { margin-bottom: .75rem; color: #203864; font-weight: 700; }
+.pay-mode label, .auto-renew-consent { display: flex; align-items: flex-start; gap: .75rem; min-height: 44px; padding: .75rem 1rem; border: 1px solid #94A3B8; border-radius: .75rem; color: #1F2937; cursor: pointer; }
+.pay-mode label:has(input:checked) { border: 2px solid #008081; background: #F0F9F7; }
+.pay-mode label:focus-within, .auto-renew-consent:focus-within { outline: 3px solid #008081; outline-offset: 2px; }
+.pay-mode strong { display: block; color: #203864; }
+.pay-mode input, .auto-renew-consent input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: #008081; }
+.auto-renew { display: grid; gap: 1rem; }
+.auto-renew h3 { color: #203864; font-weight: 700; }
+.auto-renew p { margin: 0; color: #4B5563; }
+.auto-renew a { color: #136C6D; text-decoration: underline; }
+.auto-renew .price-breakdown { margin: 0; }
+.auto-renew .auto-renew-hint { font-weight: 600; }
+.auto-renew .test-mode { color: #78350F; }

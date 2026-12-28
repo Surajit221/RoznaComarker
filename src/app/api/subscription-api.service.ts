@@ -26,14 +26,31 @@ export type BackendSubscriptionUsage = {
   aiWorksheets?: number;
 };
 
+export interface AutoRenewal {
+  planSlug: string; billingPeriod: 'monthly' | 'annual'; amount: string; currency: string; nextChargeAt: string | null;
+  /** The last charge failed. The plan stays on until graceEndsAt (set once the paid term has ended). */
+  paymentProblem: boolean; graceEndsAt: string | null;
+}
+export interface AutoRenewalPreview {
+  planSlug: string; billingPeriod: 'monthly' | 'annual'; amount: string; currency: string;
+  /** null: charged at once. */
+  firstChargeAt: string | null; planStartsAt: string | null; nextChargeAt: string;
+  replaces: { planSlug: string; billingPeriod: 'monthly' | 'annual' } | null;
+}
+export interface AutoRenewalResult {
+  state: 'active' | 'scheduled' | 'pending' | 'review' | 'ended'; planSlug: string; firstChargeAt: string | null; planStartsAt: string | null;
+}
+
 export type BackendMySubscription = {
   plan: BackendPlan;
   planStartedAt: string | null;
   planExpiresAt: string | null;
   entitlement?: { id: string; source: 'paypal' | 'admin'; billingPeriod: 'monthly' | 'annual' | 'custom';
-    startsAt: string; endsAt: string | null; autoRenew: false } | null;
+    startsAt: string; endsAt: string | null; autoRenew: boolean } | null;
   nextEntitlement?: { id: string; planSlug: string; billingPeriod: 'monthly' | 'annual' | 'custom';
     startsAt: string; endsAt: string | null } | null;
+  /** The subscription that renews by itself. null or missing: nothing renews. */
+  renewal?: AutoRenewal | null;
   usage: BackendSubscriptionUsage;
   storage?: { usedBytes: number; limitBytes: number | null; usedMb: number; limitMb: number | null; percent: number | null };
   billing: {
@@ -180,6 +197,27 @@ export class SubscriptionApiService {
   async reconcilePayPalSubscription(checkoutAttemptId:string):Promise<{attemptId:string;subscriptionId:string;status:string;active:boolean}>{
     const resp=await firstValueFrom(this.http.post<BackendResponse<{attemptId:string;subscriptionId:string;status:string;active:boolean}>>(
       `${this.getApiBaseUrl()}/subscription/paypal/reconcile`,{checkoutAttemptId}));return resp.data;
+  }
+
+  async previewAutoRenewal(planCode: string, billingPeriod: 'monthly' | 'annual'): Promise<AutoRenewalPreview> {
+    const resp = await firstValueFrom(this.http.get<BackendResponse<AutoRenewalPreview>>(
+      `${this.getApiBaseUrl()}/subscription/paypal/auto-renewal/preview`, { params: { planCode, billingPeriod } }));
+    return resp.data;
+  }
+  async createAutoRenewal(planCode: string, billingPeriod: 'monthly' | 'annual', checkoutAttemptId: string): Promise<{ subscriptionId: string }> {
+    const resp = await firstValueFrom(this.http.post<BackendResponse<{ subscriptionId: string }>>(
+      `${this.getApiBaseUrl()}/subscription/paypal/auto-renewal/create`, { planCode, billingPeriod, checkoutAttemptId }));
+    return resp.data;
+  }
+  async reconcileAutoRenewal(checkoutAttemptId: string): Promise<AutoRenewalResult> {
+    const resp = await firstValueFrom(this.http.post<BackendResponse<AutoRenewalResult>>(
+      `${this.getApiBaseUrl()}/subscription/paypal/auto-renewal/reconcile`, { checkoutAttemptId }));
+    return resp.data;
+  }
+  async cancelAutoRenewal(): Promise<{ pending: boolean; planEndsAt: string | null }> {
+    const resp = await firstValueFrom(this.http.post<BackendResponse<{ pending: boolean; planEndsAt: string | null }>>(
+      `${this.getApiBaseUrl()}/subscription/paypal/auto-renewal/cancel`, {}));
+    return resp.data;
   }
 
   async createCustomerPortal(): Promise<{ url: string }> {
