@@ -22,6 +22,8 @@ export class AutoRenewCheckoutComponent implements OnInit, OnDestroy {
   @Input({ required: true }) billingPeriod!: 'monthly' | 'annual';
   @Input({ required: true }) clientId!: string;
   @Input() testMode = false;
+  /** The page also offers the one-time payment. */
+  @Input() canPayOnce = true;
   /** The server has another price than this page. */
   @Output() priceChanged = new EventEmitter<void>();
 
@@ -47,6 +49,8 @@ export class AutoRenewCheckoutComponent implements OnInit, OnDestroy {
   private sdkConfig?: PayPalSdkConfig;
 
   get price(): string { return `${this.preview?.currency} ${this.preview?.amount}`; }
+  /** PayPal itself decides, differently each time, whether a card buyer must create an account. */
+  get accountHint(): string { return `If PayPal asks you to create an account and you don't want one, close the window and try again${this.canPayOnce ? ', or choose Pay once' : ''}.`; }
   get every(): string { return this.billingPeriod === 'annual' ? 'every year' : 'every month'; }
 
   ngOnInit(): Promise<void> { return this.load(); }
@@ -101,7 +105,7 @@ export class AutoRenewCheckoutComponent implements OnInit, OnDestroy {
         }
       },
       onApprove: () => this.router.navigate(['/checkout/success'], { queryParams: { provider: 'paypal', renewal: this.attemptId } }),
-      onCancel: () => { this.notice = 'You closed PayPal. Nothing was charged and your plan has not changed.'; this.cdr.detectChanges(); },
+      onCancel: () => { this.notice = `You closed PayPal. Nothing was charged and your plan has not changed. ${this.accountHint}`; this.cdr.detectChanges(); },
       onError: () => { if (!this.createFailed) this.error = UNAVAILABLE; this.cdr.detectChanges(); },
     };
   }
