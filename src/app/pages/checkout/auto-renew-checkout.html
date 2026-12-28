@@ -22,5 +22,6 @@
     @if (testMode && agreed) { <p class="test-mode" role="note">Test mode: PayPal sandbox. No real money is charged.</p> }
     @if (paypalEligible) { <div id="auto-renew-paypal-button" class="paypal-funding-button" role="group" aria-label="Subscribe with PayPal"></div> }
     @if (cardEligible) { <div id="auto-renew-card-button" class="paypal-funding-button" role="group" aria-label="Subscribe with debit or credit card"></div> }
+    @if (cardEligible && !notice) { <p data-testid="account-hint">{{ accountHint }}</p> }
   </div>
 </section>

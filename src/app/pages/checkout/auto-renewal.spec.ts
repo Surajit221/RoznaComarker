@@ -115,6 +115,16 @@ describe('Auto-renewal checkout', () => {
     expect(ids[1]).not.toBe(ids[0]); expect(ids[2]).toBe(ids[1]);
   });
 
+  it('tells a card buyer what to do when PayPal asks for an account, once on the page, also after closing PayPal', async () => {
+    const hint = 'If PayPal asks you to create an account and you don\'t want one, close the window and try again, or choose Pay once.'; const times = () => el().textContent!.split(hint).length - 1;
+    await open(); await choose('renew'); expect(times()).toBe(0); await agree(); expect(times()).toBe(1); expect(el().querySelector('[data-testid="account-hint"]')).not.toBeNull();
+    subscriptionOptions()[0].onCancel(); await settle(); expect(times()).toBe(1); expect(el().querySelector('app-auto-renew-checkout [aria-live="polite"]')!.textContent).toContain(`Nothing was charged and your plan has not changed. ${hint}`);
+  });
+  it('does not mention Pay once when only auto-renewal can be chosen', async () => {
+    api.getBillingQuote.and.rejectWith(refused('AUTO_RENEWAL_ACTIVE', 'Auto-renewal is on for this account.')); await open(); await agree();
+    const text = el().querySelector('[data-testid="account-hint"]')!.textContent!; expect(text).toContain('close the window and try again.'); expect(text).not.toContain('Pay once');
+  });
+
   it('when auto-renewal is already on, only another auto-renewing plan can be chosen', async () => {
     api.getBillingQuote.and.rejectWith(refused('AUTO_RENEWAL_ACTIVE', 'Auto-renewal is on for this account.')); await open();
     expect(el().querySelector('.pay-mode')).toBeNull(); expect(el().querySelector('app-auto-renew-checkout')).not.toBeNull(); expect(subscriptionOptions().length).toBe(0);

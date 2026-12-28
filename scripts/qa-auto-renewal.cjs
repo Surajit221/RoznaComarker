@@ -108,7 +108,8 @@ const fakeSdk = namespace => `window[${JSON.stringify(namespace)}]={FUNDING:{PAY
     step(`${v} terms are shown`, await has('USD 9.99 every month')); step(`${v} one-time buttons are hidden`, !(await visible('[data-fake="once-card"]')));
     step(`${v} no subscribe button before agreeing`, !(await visible('[data-fake="sub-card"]'))); await check('2-terms');
     await page.focus('input[name="auto-renew-consent"]'); await page.keyboard.press('Space');
-    step(`${v} subscribe buttons after agreeing`, await waitFor(() => visible('[data-fake="sub-card"]'))); await check('3-agreed');
+    step(`${v} subscribe buttons after agreeing`, await waitFor(() => visible('[data-fake="sub-card"]')));
+    step(`${v} help when PayPal asks for an account`, await has('close the window and try again, or choose Pay once.')); await check('3-agreed');
     await page.click('[data-fake="sub-card"]');
     step(`${v} waits before it claims success`, await has('Confirming your subscription')); step(`${v} confirmed`, await has('Your payment is confirmed')); await check('4-confirmed');
     step(`${v} one paid term`, await Entitlement.countDocuments({ userId: teacher._id, autoRenew: true }) === 1);
