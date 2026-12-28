@@ -29,7 +29,7 @@ import type { CorrectionLegend } from '../../../../../models/correction-legend.m
 import { buildWritingCorrectionsHtml } from '../../../../../utils/writing-corrections-highlight.util';
 import { buildCanonicalWritingIssues } from '../../../../../utils/canonical-writing-corrections-display.util';
 import { applyLegendToAnnotations, applyLegendToIssues } from '../../../../../utils/correction-legend-mapping.util';
-import { customRubricScoresToFeedbackItems, rubricScoresToFeedbackItems,
+import { customRubricScoresToFeedbackItems, hasRubricPoints, rubricScoresToFeedbackItems,
   type CustomRubricFeedbackItem, type RubricFeedbackItem } from '../../../../../utils/dynamic-ai-feedback.util';
 import { buildLegendAlignedFeedback, type LegendAlignedFeedback } from '../../../../../utils/legend-aligned-feedback.util';
 import { triggerBlobDownload } from '../../../../../utils/file-download.util';
@@ -1660,6 +1660,11 @@ export class MySubmissionPage {
     return this.hasAssignmentRubric
       && this.feedback?.scoringAudit?.overallMethod === 'custom_rubric_weighted_total'
       && this.customRubricFeedbackItems.length > 0;
+  }
+
+  /** The criteria are shown on the teacher's own scale: the built-in category scores are not shown next to them. */
+  get showsRubricScale(): boolean {
+    return this.isCustomRubricResult && hasRubricPoints(this.feedback?.customRubricScores);
   }
 
   get customRubricFeedbackItems(): CustomRubricFeedbackItem[] {

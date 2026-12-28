@@ -35,6 +35,14 @@ describe('CanonicalDetailedFeedbackComponent', () => {
     expect(panel.textContent).not.toContain('Suggested');
   });
 
+  it('with the teacher\'s criteria shown on the page, the cards have no built-in category score; everything else stays', () => {
+    fixture.componentRef.setInput('model', model()); fixture.componentRef.setInput('categoryScoresVisible', false); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.score-badge')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toMatch(/20\/25|5\/5/);
+    expect(fixture.nativeElement.textContent).toContain('2 issues');
+    expect(fixture.nativeElement.textContent).toContain('Readable.');
+  });
+
   it('a card with no score (a teacher-added category) has no score badge, and no "0/0"; its issue count stays', () => {
     const area = { ...model().areasForImprovement[0], id: 'v', category: 'VOCABULARY', title: 'Vocabulary', issueCount: 1, score: 0, maxScore: 0 };
     fixture.componentRef.setInput('model', model({ areasForImprovement: [area], strengths: [] })); fixture.detectChanges();

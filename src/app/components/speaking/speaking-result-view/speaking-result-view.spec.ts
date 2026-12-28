@@ -21,6 +21,14 @@ describe('SpeakingResultView', () => {
   };
   beforeEach(() => TestBed.configureTestingModule({ imports: [SpeakingResultView] }));
 
+  it('criteria on the rubric\'s own scale (3/4), not the weighted points', () => {
+    render({ result: BLOCK({ criteria: BLOCK().criteria.map((c, i) => ({ ...c, rubricScore: 3 - i, rubricMaxScore: 4 })) }) });
+    const rows = [...root().querySelectorAll('[data-criterion]')].map(row => row.textContent!);
+    expect(rows[0]).toContain('3/4'); expect(rows[1]).toContain('2/4');
+    expect(root().textContent).not.toMatch(/18\.75|12\.5\/25/);
+    expect(root().textContent).toContain('62.5/100');
+  });
+
   it('marks visible: overall score, each criterion with its level, points and comment, the feedback lists and the fluency figures', () => {
     render({ marksVisible: true, audience: 'student' });
     expect(root().textContent).toContain('62.5/100');

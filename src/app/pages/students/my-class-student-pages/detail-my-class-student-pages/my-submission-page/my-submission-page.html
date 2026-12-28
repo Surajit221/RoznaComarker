@@ -244,7 +244,7 @@
 
               <!-- Feedback and Suggestions -->
               <div class="gradient-card hover-lift fade-in p-4" [attr.aria-busy]="feedbackState === 'loading'">
-                <app-canonical-detailed-feedback [model]="detailedFeedbackDisplay" [marksVisible]="marksVisible" [manualRetryAllowed]="false"></app-canonical-detailed-feedback>
+                <app-canonical-detailed-feedback [model]="detailedFeedbackDisplay" [marksVisible]="marksVisible" [categoryScoresVisible]="!showsRubricScale" [manualRetryAllowed]="false"></app-canonical-detailed-feedback>
                 @if (false) { <ng-container *ngTemplateOutlet="feedbackSkeleton"></ng-container> }
                 @else if (false && feedbackState === 'error') { <div class="section-load-error" role="status">Unable to load detailed feedback.</div> }
                 @else if (false) {
@@ -347,7 +347,7 @@
                 <p class="text-xl font-bold mb-1 break-words">{{ item.category }}</p>
                 @if (marksVisible) {
                 <div class="score-badge rounded-full bg-[#008081] flex items-center justify-center shrink-0">
-                  <span class="score-earned text-white">{{ item.score | number:'1.1-1' }}</span>
+                  <span class="score-earned text-white">{{ item.score | number:(item.rubricScale ? '1.0-2' : '1.1-1') }}</span>
                   <span class="score-maximum text-white"> / {{ item.maxScore }}</span>
                 </div>
                 <details class="mobile-correction-legend gradient-card p-4">
@@ -486,7 +486,7 @@
               <div class="rounded-full bg-[#008081] flex items-center justify-center shrink-0"
                 [ngClass]="item.maxScore === 100 ? 'h-12 w-16' : 'h-10 w-10'">
                 <p class="font-bold text-white" [ngClass]="item.maxScore === 100 ? 'text-xs' : 'text-sm'">
-                  {{ item.score | number:'1.1-1' }}/{{ item.maxScore }}
+                  {{ item.score | number:(item.rubricScale ? '1.0-2' : '1.1-1') }}/{{ item.maxScore }}
                 </p>
               </div>
               }

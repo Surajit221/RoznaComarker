@@ -743,6 +743,28 @@ describe('MySubmissionPage', () => {
     }
   });
 
+  it('shows criterion scores on the teacher\'s own scale ("4 / 5"), with no weighted points and no built-in category score', () => {
+    component.hasAssignmentRubric = true;
+    component.canonicalResultState = normalizeCanonicalResult({
+      evaluationStatus: 'completed', detailedFeedbackStatus: 'completed',
+      overallScore: 81, processingActive: false, automaticPollingAllowed: false, terminal: true
+    });
+    const criterion = (id: string, title: string, weight: number, percentage: number, rubricScore: number, rubricMaxScore: number) => ({ criterionId: id, title,
+      normalizedWeight: weight, selectedLevel: 'Good', configuredLevelPercentage: percentage, weightedPoints: weight * percentage / 100, comment: '', evidenceIds: [], rubricScore, rubricMaxScore });
+    component.feedback = {
+      submissionId: 'submission-1',
+      scoringAudit: { overallMethod: 'custom_rubric_weighted_total' },
+      customRubricScores: { overallScore: 81, criteria: [criterion('a', 'Ideas', 25, 80, 4, 5), criterion('b', 'Language', 35, 85, 85, 100), criterion('c', 'Layout', 40, 75, 7.5, 10)] }
+    } as unknown as typeof component.feedback;
+    component.aiFeedbackState = 'loaded';
+    fixture.detectChanges();
+
+    const badges = [...fixture.nativeElement.querySelectorAll('.score-badge')].map((badge: HTMLElement) => badge.textContent!.replace(/\s+/g, ''));
+    expect(badges.filter(text => ['4/5', '85/100', '7.5/10'].includes(text)).length).toBeGreaterThanOrEqual(3);
+    expect(fixture.nativeElement.textContent).not.toMatch(/20\.0|29\.8|30\.0 \/ 40|4\.0 \//);
+    expect(component.showsRubricScale).toBeTrue();
+  });
+
   it('renders custom-rubric criteria through the original fixed-category row layout', () => {
     component.hasAssignmentRubric = true;
     component.canonicalResultState = normalizeCanonicalResult({

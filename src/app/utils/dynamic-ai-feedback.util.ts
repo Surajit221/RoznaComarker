@@ -7,6 +7,8 @@ export type RubricFeedbackItem = {
   maxScore: number;
   description: string;
   selectedLevel?: string;
+  /** The score is on the teacher's own rubric scale: written "4/5", not "4.0/5". */
+  rubricScale?: boolean;
 };
 
 export type PersistedRubricScores = Partial<
@@ -191,8 +193,17 @@ export interface CustomRubricFeedbackItem extends RubricFeedbackItem {
   comment: string;
 }
 
+/** True when the server sent every criterion's score on the teacher's own rubric scale. */
+export function hasRubricPoints(value: unknown): boolean {
+  const criteria = (value as { criteria?: ({ rubricScore?: unknown; rubricMaxScore?: unknown } | null)[] } | null | undefined)?.criteria;
+  return Array.isArray(criteria) && criteria.length > 0 && criteria.every(criterion =>
+    Number.isFinite(criterion?.rubricScore) && Number.isFinite(criterion?.rubricMaxScore) && Number(criterion?.rubricMaxScore) > 0);
+}
+
 export function customRubricScoresToFeedbackItems(value: unknown): CustomRubricFeedbackItem[] {
   const criteria = Array.isArray((value as any)?.criteria) ? (value as any).criteria : [];
+  // The teacher's own scale (4 of 5), for every criterion or for none. Older results the server could not convert keep the weighted points.
+  const onScale = hasRubricPoints(value);
   return criteria.map((criterion: any) => {
     const normalizedWeight = Number(criterion?.normalizedWeight ?? criterion?.weight);
     const configuredLevelPercentage = Number(criterion?.configuredLevelPercentage ?? criterion?.percentage);
@@ -206,8 +217,9 @@ export function customRubricScoresToFeedbackItems(value: unknown): CustomRubricF
       configuredLevelPercentage,
       weightedPoints,
       comment: typeof criterion?.comment === 'string' ? criterion.comment : '',
-      score: weightedPoints,
-      maxScore: normalizedWeight,
+      score: onScale ? criterion.rubricScore : weightedPoints,
+      maxScore: onScale ? criterion.rubricMaxScore : normalizedWeight,
+      ...(onScale ? { rubricScale: true } : {}),
       description: typeof criterion?.comment === 'string' ? criterion.comment : ''
     };
   }).filter((criterion: CustomRubricFeedbackItem) =>
