@@ -259,6 +259,19 @@ describe('Checkout: unfinished plan checkout', () => {
     expect(component().paypalCheckoutAttemptId).not.toBe(first);
   });
 
+  it('a monthly upgrade says that used credits are subtracted and when the full allowance comes; other checkouts do not', async () => {
+    const line = 'Credits you have already used in this period are subtracted from the new plan’s credits. You get the full allowance when you renew the upgraded plan.';
+    await start({ getBillingQuote: jasmine.createSpy('quote').and.resolveTo({ ...quote('up'), transition: 'upgrade' }) });
+    expect(text()).toContain(line);
+    component().billingPeriod = 'annual'; await settle();
+    expect(text()).toContain('Your higher plan starts after verified payment'); expect(text()).not.toContain(line);
+    component().billingPeriod = 'monthly';
+    for (const transition of ['purchase', 'renewal', 'downgrade'] as const) {
+      component().quote = { ...component().quote!, transition }; await settle();
+      expect(text()).withContext(transition).not.toContain(line);
+    }
+  });
+
   it('Try Again after a started order the server no longer holds: fresh quote and attempt, never a blank card', async () => {
     await start();
     await failCreate(httpError(503, { success: false, code: 'PAYPAL_ORDER_PERSISTENCE_FAILED', message: 'Order confirmation is recovering. Retry shortly.' }));

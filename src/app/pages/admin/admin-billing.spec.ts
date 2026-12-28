@@ -35,6 +35,36 @@ describe('Admin billing confirmed assignment', () => {
     await fixture.componentInstance.confirmAssignment();
     expect(api.assign).toHaveBeenCalledOnceWith('server-quote', jasmine.any(String));
   });
+  it('warns before a paid assignment that a new period starts with full credits, and names the last day in Oman', async () => {
+    api.preview.and.resolveTo({ ...quote, currentPlan: 'Essential', billingPeriod: 'monthly', startsAt: '2028-01-09T22:30:00.000Z', endsAt: '2028-02-10T20:00:00.000Z' });
+    const fixture = TestBed.createComponent(AdminBilling);
+    fixture.detectChanges(); await fixture.whenStable();
+    fixture.componentInstance.target = target; fixture.componentInstance.reason = 'Support correction';
+    await fixture.componentInstance.assign(); fixture.detectChanges();
+    const dialog: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"]');
+    const notice = dialog.querySelector('[data-testid="new-period-notice"]')!;
+    expect(notice.textContent).toContain('This starts a new monthly period today with full credits.');
+    expect(notice.textContent).toContain('Credits already used are cleared, even if the user already has this plan.');
+    expect(dialog.getAttribute('aria-describedby')).toContain(notice.id);
+    const rows = Array.from(dialog.querySelectorAll('.assignment-row')).map(row => (row.textContent || '').replace(/\s+/g, ' '));
+    expect(rows.find(row => row.startsWith('Effective'))).toContain('Jan 10, 2028 · 2:30 AM (Oman time)');
+    expect(rows.find(row => row.startsWith('Expires'))).toContain('End of Feb 10, 2028 (Oman time)');
+    expect(api.assign).not.toHaveBeenCalled();
+    await fixture.componentInstance.confirmAssignment();
+    expect(fixture.componentInstance.message).toContain('A new period started with full credits. No payment was created.');
+  });
+  it('for Free it says that only what is left of the Free credits comes back', async () => {
+    api.preview.and.resolveTo({ ...quote, planSlug: 'free', billingPeriod: 'monthly', endsAt: null });
+    const fixture = TestBed.createComponent(AdminBilling);
+    fixture.detectChanges(); await fixture.whenStable();
+    fixture.componentInstance.target = target; fixture.componentInstance.reason = 'Support correction';
+    await fixture.componentInstance.assign(); fixture.detectChanges();
+    const notice = fixture.nativeElement.querySelector('[data-testid="new-period-notice"]').textContent;
+    expect(notice).toContain('The user keeps only what is left of their one-time Free credits.');
+    expect(notice).not.toContain('full credits');
+    await fixture.componentInstance.confirmAssignment();
+    expect(fixture.componentInstance.message).not.toContain('full credits');
+  });
   it('cancelling confirmation never assigns', async () => { await component.assign(); component.cancelConfirmation(); expect(component.confirmation).toBeNull(); expect(api.assign).not.toHaveBeenCalled(); });
   it('keeps long server values as text and formats scheduled dates', async () => {
     api.preview.and.resolveTo({ ...quote, email:'very.long.address.with.sections@example.test', reason:'Support <script>alert(1)</script> correction',

@@ -19,7 +19,8 @@
           }
           <div class="price-row price-row--total"><dt>Amount due today</dt><dd>{{ quote.currency }} {{ quote.finalAmount }}</dd></div>
         </dl>
-        @if (quote.transition === 'upgrade') { <p>Your higher plan starts after verified payment with a new full term.</p> }
+        @if (quote.transition === 'upgrade') { <p>Your higher plan starts after verified payment with a new full term.</p>
+          @if (billingPeriod === 'monthly') { <p>Credits you have already used in this period are subtracted from the new plan’s credits. You get the full allowance when you renew the upgraded plan.</p> } }
         @if (quote.transition === 'downgrade' || quote.transition === 'renewal') { <p>Your paid term remains available. This purchase adds a term afterward.</p> }
       }
       <div class="promo-section">

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, ElementRef, HostListener, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { A11yModule } from '@angular/cdk/a11y';
+import { formatLastOmanDay, formatOmanDay } from '../../utils/oman-date.util';
 import { BillingAdminApiService, AdminBillingPlan, PromoRecord, PromoFormInput, AdminBillingTarget, AdminAssignmentQuote, billingFailure } from '../../api/billing-admin-api.service';
 
 @Component({ selector: 'app-admin-billing', standalone: true, imports: [CommonModule, FormsModule, A11yModule],
@@ -10,6 +11,8 @@ export class AdminBilling implements OnInit, OnDestroy {
   private api = inject(BillingAdminApiService);
   @ViewChild('assignmentDialog') private assignmentDialog?: ElementRef<HTMLElement>;
   confirmation: AdminAssignmentQuote | null = null;
+  readonly formatOmanDay = formatOmanDay;
+  readonly formatLastOmanDay = formatLastOmanDay;
   assigning = false;
   private confirmationTrigger: HTMLElement | null = null;
   plans: AdminBillingPlan[] = []; promos: PromoRecord[] = []; page = 1; email = ''; target: AdminBillingTarget | null = null;
@@ -156,7 +159,8 @@ export class AdminBilling implements OnInit, OnDestroy {
       this.confirmationTrigger = null;
       queueMicrotask(() => trigger?.focus());
       this.target = await this.api.lookup(quote.email);
-      this.message = 'Plan assigned and allowance reconciled. No payment was created.';
+      this.message = quote.planSlug === 'free' ? 'Plan assigned. No payment was created.'
+        : 'Plan assigned. A new period started with full credits. No payment was created.';
     } catch (e) {
       const failure = billingFailure(e);
       if (['ADMIN_PREVIEW_EXPIRED', 'ADMIN_PREVIEW_CHANGED'].includes(failure.code || '')) {

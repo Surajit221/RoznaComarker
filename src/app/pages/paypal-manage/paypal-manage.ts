@@ -11,6 +11,7 @@ import { ViewportScroller } from '@angular/common';
 import { clampedUsagePercent, preciseStoragePercent } from '../../components/account-usage/account-usage.model';
 import { CreditTopupUiService } from '../../services/credit-topup-ui.service';
 import { CreditTopupComponent } from '../../components/credit-topup/credit-topup';
+import { formatLastOmanDay, formatOmanDay } from '../../utils/oman-date.util';
 import { BillingSelection, formatPlanPeriod, formatPlanPrice } from '../../utils/billing-price.util';
 import { PricingCatalogStateService } from '../../services/pricing-catalog-state.service';
 import { BillingPeriod, groupPricingPlans, primaryPricingFeatures, pricingSavingsPercent, PricingTier, selectedPricingPlan } from '../../utils/pricing-catalog-view.util';
@@ -125,6 +126,17 @@ export class PayPalManageComponent {
   }
   formatPeriod(plan: BackendPlan | null | undefined, selection?: BillingSelection): string {
     return plan ? formatPlanPeriod(plan, selection) : '';
+  }
+  readonly formatOmanDay = formatOmanDay;
+  readonly formatLastOmanDay = formatLastOmanDay;
+  /** When the plan credits reset. A term that ends with this period and has no renewal gets no new credits, so that is what it says. */
+  get creditRenewalText(): string {
+    const reset = this.wallet()?.resetDate; const endsAt = this.entitlement?.endsAt;
+    if (!reset) return 'Plan credits follow the dates of your plan (Oman time). Unused plan credits do not carry over.';
+    if (endsAt && !this.nextEntitlement && new Date(endsAt) <= new Date(reset)) {
+      return `Your plan credits can be used until the end of ${formatLastOmanDay(endsAt)} (Oman time). Renew your plan to get new credits.`;
+    }
+    return `Your plan credits reset on ${formatOmanDay(reset)} (Oman time). Unused plan credits do not carry over.`;
   }
   formatDate(value: string | null | undefined): string {
     if (!value) return 'Not available';

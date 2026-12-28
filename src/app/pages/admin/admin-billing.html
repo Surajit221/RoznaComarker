@@ -6,8 +6,8 @@
     <label class="admin-field">User email<input type="email" [(ngModel)]="email" [disabled]="busy"></label>
     <button class="admin-btn admin-btn-secondary" (click)="search()" [disabled]="busy">Find user</button>
     @if (target) {
-      <p>{{ target.email }} — {{ target.currentPlan }} — expires {{ target.currentExpiry || 'No expiry' }}</p>
-      @for (next of target.scheduled; track $index) { <p>Scheduled: {{ next.planSlug }} from {{ next.startsAt }} to {{ next.endsAt }}</p> }
+      <p>{{ target.email }} — {{ target.currentPlan }} — {{ target.currentExpiry ? 'expires at the end of ' + formatLastOmanDay(target.currentExpiry) + ' (Oman time)' : 'no expiry' }}</p>
+      @for (next of target.scheduled; track $index) { <p>Scheduled: {{ next.planSlug }} from {{ formatOmanDay(next.startsAt) }} to {{ next.endsAt ? 'the end of ' + formatLastOmanDay(next.endsAt) : 'no expiry' }}</p> }
       @if (target.blocked) { <p class="admin-notice error" role="alert">{{ target.message }}</p> }
       <div class="billing-fields">
         <label class="admin-field">New plan<select [(ngModel)]="planSlug" (ngModelChange)="selectTier()" [disabled]="busy">@for (plan of planTiers; track plan.tier) { <option [value]="plan.tier">{{ plan.name }}</option> }</select></label>
@@ -44,7 +44,7 @@
 </main>
 @if (confirmation; as quote) {
   <div class="assignment-overlay">
-    <section #assignmentDialog class="assignment-dialog" role="dialog" aria-modal="true" aria-labelledby="assignment-title" aria-describedby="assignment-help" tabindex="-1" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+    <section #assignmentDialog class="assignment-dialog" role="dialog" aria-modal="true" aria-labelledby="assignment-title" aria-describedby="assignment-help assignment-new-period" tabindex="-1" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
       <header class="assignment-header">
         <span class="assignment-icon" aria-hidden="true">!</span>
         <div><h2 id="assignment-title">Confirm manual plan assignment</h2><p id="assignment-help">Review the current access and the plan that will be assigned.</p></div>
@@ -55,8 +55,8 @@
           <dl>
             <div class="assignment-row"><dt>User</dt><dd>{{ quote.email }}</dd></div>
             <div class="assignment-row"><dt>Current plan</dt><dd>{{ quote.currentPlan }}</dd></div>
-            <div class="assignment-row"><dt>Current expiry</dt><dd [attr.title]="quote.currentExpiry">{{ quote.currentExpiry ? (quote.currentExpiry | date:'MMM d, y · h:mm a') : 'No expiry' }}</dd></div>
-            <div class="assignment-row"><dt>Scheduled plans</dt><dd>@if (quote.scheduled.length) { @for (next of quote.scheduled; track $index) { <span class="assignment-scheduled">{{ assignmentPlanName(next.planSlug) }} · {{ next.startsAt | date:'MMM d, y · h:mm a' }} to {{ next.endsAt ? (next.endsAt | date:'MMM d, y · h:mm a') : 'No expiry' }}</span> } } @else { None }</dd></div>
+            <div class="assignment-row"><dt>Current expiry</dt><dd [attr.title]="quote.currentExpiry">{{ quote.currentExpiry ? 'End of ' + formatLastOmanDay(quote.currentExpiry) : 'No expiry' }}</dd></div>
+            <div class="assignment-row"><dt>Scheduled plans</dt><dd>@if (quote.scheduled.length) { @for (next of quote.scheduled; track $index) { <span class="assignment-scheduled">{{ assignmentPlanName(next.planSlug) }} · {{ formatOmanDay(next.startsAt) }} to {{ next.endsAt ? 'the end of ' + formatLastOmanDay(next.endsAt) : 'No expiry' }}</span> } } @else { None }</dd></div>
           </dl>
         </section>
         <section class="assignment-section" aria-labelledby="assignment-new-title">
@@ -64,14 +64,16 @@
           <dl>
             <div class="assignment-row"><dt>Plan</dt><dd>{{ assignmentPlanName(quote.planSlug) }}</dd></div>
             <div class="assignment-row"><dt>Billing term</dt><dd>{{ quote.planSlug === 'free' ? 'No term (Free)' : assignmentTerm(quote.billingPeriod) }}</dd></div>
-            <div class="assignment-row"><dt>Effective</dt><dd [attr.title]="quote.startsAt">{{ quote.startsAt | date:'MMM d, y · h:mm a' }}</dd></div>
-            <div class="assignment-row"><dt>Expires</dt><dd [attr.title]="quote.endsAt">{{ quote.endsAt ? (quote.endsAt | date:'MMM d, y · h:mm a') : 'No expiry (Free)' }}</dd></div>
+            <div class="assignment-row"><dt>Effective</dt><dd [attr.title]="quote.startsAt">{{ quote.startsAt | date:'MMM d, y · h:mm a':'+0400' }} (Oman time)</dd></div>
+            <div class="assignment-row"><dt>Expires</dt><dd [attr.title]="quote.endsAt">{{ quote.endsAt ? 'End of ' + formatLastOmanDay(quote.endsAt) + ' (Oman time)' : 'No expiry (Free)' }}</dd></div>
             <div class="assignment-row"><dt>Reason</dt><dd>{{ quote.reason }}</dd></div>
           </dl>
         </section>
         <section class="assignment-warning" aria-labelledby="assignment-warning-title">
           <span class="assignment-warning-icon" aria-hidden="true">!</span>
-          <div><h3 id="assignment-warning-title">Important</h3><p>Conflicting active and scheduled entitlements will be superseded.</p><p>This changes access without a payment.</p><p>Historical records and purchased/bonus credits are preserved.</p></div>
+          <div><h3 id="assignment-warning-title">Important</h3>
+            <p id="assignment-new-period" data-testid="new-period-notice">@if (quote.planSlug === 'free') { <strong>The user moves to Free now.</strong> The user keeps only what is left of their one-time Free credits. } @else { <strong>This starts a new {{ quote.billingPeriod === 'annual' ? 'yearly' : 'monthly' }} period today with full credits.</strong> Credits already used are cleared, even if the user already has this plan. }</p>
+            <p>Conflicting active and scheduled entitlements will be superseded.</p><p>This changes access without a payment.</p><p>Historical records and purchased/bonus credits are preserved.</p></div>
         </section>
         @if (message) { <p class="admin-notice error" role="alert">{{ message }}</p> }
       </div>

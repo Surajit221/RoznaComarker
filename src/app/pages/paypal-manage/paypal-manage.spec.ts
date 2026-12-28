@@ -188,7 +188,7 @@ describe('PayPalManageComponent', () => {
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="credit-renewal"]')?.textContent).toContain('Free credits are given once and do not renew.');
-    expect(host.textContent).not.toContain('renew on the 1st');
+    expect(host.textContent).not.toContain('Your plan credits');
     expect(host.textContent).toContain('26 / 30 Free credits used');
     expect(host.querySelector('[data-testid="credit-usage-context"]')?.textContent)
       .toContain("You've used 26 of your 30 Free assessment credits. 4 remain. Free credits are given once.");
@@ -203,14 +203,35 @@ describe('PayPalManageComponent', () => {
     expect(context).toContain('Choose a plan to keep assessing'); expect(context).not.toContain('cycle');
   });
 
-  it('a paid wallet says plan credits renew on the 1st (Oman time) and do not carry over', () => {
-    accountState.wallet.set({ availableCredits: 99, monthlyCredits: 100, monthlyCreditsUsed: 1, monthlyCreditsRemaining: 99,
-      purchasedCredits: 0, bonusCredits: 0, creditsRenew: true, resetDate: '2026-12-31T20:00:00.000Z' });
-    fixture.detectChanges();
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('[data-testid="credit-renewal"]')?.textContent)
-      .toContain('Plan credits renew on the 1st of each month (Oman time). Unused plan credits do not carry over.');
-    expect(host.textContent).toContain('1 / 100 used this cycle');
+  describe('the credit reset of a paid plan', () => {
+    const term = (billingPeriod: string, endsAt: string) => ({ source: 'paypal', billingPeriod, startsAt: '2027-12-28T06:00:00.000Z', endsAt, autoRenew: false });
+    const show = (entitlement: unknown, nextEntitlement: unknown = null, resetDate: string | null = '2028-01-28T20:00:00.000Z') => {
+      accountState.wallet.set({ availableCredits: 99, monthlyCredits: 100, monthlyCreditsUsed: 1, monthlyCreditsRemaining: 99,
+        purchasedCredits: 0, bonusCredits: 0, creditsRenew: true, resetDate });
+      accountState.subscription.set({ ...subscription, billing: null, entitlement, nextEntitlement });
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector('[data-testid="credit-renewal"]')?.textContent || '';
+    };
+    it('yearly: names the real date of the next reset', () => {
+      expect(show(term('annual', '2028-12-28T20:00:00.000Z'))).toContain('Your plan credits reset on Jan 29, 2028 (Oman time). Unused plan credits do not carry over.');
+      expect(fixture.nativeElement.textContent).toContain('1 / 100 used this cycle');
+      expect(fixture.nativeElement.textContent).toContain('Dec 28, 2028');
+      expect(fixture.nativeElement.textContent).not.toContain('1st of each month');
+    });
+    it('monthly and not renewed: says until when, and that new credits need a renewal', () => {
+      const text = show(term('monthly', '2028-01-28T20:00:00.000Z'));
+      expect(text).toContain('Your plan credits can be used until the end of Jan 28, 2028 (Oman time). Renew your plan to get new credits.');
+      expect(text).not.toContain('reset on');
+      expect(fixture.nativeElement.querySelector('dl').textContent).toContain('Jan 28, 2028');
+    });
+    it('monthly and already renewed: names the date the new credits start', () => {
+      expect(show(term('monthly', '2028-01-28T20:00:00.000Z'), { planSlug: 'essential', billingPeriod: 'monthly', startsAt: '2028-01-28T20:00:00.000Z',
+        endsAt: '2028-02-28T20:00:00.000Z' })).toContain('Your plan credits reset on Jan 29, 2028 (Oman time).');
+      expect(fixture.nativeElement.textContent).toContain('starts Jan 29, 2028');
+    });
+    it('without a reset date it makes no promise about a day', () => {
+      expect(show(null, null, null)).toContain('Plan credits follow the dates of your plan (Oman time). Unused plan credits do not carry over.');
+    });
   });
 
   it('renders the bonus balance and monthly-reset persistence guidance on mobile', () => {

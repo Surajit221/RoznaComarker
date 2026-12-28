@@ -9,12 +9,12 @@
       <div><p class="label">Current plan</p><h2 id="current-plan-title">{{ currentPlan?.display?.title || currentPlan?.name }}</h2>
         <p class="price">{{ formatPrice(currentPlan, billing?.billingPeriod) }}<span>{{ formatPeriod(currentPlan, billing?.billingPeriod) }}</span></p></div>
       <dl><div><dt>Plan period</dt><dd>{{ entitlement?.billingPeriod ? (entitlement?.billingPeriod | titlecase) : (billing?.subscriptionId ? (billing?.billingPeriod | titlecase) : 'Free') }}</dd></div>
-        <div><dt>Started</dt><dd>{{ formatDate(entitlement?.startsAt || subscription()?.planStartedAt) }}</dd></div>
-        <div><dt>Expiry</dt><dd>{{ formatDate(entitlement?.endsAt || billing?.currentPeriodEnd || subscription()?.planExpiresAt) }}</dd></div>
+        <div><dt>Started</dt><dd>{{ entitlement ? formatOmanDay(entitlement.startsAt) : formatDate(subscription()?.planStartedAt) }}</dd></div>
+        <div><dt>Expiry</dt><dd>{{ entitlement?.endsAt ? formatLastOmanDay(entitlement?.endsAt) : formatDate(billing?.currentPeriodEnd || subscription()?.planExpiresAt) }}</dd></div>
         <div><dt>Days remaining</dt><dd>{{ daysRemaining === null ? 'Not applicable' : daysRemaining }}</dd></div>
         <div><dt>Renewal</dt><dd>{{ entitlement ? 'Manual renewal' : (billing?.subscriptionId ? 'Automatic subscription' : 'Not applicable') }}</dd></div>
         <div><dt>Status</dt><dd>{{ entitlement ? (daysRemaining === 0 ? 'Expired' : 'Active') : (billing?.subscriptionStatus || 'Free' | titlecase) }}</dd></div></dl>
-      @if (nextEntitlement) { <div class="pending" role="status"><strong>Next scheduled plan</strong><span>{{ nextEntitlement.planSlug | titlecase }} starts {{ formatDate(nextEntitlement.startsAt) }}</span></div> }
+      @if (nextEntitlement) { <div class="pending" role="status"><strong>Next scheduled plan</strong><span>{{ nextEntitlement.planSlug | titlecase }} starts {{ formatOmanDay(nextEntitlement.startsAt) }}</span></div> }
       @if (billing?.pendingPlanChange) { <div class="pending" role="status"><strong>Plan change pending</strong><span>Target: {{ getTargetPlanDisplayName() }}</span><div class="pending-actions"><button type="button" class="secondary" [disabled]="!!submitting" (click)="resumePendingPlanChange()">Resume Plan Change</button><button type="button" class="secondary danger" [disabled]="!!submitting" (click)="cancelPendingPlanChange()">Cancel Pending Change</button></div></div> }
       @if (billing?.pendingCancellation) { <div class="pending" role="status"><strong>Cancellation pending</strong><span>Waiting for confirmation</span></div> }
       <div class="actions"><button type="button" class="primary" (click)="scrollToPlans()">{{ billing?.subscriptionId ? 'Change Plan' : 'View Plans' }}</button>
@@ -26,7 +26,7 @@
         @if (creditPercent !== null) { <div class="meter" role="progressbar" [attr.aria-label]="creditsRenew ? 'Monthly Assessment Credits used' : 'Free Assessment Credits used'" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="creditPercent"><i [style.width.%]="creditPercent"></i></div> }
         <small>{{ wallet()?.monthlyCreditsUsed ?? '—' }} / {{ wallet()?.monthlyCredits ?? '—' }} {{ creditsRenew ? 'used this cycle' : 'Free credits used' }} · {{ wallet()?.purchasedCredits ?? '—' }} purchased · {{ wallet()?.bonusCredits ?? '—' }} bonus</small>
         @if (wallet() && !creditsRenew) { <p class="credit-renewal" data-testid="credit-renewal">Free credits are given once and do not renew.</p> }
-        @else if (wallet()) { <p class="credit-renewal" data-testid="credit-renewal">Plan credits renew on the 1st of each month (Oman time). Unused plan credits do not carry over.</p> }
+        @else if (wallet()) { <p class="credit-renewal" data-testid="credit-renewal">{{ creditRenewalText }}</p> }
         @if (creditUsageMessage) { <p class="credit-usage-context" data-testid="credit-usage-context" role="status">{{ creditUsageMessage }}</p> }
         <button type="button" class="add-credits-action" aria-label="Add assessment credits" (click)="openCreditTopup()">Add Credits</button></article>
       <article class="metric-card" data-testid="bonus-credits-section"><p class="label">Bonus Credits</p>
