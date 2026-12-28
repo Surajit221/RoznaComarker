@@ -43,7 +43,7 @@ describe('Auto-renewal checkout', () => {
 
   beforeEach(() => {
     sdkCalls = []; options = [];
-    capabilities = { paypalCheckout: true, clientId: 'client', environment: 'sandbox', autoRenewal: true };
+    capabilities = { paypalCheckout: true, clientId: 'client', environment: 'sandbox', autoRenewal: true, autoRenewalPlans: [{ planSlug: 'essential', billingPeriod: 'monthly' }] };
     api = { getCheckoutPlan: () => Promise.resolve(plan), getBillingQuote: jasmine.createSpy().and.resolveTo(quote), getPendingPayPalPlanOrder: () => Promise.resolve(null),
       previewAutoRenewal: jasmine.createSpy().and.resolveTo(terms), createAutoRenewal: jasmine.createSpy().and.resolveTo({ subscriptionId: 'I-1' }) };
   });
@@ -56,6 +56,23 @@ describe('Auto-renewal checkout', () => {
       expect(api.previewAutoRenewal).not.toHaveBeenCalled();
     });
   }
+
+  it('shows only the one-time payment when this plan and period cannot renew at the current price', async () => {
+    capabilities.autoRenewalPlans = [{ planSlug: 'essential', billingPeriod: 'annual' }, { planSlug: 'pro', billingPeriod: 'monthly' }]; await open();
+    expect(el().querySelector('.pay-mode')).toBeNull(); expect(el().querySelector('#paypal-subscription-button')).not.toBeNull();
+  });
+
+  it('a price that changed meanwhile: shows the new one, clears the agreement, and the next try sends the new price', async () => {
+    await open(); await choose('renew'); await agree(); const [button] = subscriptionOptions();
+    api.createAutoRenewal.and.rejectWith(refused('AUTO_RENEWAL_PRICE_CHANGED', 'The price has changed to USD 12.99. Please check it and agree again.')); api.previewAutoRenewal.and.resolveTo({ ...terms, amount: '12.99' });
+    api.getCheckoutPlan = () => Promise.resolve({ ...plan, price: 12.99 }); api.getBillingQuote.and.resolveTo({ ...quote, finalAmount: '12.99', baseAmount: '12.99', subtotalBeforeDiscount: '12.99' });
+    await button.createSubscription().catch(() => undefined); button.onError(new Error('x')); await settle();
+    const page = el().querySelector('app-auto-renew-checkout')!; expect(page.querySelector('[role="alert"]')!.textContent).toContain('The price has changed to USD 12.99. Please check it and agree again.');
+    expect(page.textContent).toContain('USD 12.99 every month'); expect(el().textContent).not.toContain('9.99');
+    expect(page.querySelector<HTMLInputElement>('input[name="auto-renew-consent"]')!.checked).toBeFalse(); expect(el().querySelector('#auto-renew-card-button')!.closest('[hidden]')).not.toBeNull();
+    api.createAutoRenewal.and.resolveTo({ subscriptionId: 'I-2' }); await agree(); expect(el().querySelector('#auto-renew-card-button')!.closest('[hidden]')).toBeNull(); expect(await button.createSubscription()).toBe('I-2');
+    const calls = api.createAutoRenewal.calls.allArgs(); expect(calls.map((args: any[]) => args[3].amount)).toEqual(['9.99', '12.99']); expect(calls[1][2]).not.toBe(calls[0][2]);
+  });
 
   it('offers both, with one-time payment chosen first', async () => {
     await open(); const radios = Array.from(el().querySelectorAll<HTMLInputElement>('input[name="pay-mode"]'));
@@ -167,6 +184,12 @@ describe('Auto-renewal on the Account & Plan page', () => {
     const confirm = dialog.querySelector<HTMLButtonElement>('.danger')!; confirm.click(); confirm.click(); await fixture.whenStable(); fixture.detectChanges();
     expect(api.cancelAutoRenewal).toHaveBeenCalledTimes(1); expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('.notice').textContent).toContain('Your plan stays on until the end of Jan 28, 2028');
+  });
+  it('shows the price the subscriber agreed to, also after the plan\'s price has changed', async () => {
+    const own = () => fixture.nativeElement.querySelector('[data-testid="own-price"]') as HTMLElement | null;
+    await open({ ...renewal, amount: '7.50' }); expect(own()!.textContent).toBe('You pay $7.50 every month. This is the price you agreed to.');
+    expect(fixture.nativeElement.querySelector('.current-card .price')).toBeNull(); TestBed.resetTestingModule();
+    await open(null); expect(own()).toBeNull(); expect(fixture.nativeElement.querySelector('.current-card .price').textContent).toContain('$9.99');
   });
   it('explains a failed payment and lets the teacher subscribe again', async () => {
     await open({ ...renewal, paymentProblem: true, graceEndsAt: '2028-02-07T20:00:00Z' });

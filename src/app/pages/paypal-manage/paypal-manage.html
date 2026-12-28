@@ -7,7 +7,8 @@
   @else if (subscription()) {
     <section class="current-card" aria-labelledby="current-plan-title">
       <div><p class="label">Current plan</p><h2 id="current-plan-title">{{ currentPlan?.display?.title || currentPlan?.name }}</h2>
-        <p class="price">{{ formatPrice(currentPlan, billing?.billingPeriod) }}<span>{{ formatPeriod(currentPlan, billing?.billingPeriod) }}</span></p></div>
+        @if (ownPrice; as own) { <p data-testid="own-price">You pay {{ own }} every {{ renewal?.billingPeriod === 'annual' ? 'year' : 'month' }}. This is the price you agreed to.</p> }
+        @else { <p class="price">{{ formatPrice(currentPlan, billing?.billingPeriod) }}<span>{{ formatPeriod(currentPlan, billing?.billingPeriod) }}</span></p> }</div>
       <dl><div><dt>Plan period</dt><dd>{{ entitlement?.billingPeriod ? (entitlement?.billingPeriod | titlecase) : (billing?.subscriptionId ? (billing?.billingPeriod | titlecase) : 'Free') }}</dd></div>
         <div><dt>Started</dt><dd>{{ entitlement ? formatOmanDay(entitlement.startsAt) : formatDate(subscription()?.planStartedAt) }}</dd></div>
         <div><dt>Expiry</dt><dd>{{ entitlement?.endsAt ? formatLastOmanDay(entitlement?.endsAt) : formatDate(billing?.currentPeriodEnd || subscription()?.planExpiresAt) }}</dd></div>

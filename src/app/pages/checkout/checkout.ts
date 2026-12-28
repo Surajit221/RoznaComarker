@@ -105,10 +105,19 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     if (!this.plan || this.plan.paymentProvider !== 'paypal' || this.destroyed) return;
     try {
       const capability = await this.credits.getPayPalCapabilities();
-      if (capability.autoRenewal && capability.paypalCheckout && capability.clientId) this.renewalOffer = capability;
+      const renews = capability.autoRenewalPlans?.some(item => item.planSlug === this.planCode && item.billingPeriod === this.billingPeriod);
+      if (capability.autoRenewal && renews && capability.paypalCheckout && capability.clientId) this.renewalOffer = capability;
     } catch { /* the one-time payment asks again and shows its own error */ }
     if (this.renewalOffer && this.renewOnly) this.payMode = 'renew';
     this.cdr.detectChanges();
+  }
+  /** The price changed while this page was open: the plan summary and the one-time price follow. A started order keeps its price. */
+  async refreshPrice(): Promise<void> {
+    try {
+      this.plan = await this.subscriptions.getCheckoutPlan(this.planCode);
+      if (this.quote && !this.orderStarted) this.quote = await this.subscriptions.getBillingQuote(this.planCode, this.billingPeriod, this.promoCode.trim() || undefined);
+    } catch { /* the server checks the price again at every payment */ }
+    if (!this.destroyed) this.cdr.detectChanges();
   }
   get canChooseRenewal(): boolean { return !!this.renewalOffer && !this.loading && !this.pendingCheckout; }
   /** The one-time payment is on the page (it stays mounted, only hidden, while auto-renewal is chosen). */

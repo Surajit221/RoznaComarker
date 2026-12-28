@@ -375,7 +375,7 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
     const { root } = await open('/terms');
     const text = root.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('do not renew automatically');
-    expect(text).toContain('A new price applies only to periods bought after the change.');
+    expect(text).toContain('A new price applies to new purchases. A running auto-renewal keeps the price you agreed to until you cancel it or change plan.');
     expect(text).toContain('Purchased Credits do not expire while your account exists.');
     expect(text).toContain('a plan started on the 28th runs to the end of the 28th of the next month, and included Credits reset on the 29th');
     expect(text).toContain('A monthly plan gets new included Credits only when you buy another period.');
