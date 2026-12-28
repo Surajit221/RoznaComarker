@@ -24,6 +24,7 @@ const httpError = (status: number, error: Record<string, unknown>) => new HttpEr
 interface ButtonOptions {
   fundingSource: unknown;
   createOrder(): Promise<string>;
+  onApprove(data: unknown): Promise<void>;
   onCancel(): Promise<void> | void;
   onError?(error: unknown): void;
 }
@@ -216,6 +217,46 @@ describe('Checkout: unfinished plan checkout', () => {
     expect(component().paypalCheckoutAttemptId).not.toBe(attempt);
     expect(api['getBillingQuote']).toHaveBeenCalledTimes(2);
     expect(paypalButton()).toBeTruthy();
+  });
+
+  for (const status of ['capturing', 'captured', 'review_required']) {
+    it(`page load: a ${status} payment says it is being processed and offers neither cancel nor payment`, async () => {
+      await start({ getPendingPayPalPlanOrder: jasmine.createSpy('pending').and.resolveTo(pending({ status })) });
+      expect(alertText()).toContain('Your payment is being processed. Do not pay again.');
+      expect(alertText()).toContain('Pro (monthly), USD 20.00');
+      expect(text()).not.toContain('You have an unfinished checkout');
+      expect(button('Cancel it and start again')).toBeUndefined();
+      expect(paypalButton()).toBeNull();
+      expect(sdk.loadButtons).not.toHaveBeenCalled();
+      expect((fixture.nativeElement as HTMLElement).querySelector('.pending-checkout a[href="/pricing"]')).toBeTruthy();
+    });
+  }
+
+  it('approved, but PayPal still processes the payment: shows that at once, without buttons or Try Again', async () => {
+    const waiting = { status: 'capturing', fulfilled: false, failureCode: 'PAYPAL_CAPTURE_PENDING', message: 'PayPal is still processing your payment.' };
+    await start({ capturePayPalPlanOrder: jasmine.createSpy('capture').and.resolveTo(waiting), getPayPalPlanPurchase: jasmine.createSpy('purchase') });
+    await latest().createOrder();
+    await latest().onApprove({});
+    await settle();
+    expect(alertText()).toContain('Your payment is being processed. Do not pay again.');
+    expect(paypalButton()).toBeNull();
+    expect(button('Try Again')).toBeUndefined();
+    expect(button('Cancel it and start again')).toBeUndefined();
+    expect(api['getPayPalPlanPurchase']).not.toHaveBeenCalled();
+  });
+
+  it('approved, but PayPal declined the payment: shows why, and Try Again starts a new checkout', async () => {
+    const declined = { status: 'cancelled', fulfilled: false, failureCode: 'PAYPAL_CAPTURE_DECLINED', message: 'PayPal declined this payment.' };
+    await start({ capturePayPalPlanOrder: jasmine.createSpy('capture').and.resolveTo(declined) });
+    await latest().createOrder();
+    const first = component().paypalCheckoutAttemptId;
+    await latest().onApprove({});
+    await settle();
+    expect(alertText()).toContain('PayPal declined this payment.');
+    button('Try Again')!.click();
+    await settle();
+    expect(paypalButton()).toBeTruthy();
+    expect(component().paypalCheckoutAttemptId).not.toBe(first);
   });
 
   it('Try Again after a started order the server no longer holds: fresh quote and attempt, never a blank card', async () => {

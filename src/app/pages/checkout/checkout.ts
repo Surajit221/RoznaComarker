@@ -257,6 +257,12 @@ export class CheckoutComponent implements OnInit, OnDestroy {
                 await this.restartDeclinedFunding(actions);
                 return;
               }
+              if (result.failureCode === 'PAYPAL_CAPTURE_PENDING') {
+                this.showPendingCheckout({ attemptId: this.paypalCheckoutAttemptId!, planSlug: this.planCode, billingPeriod: this.billingPeriod,
+                  amount: this.quote!.finalAmount, currency: this.quote!.currency, status: result.status, expiresAt: null });
+                this.cdr.detectChanges();
+                return;
+              }
               if (!result.fulfilled) {
                 if (
                   ['failed', 'cancelled', 'review_required', 'refunded'].includes(result.status)
@@ -355,6 +361,10 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     this.pendingCancelRefused = false;
     this.pendingCancelMessage = '';
     this.noticeMessage = '';
+  }
+  /** PayPal may already hold the money: the server refuses to cancel this checkout, so do not offer it. */
+  isPaymentProcessing(pending: PendingPlanCheckout): boolean {
+    return ['capturing', 'captured', 'review_required'].includes(pending.status);
   }
   pendingCheckoutLabel(pending: PendingPlanCheckout): string {
     const name = pending.planSlug.split(/[_-]+/).filter(Boolean)
