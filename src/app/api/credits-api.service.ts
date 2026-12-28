@@ -8,7 +8,7 @@ export interface AssessmentCreditWallet {
   purchasedCredits: number; bonusCredits: number; availableCredits: number; billingCycleStart: string; billingCycleEnd: string;
   /** null when the plan credits do not renew (Free: given once). */
   resetDate: string | null;
-  /** false for Free: its credits are given once per account and never renew. Paid plans renew on the 1st of each month (Oman time). */
+  /** false for Free: its credits are given once per account and never renew. Paid plan credits follow the dates of the plan (Oman time). */
   creditsRenew?: boolean;
   usagePercent: number; nudgeThresholds: { soft: number; warning: number }; warningAcknowledged: boolean;
 }

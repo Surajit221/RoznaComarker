@@ -79,10 +79,13 @@ describe('PricingComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="tab"][aria-selected="true"]').textContent).toContain('Monthly');
   });
 
-  it('says paid plan credits renew on the 1st (Oman time) without carrying over, and Free credits are given once', async () => {
+  it('says paid plan credits follow the plan dates (Oman time) without carrying over, and Free credits are given once', async () => {
     const { fixture } = await create();
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('renew on the 1st of every month (Oman time), including on yearly plans');
+    expect(text).toContain('a plan started on the 28th runs to the end of the 28th of the next month, and credits reset on the 29th');
+    expect(text).toContain('Yearly plans get new credits every month');
+    expect(text).toContain('On a monthly plan, renew to get new credits');
+    expect(text).not.toContain('1st of every month');
     expect(text).toContain('unused plan credits do not carry over');
     expect(text).toContain('Free credits are given once');
   });

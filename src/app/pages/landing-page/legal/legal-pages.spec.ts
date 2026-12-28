@@ -377,6 +377,9 @@ describe('Legal pages (Terms of Use, Privacy Policy)', () => {
     expect(text).toContain('do not renew automatically');
     expect(text).toContain('A new price applies only to periods bought after the change.');
     expect(text).toContain('Purchased Credits do not expire while your account exists.');
+    expect(text).toContain('a plan started on the 28th runs to the end of the 28th of the next month, and included Credits reset on the 29th');
+    expect(text).toContain('A monthly plan gets new included Credits only when you buy another period.');
+    expect(text).toContain('When you upgrade, included Credits you have already used in the current period are subtracted from the new plan’s Credits until the next reset.');
     expect(text).toContain('payment provider PayPal');
     expect(text).toContain('USD 100');
     expect(text).toContain('the laws of the Sultanate of Oman');
