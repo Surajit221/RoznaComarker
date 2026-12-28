@@ -64,6 +64,55 @@ describe('AssignmentForm', () => {
       showMarksToStudent: false, allowResubmission: true, requireAdaptiveBeforeResubmission: true }));
   });
 
+  // The list the client approved (2026-12-19). The text is stored as it is, so an existing entry must never change: "Problem\u2013Solution" has an en dash.
+  const GENRES = ['Personal', 'Future Plan', 'Descriptive', 'Narrative', 'Opinion', 'Persuasive', 'Advantages and Disadvantages',
+    'Problem\u2013Solution', 'Cause and Effect', 'Compare and Contrast', 'Classification', 'Argumentative', 'For-and-Against', 'Discursive',
+    'Report', 'Review', 'Informal Letter/Email', 'Formal Letter/Email', 'Message/Note', 'Postcard', 'Instructional / Process (How-to)'];
+  const NEW_GENRES = ['Future Plan', 'Persuasive', 'Cause and Effect', 'Compare and Contrast', 'Classification'];
+  const genreSelect = (): HTMLSelectElement => fixture.nativeElement.querySelector('select[formControlName="writingType"]');
+
+  it('lists every genre in the approved order, each stored as its label', () => {
+    const options = Array.from(genreSelect().options);
+    expect(options[0].value).toBe('');
+    expect(options[0].disabled).toBeTrue();
+    expect(options.slice(1).map(o => o.value)).toEqual(GENRES);
+    expect(options.slice(1).map(o => o.text)).toEqual(GENRES);
+  });
+
+  it('creates an assignment with each new genre picked in the dropdown', async () => {
+    component.classId = 'class-1';
+    const create = spyOn(TestBed.inject(AssignmentApiService), 'createAssignment')
+      .and.resolveTo({ _id: 'created', title: 'Genre essay' } as BackendAssignment);
+    spyOn(TestBed.inject(AlertService), 'showToast');
+    for (const genre of NEW_GENRES) {
+      component.classForm.patchValue({ className: 'Genre essay', writingType: '', startDate: '2099-08-11', message: 'Write clearly.' });
+      genreSelect().value = genre;
+      genreSelect().dispatchEvent(new Event('change'));
+      expect(component.classForm.valid).withContext(genre).toBeTrue();
+      await component['handleSubmit']();
+      expect(create.calls.mostRecent()?.args[0].writingType).withContext(genre).toBe(genre);
+    }
+    expect(create).toHaveBeenCalledTimes(NEW_GENRES.length);
+  });
+
+  it('shows a new genre when its assignment is opened, and keeps it on save', async () => {
+    const update = spyOn(TestBed.inject(AssignmentApiService), 'updateAssignment')
+      .and.callFake(async (id, body) => ({ ...body, _id: id }) as BackendAssignment);
+    spyOn(TestBed.inject(AlertService), 'showToast');
+    for (const genre of NEW_GENRES) {
+      component.assignment = { _id: 'assignment-1', title: 'Genre essay', writingType: genre, deadline: '2099-08-11', instructions: 'Write clearly.' } as BackendAssignment;
+      component['applyAssignmentToForm'](); fixture.detectChanges();
+      expect(genreSelect().selectedOptions[0]?.text).withContext(genre).toBe(genre);
+      component.classForm.patchValue({ className: 'Genre essay, new title' });
+      await component['handleSubmit']();
+      const saved = update.calls.mostRecent().args[1];
+      expect(saved).withContext(genre).toEqual(jasmine.objectContaining({ title: 'Genre essay, new title', writingType: genre }));
+      component.assignment = { _id: 'assignment-1', ...saved } as BackendAssignment;
+      component['applyAssignmentToForm'](); fixture.detectChanges();
+      expect(genreSelect().value).withContext(`${genre}, reopened`).toBe(genre);
+    }
+  });
+
   it('preserves enabled guest access on edit and saves an explicit disable', async () => {
     component.assignment = { _id: 'assignment-1', title: 'Guest essay', writingType: 'Narrative',
       deadline: '2099-08-11', instructions: 'Write clearly.', allowGuestSubmission: true } as any;
