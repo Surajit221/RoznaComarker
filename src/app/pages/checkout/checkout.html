@@ -50,7 +50,7 @@
         </fieldset>
       }
       @if (showsRenewal) {
-        <app-auto-renew-checkout [planCode]="planCode" [billingPeriod]="billingPeriod" [clientId]="renewalOffer!.clientId" [testMode]="renewalOffer!.environment === 'sandbox'" />
+        <app-auto-renew-checkout [planCode]="planCode" [billingPeriod]="billingPeriod" [clientId]="renewalOffer!.clientId" [testMode]="renewalOffer!.environment === 'sandbox'" (priceChanged)="refreshPrice()" />
       }
       <div [hidden]="showsRenewal">
       @if (pendingCheckout; as pending) {

@@ -74,6 +74,12 @@ export class PayPalManageComponent {
   get entitlement() { return this.subscription()?.entitlement; }
   get nextEntitlement() { return this.subscription()?.nextEntitlement; }
   get renewal() { return this.subscription()?.renewal || null; }
+  /** The price of a running auto-renewal of the plan shown. It can differ from today's price. */
+  get ownPrice(): string | null {
+    const { renewal, currentPlan } = this;
+    if (!renewal || !currentPlan || renewal.planSlug !== currentPlan.slug || renewal.billingPeriod !== this.entitlement?.billingPeriod) return null;
+    return formatPlanPrice({ ...currentPlan, currency: renewal.currency, price: Number(renewal.amount), annualPrice: Number(renewal.amount) }, renewal.billingPeriod);
+  }
   get renewalText(): string {
     const renewal = this.renewal;
     if (!renewal) return this.entitlement ? 'Manual renewal' : this.billing?.subscriptionId ? 'Automatic subscription' : 'Not applicable';

@@ -1,14 +1,14 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AdminPackUpdateDto, AdminPlanUpdateDto, CreditsApiService, SafePaymentProviderMetadata } from '../../api/credits-api.service';
+import { AdminPackUpdateDto, AdminPlanAutoRenewal, AdminPlanUpdateDto, CreditsApiService, SafePaymentProviderMetadata } from '../../api/credits-api.service';
 import { AlertService } from '../../services/alert.service';
 
-export interface AdminPlanEditModel extends AdminPlanUpdateDto { slug:string;currency:string;kind:'canonical'|'legacy'|'institution';editable:boolean; }
+export interface AdminPlanEditModel extends AdminPlanUpdateDto { slug:string;currency:string;kind:'canonical'|'legacy'|'institution';editable:boolean;autoRenewal?:AdminPlanAutoRenewal; }
 export interface AdminPackEditModel extends AdminPackUpdateDto { code:string;isNew?:boolean; }
 const numberOr=(value:unknown,fallback:number)=>typeof value==='number'&&Number.isFinite(value)?value:fallback;
 const canonical=new Set(['free','essential','essential_monthly','essential_annual','pro','pro_monthly','pro_annual']);
-export function normalizePlan(raw:any):AdminPlanEditModel{const slug=String(raw?.slug||'').trim().toLowerCase(),legacyFeatures=raw?.features||{},nudges=raw?.assessmentCreditNudges||{},stripe=raw?.stripe||{};return{slug,name:String(raw?.name||'Unnamed legacy plan'),currency:String(raw?.currency||'USD'),monthlyCredits:numberOr(raw?.monthlyCredits??legacyFeatures.essayAnalysesPerMonth,0),monthlyPrice:numberOr(raw?.monthlyPrice??raw?.price,0),annualPrice:raw?.annualPrice==null?null:numberOr(raw.annualPrice,0),displayOrder:Number.isInteger(raw?.displayOrder)?Number(raw.displayOrder):0,active:Boolean(raw?.active??raw?.isActive),recommended:Boolean(raw?.recommended??raw?.popular??raw?.isPopular),softThresholdPercent:numberOr(nudges.softThresholdPercent,50),warningThresholdPercent:numberOr(nudges.warningThresholdPercent,80),stripeProductId:String(stripe.productId||''),stripeMonthlyPriceId:String(stripe.monthlyPriceId||stripe.priceId||''),stripeAnnualPriceId:String(stripe.annualPriceId||''),kind:raw?.kind||(slug==='institution'||slug==='custom'?'institution':canonical.has(slug)?'canonical':'legacy'),editable:raw?.editable??Boolean(slug)};}
+export function normalizePlan(raw:any):AdminPlanEditModel{const slug=String(raw?.slug||'').trim().toLowerCase(),legacyFeatures=raw?.features||{},nudges=raw?.assessmentCreditNudges||{},stripe=raw?.stripe||{};return{slug,name:String(raw?.name||'Unnamed legacy plan'),currency:String(raw?.currency||'USD'),monthlyCredits:numberOr(raw?.monthlyCredits??legacyFeatures.essayAnalysesPerMonth,0),monthlyPrice:numberOr(raw?.monthlyPrice??raw?.price,0),annualPrice:raw?.annualPrice==null?null:numberOr(raw.annualPrice,0),displayOrder:Number.isInteger(raw?.displayOrder)?Number(raw.displayOrder):0,active:Boolean(raw?.active??raw?.isActive),recommended:Boolean(raw?.recommended??raw?.popular??raw?.isPopular),softThresholdPercent:numberOr(nudges.softThresholdPercent,50),warningThresholdPercent:numberOr(nudges.warningThresholdPercent,80),stripeProductId:String(stripe.productId||''),stripeMonthlyPriceId:String(stripe.monthlyPriceId||stripe.priceId||''),stripeAnnualPriceId:String(stripe.annualPriceId||''),kind:raw?.kind||(slug==='institution'||slug==='custom'?'institution':canonical.has(slug)?'canonical':'legacy'),editable:raw?.editable??Boolean(slug),autoRenewal:raw?.autoRenewal};}
 export function normalizePack(raw:any):AdminPackEditModel{return{code:String(raw?.code||'').toUpperCase(),name:String(raw?.name||''),credits:numberOr(raw?.credits,0),price:numberOr(raw?.price,0),currency:String(raw?.currency||'USD').toUpperCase(),active:Boolean(raw?.active),allowedPlans:Array.isArray(raw?.allowedPlans)?raw.allowedPlans.map(String):[],displayOrder:Number.isInteger(raw?.displayOrder)?Number(raw.displayOrder):0,stripePriceId:String(raw?.stripePriceId||'')};}
 
 @Component({selector:'app-admin-pricing',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./admin-pricing.html',styleUrl:'./admin-pricing.css'})
@@ -17,6 +17,12 @@ export class AdminPricing{
  async ngOnInit(){try{await this.refresh()}catch{this.message="We couldn't load pricing configuration.";this.messageType='error'}finally{this.loading=false}}
  private async refresh(){const value=await this.api.getPricingConfig();this.plans=value.plans.map(normalizePlan);this.packs=value.packs.map(normalizePack);if(value.provider)this.provider=value.provider}
  planLabel(plan:AdminPlanEditModel){return plan.kind==='canonical'?'Canonical plan':plan.kind==='institution'?'Institution / custom plan':'Legacy plan'}
+ /** Whether buyers can choose auto-renewal at the saved prices. */
+ renewalStatus(plan:AdminPlanEditModel):string[]{
+  const states=plan.autoRenewal;if(!states)return['Auto-renewal is switched off, so prices are not sent to PayPal.'];
+  const lines=(['monthly','annual'] as const).filter(period=>states[period]).map(period=>`${period==='monthly'?'Monthly':'Annual'}: ${states[period]==='ready'?'ready for auto-renewal.':'not ready for auto-renewal, one-time payment only. Save the plan to try again.'}`);
+  return lines.length?lines:['No price for auto-renewal.'];
+ }
  eligiblePlans(){return this.plans.filter(plan=>plan.editable&&plan.kind!=='legacy')}
  allowed(pack:AdminPackEditModel,slug:string){return pack.allowedPlans.includes(slug)}
  toggleAllowed(pack:AdminPackEditModel,slug:string,checked:boolean){pack.allowedPlans=checked?[...new Set([...pack.allowedPlans,slug])]:pack.allowedPlans.filter(value=>value!==slug)}

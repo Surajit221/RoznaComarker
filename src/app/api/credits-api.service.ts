@@ -19,14 +19,19 @@ export interface PayPalCreditPurchase { attemptId: string; orderId?: string; app
   packCode: string; credits: number; amount: string; currency: string; credited: boolean; failureCode?: string; message?: string; }
 export interface PayPalCapabilities { provider:'paypal';environment:'sandbox'|'live';clientId:string;paypalCheckout:boolean;
   advancedCardPayments:boolean;embeddedCardFields:boolean;cardTopups:boolean;cardSubscriptions:boolean;diagnostic?:string;
-  subscriptionCheckout?:boolean;subscriptionHostedCardFunding?:'eligible_on_paypal'|'unavailable'|'unknown';embeddedCardSubscriptions?:boolean;autoRenewal?:boolean; }
+  subscriptionCheckout?:boolean;subscriptionHostedCardFunding?:'eligible_on_paypal'|'unavailable'|'unknown';embeddedCardSubscriptions?:boolean;autoRenewal?:boolean;
+  /** The plans and periods that can renew automatically at their current price. */
+  autoRenewalPlans?:{ planSlug:string;billingPeriod:'monthly'|'annual' }[]; }
 export interface CreditTeacher { _id: string; displayName?: string; email: string; plan?: string; monthlyRemaining?: number; purchasedCredits?: number; bonusCredits?: number; totalAvailable?: number; }
 export interface CreditTeacherDirectory { teachers: CreditTeacher[]; pagination: { page:number;limit:number;total:number;pages:number } }
 export interface CreditTransaction { _id: string; type: string; amount: number; balanceAfter: number; reason: string; createdAt: string; metadata?: { adminActorId?: string }; }
 export interface BonusRewardHistory { _id: string; eventType: string; amount: number; grantedAt: string; }
 export interface AdminCreditWalletResponse { teacher: CreditTeacher; wallet: AssessmentCreditWallet;
   transactions: CreditTransaction[]; pagination: { page: number; limit: number; total: number; pages: number }; }
-export interface AdminPricingPlanDto { name:string;slug:string;monthlyPrice:number;annualPrice:number|null;currency:string;monthlyCredits:number;active:boolean;recommended:boolean;displayOrder:number;assessmentCreditNudges:{softThresholdPercent:number;warningThresholdPercent:number};stripe:{productId:string;monthlyPriceId:string;annualPriceId:string};kind?:'canonical'|'legacy'|'institution';editable?:boolean; }
+export interface AdminPricingPlanDto { name:string;slug:string;monthlyPrice:number;annualPrice:number|null;currency:string;monthlyCredits:number;active:boolean;recommended:boolean;displayOrder:number;assessmentCreditNudges:{softThresholdPercent:number;warningThresholdPercent:number};stripe:{productId:string;monthlyPriceId:string;annualPriceId:string};kind?:'canonical'|'legacy'|'institution';editable?:boolean;
+  /** Only while auto-renewal is on: whether each price has its PayPal plan. */
+  autoRenewal?:AdminPlanAutoRenewal; }
+export interface AdminPlanAutoRenewal { monthly?:'ready'|'missing';annual?:'ready'|'missing'; }
 export interface AdminPricingPackDto { name:string;code:string;credits:number;price:number;currency:string;active:boolean;allowedPlans:string[];displayOrder:number;stripePriceId:string; }
 export interface AdminPlanUpdateDto { name:string;monthlyCredits:number;monthlyPrice:number;annualPrice:number|null;active:boolean;displayOrder:number;recommended:boolean;softThresholdPercent:number;warningThresholdPercent:number;stripeProductId:string;stripeMonthlyPriceId:string;stripeAnnualPriceId:string; }
 export interface AdminPackUpdateDto { name:string;credits:number;price:number;currency:string;active:boolean;allowedPlans:string[];displayOrder:number;stripePriceId:string; }

@@ -204,9 +204,11 @@ export class SubscriptionApiService {
       `${this.getApiBaseUrl()}/subscription/paypal/auto-renewal/preview`, { params: { planCode, billingPeriod } }));
     return resp.data;
   }
-  async createAutoRenewal(planCode: string, billingPeriod: 'monthly' | 'annual', checkoutAttemptId: string): Promise<{ subscriptionId: string }> {
+  /** `agreed`: the price on the page when the buyer agreed. The server refuses if it is another one by now. */
+  async createAutoRenewal(planCode: string, billingPeriod: 'monthly' | 'annual', checkoutAttemptId: string, agreed: { amount: string; currency: string }): Promise<{ subscriptionId: string }> {
     const resp = await firstValueFrom(this.http.post<BackendResponse<{ subscriptionId: string }>>(
-      `${this.getApiBaseUrl()}/subscription/paypal/auto-renewal/create`, { planCode, billingPeriod, checkoutAttemptId }));
+      `${this.getApiBaseUrl()}/subscription/paypal/auto-renewal/create`,
+      { planCode, billingPeriod, checkoutAttemptId, agreedAmount: agreed.amount, agreedCurrency: agreed.currency }));
     return resp.data;
   }
   async reconcileAutoRenewal(checkoutAttemptId: string): Promise<AutoRenewalResult> {

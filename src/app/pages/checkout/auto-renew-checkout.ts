@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -22,6 +22,8 @@ export class AutoRenewCheckoutComponent implements OnInit, OnDestroy {
   @Input({ required: true }) billingPeriod!: 'monthly' | 'annual';
   @Input({ required: true }) clientId!: string;
   @Input() testMode = false;
+  /** The server has another price than this page. */
+  @Output() priceChanged = new EventEmitter<void>();
 
   private readonly api = inject(SubscriptionApiService);
   private readonly sdk = inject(PayPalSdkLoaderService);
@@ -86,12 +88,15 @@ export class AutoRenewCheckoutComponent implements OnInit, OnDestroy {
         this.error = ''; this.notice = ''; this.createFailed = false;
         this.attemptId ??= globalThis.crypto.randomUUID();
         try {
-          const created = await this.api.createAutoRenewal(this.planCode, this.billingPeriod, this.attemptId);
+          const { amount, currency } = this.preview!;
+          const created = await this.api.createAutoRenewal(this.planCode, this.billingPeriod, this.attemptId, { amount, currency });
           return created.subscriptionId;
         } catch (error: unknown) {
           // A refusal made nothing, so the next try is a new checkout. After a lost answer the same attempt finds what was made.
           if (error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500) this.attemptId = null;
-          this.createFailed = true; this.error = this.messageOf(error); this.cdr.detectChanges();
+          this.createFailed = true; this.error = this.messageOf(error);
+          if (billingFailure(error).code === 'AUTO_RENEWAL_PRICE_CHANGED') await this.showNewPrice();
+          this.cdr.detectChanges();
           throw error;
         }
       },
@@ -101,6 +106,12 @@ export class AutoRenewCheckoutComponent implements OnInit, OnDestroy {
     };
   }
 
+  /** The buyer must agree again, to the new price. The buttons stay loaded, hidden until then. */
+  private async showNewPrice(): Promise<void> {
+    this.agreed = false; this.cdr.detectChanges(); this.priceChanged.emit();
+    try { this.preview = await this.api.previewAutoRenewal(this.planCode, this.billingPeriod); }
+    catch { this.preview = null; }
+  }
   private messageOf(error: unknown): string {
     return (error instanceof HttpErrorResponse && error.status < 500 && billingFailure(error).message) || UNAVAILABLE;
   }
