@@ -8,7 +8,7 @@ import { DraftLimitFeature } from '../../../../../services/draft-limit-feature.s
 import { RubricLibraryStateService } from '../../../../../services/rubric-library-state.service';
 import { ReferenceFilesApiService, type ReferenceFileView } from '../../../../../api/reference-files-api.service';
 import { AssignmentApiService, type BackendAssignment } from '../../../../../api/assignment-api.service';
-import type { SavedRubric } from '../../../../../api/rubric-api.service';
+import { RubricApiService, type ParsedRubric, type SavedRubric } from '../../../../../api/rubric-api.service';
 import { AlertService } from '../../../../../services/alert.service';
 import type { MissingRubricOutcome, ReferenceFilesField, RubricStepOutcome } from '../../../../../components/teacher/reference-files-field/reference-files-field';
 import type { RubricDesigner } from '../../../../../models/submission-feedback.model';
@@ -66,6 +66,65 @@ describe('AssignmentForm rubric', () => {
     expect(toast).toHaveBeenCalledOnceWith('Rubric added to this form. Choose Update to save it.', 'info');
     expect(component.hasUnsavedChanges()).toBeTrue();
     expect(component.isRubricDialogOpen).toBeFalse();
+  });
+
+  describe('Import file', () => {
+    const file = new File(['x'], 'Writing Marking Criteria.docx');
+    const parsed = (weights = [34, 33, 33]): ParsedRubric => ({ title: 'Rubric', totalPoints: 100, levels: [5, 4, 3, 2, 1].map(score => ({ name: String(score), score })),
+      criteria: ['TASK RESPONSE', 'GRAMMAR', 'VOCABULARY'].map((title, i) => ({ title, weight: weights[i], descriptions: [5, 4, 3, 2, 1].map(mark => `${title} ${mark}`) })) });
+    let parse: jasmine.Spy, update: jasmine.Spy;
+    beforeEach(() => {
+      edit();
+      parse = spyOn(TestBed.inject(RubricApiService), 'parseRubricTemplate').and.resolveTo(parsed());
+      update = spyOn(api, 'updateAssignment').and.resolveTo(assignment({ _id: 'a1', title: 'River essay' }));
+      spyOn(api, 'uploadRubricFile');
+    });
+
+    it('fills the editor and saves nothing; the form is unsaved and says the weights are equal', async () => {
+      await component.onRubricFileAttach(file);
+      expect(parse).toHaveBeenCalledOnceWith(file);
+      expect(component.rubricEditor?.rubricLevels).toEqual([5, 4, 3, 2, 1].map(mark => ({ title: String(mark), maxPoints: mark })));
+      expect(component.rubricEditor?.rubricCriteriaRows.map(row => [row.title, row.weight, row.cells[0]])).toEqual(
+        [['TASK RESPONSE', 34, 'TASK RESPONSE 5'], ['GRAMMAR', 33, 'GRAMMAR 5'], ['VOCABULARY', 33, 'VOCABULARY 5']]);
+      expect(api.uploadRubricFile).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(component.hasUnsavedChanges()).toBeTrue();
+      expect(toast).toHaveBeenCalledOnceWith('Rubric imported, not saved yet. All criteria have equal weights. Review it, then choose Update to save it.', 'info');
+    });
+
+    it('Update sends the imported rubric with its own marks', async () => {
+      await component.onRubricFileAttach(file);
+      await form().handleSubmit();
+      const sent = (update.calls.mostRecent().args[1] as { rubrics: { totalPoints: number; criteria: { name: string; weight: number; levels: { score: number }[] }[] } }).rubrics;
+      expect(sent.totalPoints).toBe(100);
+      expect(sent.criteria.map(row => [row.name, row.weight, row.levels.map(level => level.score)])).toEqual(
+        [['TASK RESPONSE', 34, [5, 4, 3, 2, 1]], ['GRAMMAR', 33, [5, 4, 3, 2, 1]], ['VOCABULARY', 33, [5, 4, 3, 2, 1]]]);
+    });
+
+    it('weights from the file are not called equal', async () => {
+      parse.and.resolveTo(parsed([50, 30, 20]));
+      await component.onRubricFileAttach(file);
+      expect(toast).toHaveBeenCalledOnceWith('Rubric imported, not saved yet. Review it, then choose Update to save it.', 'info');
+    });
+
+    it('a refused file shows the reason and keeps the current rubric', async () => {
+      parse.and.rejectWith(new HttpErrorResponse({ status: 422, error: { message: 'A mark in this Word rubric is a range.' } }));
+      await component.onRubricFileAttach(file);
+      expect(alert.showError).toHaveBeenCalledOnceWith('Unable to import rubric', 'A mark in this Word rubric is a range.');
+      expect(component.rubricDesignerForModal?.criteria[0].title).toBe('Old criterion');
+      expect(component.hasUnsavedChanges()).toBeFalse();
+    });
+
+    it('an answer that arrives after the form moved to another assignment is ignored', async () => {
+      let answer!: (value: ParsedRubric) => void;
+      parse.and.returnValue(new Promise<ParsedRubric>(resolve => { answer = resolve; }));
+      const pending = component.onRubricFileAttach(file);
+      component.assignment = assignment({ _id: 'a2', title: 'Other', rubrics: rubrics('Other criterion') });
+      form().applyAssignmentToForm();
+      answer(parsed()); await pending;
+      expect(component.rubricDesignerForModal?.criteria[0].title).toBe('Other criterion');
+      expect(toast).not.toHaveBeenCalled();
+    });
   });
 
   describe('a rubric applied from a file, when the assignment cannot be read back (429)', () => {
