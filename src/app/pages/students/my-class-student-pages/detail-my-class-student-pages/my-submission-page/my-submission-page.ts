@@ -764,20 +764,6 @@ export class MySubmissionPage {
     const fb = this.feedback;
     if (!fb) return null;
 
-    const normalizeCriteriaTitle = (t: any): string => {
-      const raw = String(t || '').trim();
-      if (!raw) return '';
-      const key = raw.toUpperCase().replace(/\s+/g, '_');
-      const labelMap: Record<string, string> = {
-        CONTENT: 'Content Relevance',
-        ORGANIZATION: 'Structure & Organization',
-        GRAMMAR: 'Grammar & Mechanics',
-        VOCABULARY: 'Vocabulary',
-        MECHANICS: 'Overall Rubric Score'
-      };
-      return labelMap[key] || raw;
-    };
-
     const d: any = (fb as any)?.rubricDesigner;
 
     // ✅ Use feedback's own rubricDesigner only if it has REAL non-empty data.
@@ -850,7 +836,7 @@ export class MySubmissionPage {
     const criteria = criteriaRaw
       .slice(0, 12)
       .map((c: any) => ({
-        title: normalizeCriteriaTitle(c?.title),
+        title: String(c?.title || '').trim(),
         cells: levels.map((_lvl: { title: string; maxPoints: number }, i: number) =>
           String(Array.isArray(c?.cells) ? (c.cells[i] || '') : '')
         )

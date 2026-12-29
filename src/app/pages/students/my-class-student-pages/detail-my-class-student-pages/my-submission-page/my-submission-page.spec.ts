@@ -61,6 +61,30 @@ describe('MySubmissionPage', () => {
     expect(fixture.nativeElement.querySelector('[data-writing-model-card]')?.textContent).toContain('Released model.');
     expect(api.calls.count()).toBe(2);
   });
+  // These names are also the keys of the built-in categories; they used to be shown as labels such as "Grammar & Mechanics".
+  describe('View Rubric shows the teacher\'s criterion names exactly', () => {
+    const NAMES = ['TASK RESPONSE', 'CONTENT', 'ORGANIZATION', 'GRAMMAR', 'VOCABULARY', 'MECHANICS', 'Grammar'];
+    function openRubric(assignment: unknown, rubricDesigner: unknown): string {
+      component.submission = { _id: 'submission-1', draftNumber: 1 } as NonNullable<typeof component.submission>;
+      component.assignment = assignment as typeof component.assignment;
+      component.feedback = { submissionId: 'submission-1', rubricDesigner } as unknown as typeof component.feedback;
+      component.hasAssignmentRubric = true;
+      component.openRubricDialog();
+      fixture.detectChanges();
+      expect(component.rubricDesigner?.criteria.map(row => row.title)).toEqual(NAMES);
+      return document.body.textContent || '';
+    }
+    it('from the rubric copy kept with the result', () => {
+      const text = openRubric({ _id: 'assignment-1', title: 'Essay' }, { title: 'Essay', levels: [{ title: 'High', maxPoints: 2 }],
+        criteria: NAMES.map(title => ({ title, cells: ['Good'] })) });
+      expect(text).toContain('MECHANICS');
+      expect(text).not.toContain('Overall Rubric Score');
+      expect(text).not.toContain('Grammar & Mechanics');
+    });
+    it('from the assignment rubric', () => {
+      openRubric({ _id: 'assignment-1', title: 'Essay', rubrics: { criteria: NAMES.map(name => ({ name, levels: [{ title: 'High', score: 2, description: 'Good' }] })) } }, null);
+    });
+  });
   describe('Assignment block', () => {
     const brief = () => fixture.nativeElement.querySelector('[data-assignment-brief]') as HTMLElement;
     function show(instructions: unknown, title = 'Weekend essay') {
