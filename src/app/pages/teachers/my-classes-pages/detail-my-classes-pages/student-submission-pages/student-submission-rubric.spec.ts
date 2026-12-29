@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { StudentSubmissionPages } from './student-submission-pages';
 import { AlertService } from '../../../../../services/alert.service';
 import type { AssignmentApiService, BackendAssignment } from '../../../../../api/assignment-api.service';
+import { RubricApiService } from '../../../../../api/rubric-api.service';
 import type { RubricDesigner } from '../../../../../models/submission-feedback.model';
 import { TeacherEvaluationApiService } from '../../../../../api/teacher-evaluation-api.service';
 import { authenticatedUserProviders, httpTestingProviders, routedComponentProviders } from '../../../../../../testing/standalone-test-providers';
@@ -20,6 +21,8 @@ describe('StudentSubmissionPages assignment rubric', () => {
     refreshRetriedAnalysis(id: string): Promise<unknown>;
     onEditRubric(): Promise<void>;
     onRubricDesignerSave(designer: RubricDesigner): Promise<void>;
+    onRubricDesignerAttachFile(file: File): Promise<void>;
+    saveRubricAndRegenerate(): Promise<void>;
   }
   let page: Page, alert: AlertService, load: jasmine.Spy, error: jasmine.Spy, toast: jasmine.Spy, warning: jasmine.Spy;
 
@@ -44,6 +47,48 @@ describe('StudentSubmissionPages assignment rubric', () => {
     page.currentSubmission = { _id: 's1', assignment: 'a1' };
     // An older copy of the rubric, saved with the student's result.
     page.currentFeedback = { submissionId: 's1', rubricDesigner: designer(OLD) };
+  });
+
+  // These names are also the keys of the built-in categories; they used to be replaced by labels such as "Grammar & Mechanics".
+  describe('the teacher\'s criterion names are never replaced', () => {
+    const TEACHER = ['TASK RESPONSE', 'CONTENT', 'ORGANIZATION', 'GRAMMAR', 'VOCABULARY', 'MECHANICS', 'Grammar'];
+    let update: jasmine.Spy;
+    const sent = () => (update.calls.mostRecent().args[1] as { rubrics: { criteria: { name: string }[] } }).rubrics.criteria.map(row => row.name);
+    beforeEach(() => {
+      page.hasAssignmentRubric = true;
+      load.and.resolveTo(assignment(TEACHER));
+      update = spyOn(page.assignmentApi, 'updateAssignmentRubrics').and.resolveTo(assignment(TEACHER));
+      spyOn(page, 'refreshRetriedAnalysis').and.resolveTo();
+    });
+
+    it('when the editor opens', async () => {
+      await page.onEditRubric();
+      expect(shown()).toEqual(TEACHER);
+    });
+
+    it('when nothing is changed and the rubric is saved, and after the save', async () => {
+      await page.onEditRubric();
+      await page.onRubricDesignerSave(page.rubricDesignerForModal!);
+      expect(sent()).toEqual(TEACHER);
+      expect(shown()).toEqual(TEACHER);
+      await page.saveRubricAndRegenerate();
+      expect(sent()).toEqual(TEACHER);
+    });
+
+    it('when a file is imported; nothing is saved by the import', async () => {
+      spyOn(TestBed.inject(RubricApiService), 'parseRubricTemplate').and.resolveTo({ title: 'Rubric', totalPoints: 100, levels: [{ name: '5', score: 5 }, { name: '4', score: 4 }],
+        criteria: TEACHER.map(title => ({ title, weight: 14, descriptions: ['a', 'b'] })) });
+      await page.onRubricDesignerAttachFile(new File(['x'], 'Writing Marking Criteria.docx'));
+      expect(shown()).toEqual(TEACHER);
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('in an older rubric kept with the student\'s result', async () => {
+      load.and.resolveTo({ _id: 'a1', title: 'Essay' } as BackendAssignment);
+      page.currentFeedback = { submissionId: 's1', rubricDesigner: designer(['CONTENT', 'GRAMMAR', 'MECHANICS']) };
+      await page.onEditRubric();
+      expect(shown()).toEqual(['CONTENT', 'GRAMMAR', 'MECHANICS']);
+    });
   });
 
   describe('opening View / Edit Rubric', () => {

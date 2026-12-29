@@ -3844,62 +3844,6 @@ export class StudentSubmissionPages {
 
 
 
-    const normalizeCriteriaTitle = (t: any): string => {
-
-
-
-      const raw = String(t || '').trim();
-
-
-
-      if (!raw) return '';
-
-
-
-      const key = raw.toUpperCase().replace(/\s+/g, '_');
-
-
-
-      const labelMap: Record<string, string> = {
-
-
-
-        CONTENT: 'Content Relevance',
-
-
-
-        ORGANIZATION: 'Structure & Organization',
-
-
-
-        GRAMMAR: 'Grammar & Mechanics',
-
-
-
-        VOCABULARY: 'Vocabulary',
-
-
-
-        MECHANICS: 'Overall Rubric Score'
-
-
-
-      };
-
-
-
-      return labelMap[key] || raw;
-
-
-
-    };
-
-
-
-
-
-
-
     return {
 
 
@@ -3930,7 +3874,7 @@ export class StudentSubmissionPages {
 
 
         ...(r.id ? { id: r.id } : {}),
-        title: normalizeCriteriaTitle(r.title),
+        title: String(r.title || '').trim(),
         weight: r.weight,
 
 
