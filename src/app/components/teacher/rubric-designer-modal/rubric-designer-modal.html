@@ -7,14 +7,15 @@
     </header>
     @if (showTools) {
     <div class="rubric-editor__toolbar">
-      <button type="button" class="rubric-tool" (click)="onUseExisting()">Use Existing</button>
-      <button type="button" class="rubric-tool" [disabled]="isSaving" (click)="onSaveToLibrary()">{{ isSaving ? 'Saving…' : 'Save to Library' }}</button>
-      <label class="rubric-file-button">Import file<input type="file" tabindex="-1"
-        accept="application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx"
+      <button type="button" class="rubric-tool" [disabled]="readingPdf" (click)="onUseExisting()">Use Existing</button>
+      <button type="button" class="rubric-tool" [disabled]="isSaving || readingPdf" (click)="onSaveToLibrary()">{{ isSaving ? 'Saving…' : 'Save to Library' }}</button>
+      <label class="rubric-file-button" [class.rubric-file-button--busy]="readingPdf">Import file<input type="file" tabindex="-1" [disabled]="readingPdf"
+        accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx"
         (change)="onRubricFileSelected($event)" /></label>
+      <div class="rubric-import-status" role="status" [class.rubric-import-status--on]="readingPdf">{{ readingPdf ? 'Reading your PDF. This can take a minute or two.' : '' }}</div>
     </div>
     }
-    <div class="rubric-editor__body">
+    <div class="rubric-editor__body" [inert]="readingPdf">
       @if (showTools) {
       <div class="rubric-ai">
         <textarea rows="3" aria-label="Rubric generation prompt" [formControl]="rubricPromptControl"
@@ -54,7 +55,7 @@
       <div class="rubric-total" [class.rubric-total--invalid]="!isCriterionWeightTotalValid">Total: {{ totalCriterionWeight }} / 100</div>
       <div class="rubric-editor__actions">
         <button type="button" class="btn-danger" (click)="closeDialog()">Cancel</button>
-        <button type="button" class="btn-primary" [disabled]="isSaving || !isCriterionWeightTotalValid" (click)="onSaveRubric()">{{ isSaving ? 'Attaching…' : (rubricDesigner ? 'Apply Changes' : 'Attach Rubric') }}</button>
+        <button type="button" class="btn-primary" [disabled]="isSaving || readingPdf || !isCriterionWeightTotalValid" (click)="onSaveRubric()">{{ isSaving ? 'Attaching…' : (rubricDesigner ? 'Apply Changes' : 'Attach Rubric') }}</button>
       </div>
     </footer>
   </section>

@@ -91,7 +91,9 @@ describe('DetailMyClassesPages rubric editor', () => {
     const importing = page.onAssignmentRubricAttachFile(new File(['x'], 'rubric.docx')); await settle();
     request('POST', '/rubrics/parse-template').flush({ success: false, message: 'No points' }, { status: 422, statusText: 'Error' });
     await importing; await settle();
-    expect(page.errorModal.title).toBe('Attach rubric failed');
+    // An alert, not the page's own error box: that one opens behind the rubric editor.
+    expect(TestBed.inject(AlertService).showError).toHaveBeenCalledWith('Attach rubric failed', 'No points');
+    expect(page.errorModal.open).toBeFalse();
     expect(rows()).toEqual(TYPED);
   });
 
@@ -119,6 +121,31 @@ describe('DetailMyClassesPages rubric editor', () => {
         criteria: TITLES.map((title, i) => ({ title, ...(weights[i] === undefined ? {} : { weight: weights[i] }), descriptions: ['Good', 'Weak'] })) } });
       await importing; await settle();
     }
+
+    const PDF = new File(['x'], 'rubric.pdf');
+    const answer = { success: true, rubric: { title: 'Imported', totalPoints: 100, levels: [{ name: '5', score: 5 }, { name: '4', score: 4 }],
+      criteria: TITLES.map((title, i) => ({ title, weight: [34, 33, 33][i], descriptions: ['Good', 'Weak'] })) } };
+
+    it('a PDF fills the editor and saves nothing', async () => {
+      await create(); await open();
+      const importing = page.onAssignmentRubricAttachFile(PDF); await settle();
+      request('POST', '/rubrics/parse-template').flush(answer); await importing; await settle();
+      expect(rows()).toEqual([['Content', 34], ['Structure', 33], ['Grammar', 33]]);
+      expect(editor().rubricLevels.map(level => level.maxPoints)).toEqual([5, 4]);
+      expect(TestBed.inject(AlertService).showToast).toHaveBeenCalledWith(
+        'Rubric imported, not saved yet. All criteria have equal weights. Review it before you save it.', 'success');
+      http.expectNone(req => req.method === 'PATCH');
+    });
+
+    it('a PDF answer that arrives after closing never fills the editor of another opening', async () => {
+      await create(); await open();
+      const importing = page.onAssignmentRubricAttachFile(PDF); await settle();
+      const late = request('POST', '/rubrics/parse-template');
+      editor().closeDialog(); await settle(); await open(saved());
+      late.flush(answer); await importing; await settle();
+      expect(rows()).toEqual(TYPED);
+      expect(page.isRubricAttaching).toBeFalse();
+    });
 
     it('keeps the weights from the server, so the rubric can be attached and is saved with them', async () => {
       await create(); await open(); await importRubric([34, 33, 33]);

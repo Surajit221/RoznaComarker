@@ -195,7 +195,7 @@
 <!-- Rubric editing belongs to an already-persisted Assignment. -->
 @if (assignment?._id) {
 <app-rubric-designer-modal [open]="isRubricDialogOpen" [rubricDesigner]="rubricDesignerForModal"
-  [isSaving]="isRubricSaving || isSavingToLibrary" [isGenerating]="isRubricGenerating"
+  [isSaving]="isRubricSaving || isSavingToLibrary" [isGenerating]="isRubricGenerating" [isAttaching]="isRubricImporting"
   [defaultTitle]="'Assignment Rubric'" (closed)="closeRubricDesignerDialog()"
   (save)="onRubricDesignerSave($event)" (generateAi)="onRubricGenerateAi($event)"
   (useExisting)="openExistingRubricSelector()" (saveToLibrary)="openSaveToLibrary($event)"

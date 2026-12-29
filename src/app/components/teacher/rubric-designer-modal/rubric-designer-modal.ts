@@ -4,6 +4,7 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 
 import { ModalDialog } from '../../../shared/modal-dialog/modal-dialog';
 import type { RubricDesigner } from '../../../models/submission-feedback.model';
+import { isPdfFile } from '../../../utils/rubric-import.util';
 
 @Component({
   selector: 'app-rubric-designer-modal',
@@ -39,6 +40,9 @@ export class RubricDesignerModal implements OnDestroy {
 
   readonly rubricPromptControl = new FormControl('', { nonNullable: true });
   private generationAwaitingApplication = false;
+  private pdfChosen = false;
+  /** A PDF takes a while: the editor waits, because the imported rubric replaces what it holds. */
+  get readingPdf(): boolean { return this.isAttaching && this.pdfChosen; }
   private bodyOverflowBeforeOpen: string | null = null;
   validationMessage = '';
 
@@ -273,6 +277,7 @@ export class RubricDesignerModal implements OnDestroy {
     const el = ev.target as HTMLInputElement | null;
     if (!el?.files?.length) return;
     const file = el.files[0];
+    this.pdfChosen = isPdfFile(file);
     this.attachFile.emit(file);
     el.value = '';
   }

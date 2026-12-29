@@ -91,6 +91,59 @@ describe('StudentSubmissionPages assignment rubric', () => {
     });
   });
 
+  describe('Import file with a PDF', () => {
+    const PDF = new File(['x'], 'Rubric.PDF');
+    const parsed = (weight = 25) => ({ title: 'Marking criteria', totalPoints: 100, levels: [5, 4].map(score => ({ name: String(score), score })),
+      criteria: ['TASK RESPONSE', 'ORGANIZATION', 'GRAMMAR', 'VOCABULARY'].map(title => ({ title, weight, descriptions: ['a', 'b'] })) });
+    const importing = () => (page as unknown as { isRubricUploading: boolean }).isRubricUploading;
+    let parse: jasmine.Spy, update: jasmine.Spy;
+    beforeEach(async () => {
+      page.hasAssignmentRubric = true; load.and.resolveTo(assignment());
+      update = spyOn(page.assignmentApi, 'updateAssignmentRubrics').and.resolveTo(assignment());
+      parse = spyOn(TestBed.inject(RubricApiService), 'parseRubricTemplate').and.resolveTo(parsed());
+      await page.onEditRubric();
+    });
+
+    it('fills the editor, saves nothing and says so', async () => {
+      await page.onRubricDesignerAttachFile(PDF);
+      expect(shown()).toEqual(['TASK RESPONSE', 'ORGANIZATION', 'GRAMMAR', 'VOCABULARY']);
+      expect(page.rubricDesignerForModal?.levels).toEqual([{ title: '5', maxPoints: 5 }, { title: '4', maxPoints: 4 }]);
+      expect(update).not.toHaveBeenCalled();
+      expect(toast.calls.mostRecent().args).toEqual(['Rubric imported, not saved yet. All criteria have equal weights. Review it before you save it.', 'success']);
+    });
+
+    it('a refused PDF shows the reason and keeps the rubric', async () => {
+      parse.and.rejectWith(new HttpErrorResponse({ status: 422, error: { message: 'This PDF looks like a scan.' } }));
+      await page.onRubricDesignerAttachFile(PDF);
+      expect(error).toHaveBeenCalledOnceWith('Attach rubric failed', 'This PDF looks like a scan.');
+      expect(shown()).toEqual(NAMES);
+      expect(importing()).toBeFalse();
+    });
+
+    for (const [name, leave] of [['Cancel', () => (page as unknown as { closeRubricDesignerDialog(): void }).closeRubricDesignerDialog()],
+      ['moving to another student', () => { page.currentSubmission = { _id: 's2', assignment: 'a1' }; }]] as const) {
+      it(`an answer or error that arrives after ${name} is ignored`, async () => {
+        for (const fails of [false, true]) {
+          page.currentSubmission = { _id: 's1', assignment: 'a1' };
+          let settle!: () => void;
+          parse.and.returnValue(new Promise((resolve, reject) => { settle = () => (fails ? reject(new Error('late')) : resolve(parsed())); }));
+          const pending = page.onRubricDesignerAttachFile(PDF);
+          expect(importing()).toBeTrue();
+          leave(); settle(); await pending;
+          expect(shown()).toEqual(NAMES);
+          expect(error).not.toHaveBeenCalled();
+          expect(importing()).toBeFalse();
+        }
+      });
+    }
+
+    it('other types are refused before anything is sent', async () => {
+      await page.onRubricDesignerAttachFile(new File(['x'], 'rubric.txt'));
+      expect(warning).toHaveBeenCalledOnceWith('Unsupported file', 'Please choose a PDF, DOCX or XLSX rubric file.');
+      expect(parse).not.toHaveBeenCalled();
+    });
+  });
+
   describe('opening View / Edit Rubric', () => {
     beforeEach(() => { page.hasAssignmentRubric = true; });
 

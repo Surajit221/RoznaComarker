@@ -58,6 +58,41 @@ describe('RubricDesignerModal', () => {
       .toContain('Describe the rubric you want to generate.');
   });
 
+  describe('Import file', () => {
+    async function choose(name: string) {
+      await TestBed.configureTestingModule({ imports: [RubricDesignerModal] }).compileComponents();
+      const fixture = TestBed.createComponent(RubricDesignerModal);
+      fixture.componentRef.setInput('rubricDesigner', validRubric); fixture.componentRef.setInput('open', true); fixture.detectChanges();
+      const chosen: File[] = [], root = fixture.nativeElement as HTMLElement;
+      fixture.componentInstance.attachFile.subscribe(file => { chosen.push(file); fixture.componentRef.setInput('isAttaching', true); });
+      const input = root.querySelector('input[type="file"]') as HTMLInputElement, files = new DataTransfer();
+      files.items.add(new File(['x'], name)); input.files = files.files;
+      input.dispatchEvent(new Event('change')); fixture.detectChanges();
+      const button = (text: string) => [...root.querySelectorAll('button')].find(b => b.textContent?.trim() === text)!;
+      const state = () => ({ status: root.querySelector('[role="status"]')!.textContent!.trim(), file: input.disabled, apply: button('Apply Changes').disabled,
+        existing: button('Use Existing').disabled, library: button('Save to Library').disabled, body: (root.querySelector('.rubric-editor__body') as HTMLElement).inert, cancel: button('Cancel').disabled });
+      return { fixture, chosen, input, state };
+    }
+    const READY = { status: '', file: false, apply: false, existing: false, library: false, body: false, cancel: false };
+
+    it('accepts PDF, Word and Excel files', async () => {
+      const { input } = await choose('rubric.pdf');
+      for (const type of ['.pdf', '.docx', '.xlsx']) expect(input.accept.split(',')).toContain(type);
+    });
+
+    it('shows that a PDF is being read and pauses the editor, but not Cancel, until the answer', async () => {
+      const { fixture, chosen, state } = await choose('Rubric.PDF');
+      expect(chosen.map(file => file.name)).toEqual(['Rubric.PDF']);
+      expect(state()).toEqual({ status: 'Reading your PDF. This can take a minute or two.', file: true, apply: true, existing: true, library: true, body: true, cancel: false });
+      fixture.componentRef.setInput('isAttaching', false); fixture.detectChanges();
+      expect(state()).toEqual(READY);
+    });
+
+    it('a Word file does not pause the editor, as before', async () => {
+      expect((await choose('rubric.docx')).state()).toEqual(READY);
+    });
+  });
+
   it('emits the current unsaved editor snapshot for Save to Library', () => {
     const component = new RubricDesignerModal();
     component.rubricDesigner = validRubric;
