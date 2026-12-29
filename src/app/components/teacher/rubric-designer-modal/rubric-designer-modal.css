@@ -8,6 +8,12 @@
 .rubric-editor__close { width: 2.5rem; height: 2.5rem; flex: none; border-radius: 999px; font-size: 1.75rem; line-height: 1; }
 .rubric-editor__toolbar { display: flex; flex-wrap: wrap; gap: .625rem; border-bottom: 1px solid #eef2f2; }
 .rubric-tool, .rubric-file-button, .rubric-add-criterion, .rubric-level-heading button, .rubric-level-actions button, .rubric-row-action button { border: 1px solid #008081; border-radius: .7rem; padding: .55rem .8rem; color: #006b6c; background: #fff; cursor: pointer; font-weight: 650; }
+.rubric-file-button--busy { opacity: .55; cursor: not-allowed; }
+.rubric-import-status--on { flex-basis: 100%; display: flex; align-items: center; gap: .6rem; padding: .65rem .8rem; border-radius: .7rem; background: #e6f4f4; color: #136c6d; font-size: .9rem; font-weight: 600; }
+.rubric-import-status--on::before { content: ''; width: 1rem; height: 1rem; flex: none; border: 2px solid #9fd0d0; border-top-color: #006b6c; border-radius: 999px; animation: rubric-import-spin 1s linear infinite; }
+@keyframes rubric-import-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rubric-import-status--on::before { animation: none; } }
+.rubric-editor__body[inert] { opacity: .55; }
 .rubric-file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .rubric-editor__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.25rem 1.5rem; }
 .rubric-ai { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end; margin-bottom: .75rem; }

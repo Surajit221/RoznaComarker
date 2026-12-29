@@ -87,6 +87,9 @@ export class AssignmentForm implements OnDestroy {
   isRubricDialogOpen = false;
   rubricDesignerForModal: RubricDesigner | null = null;
   isRubricSaving = false;
+  isRubricImporting = false;
+  /** Counts imports; closing the editor counts too, so an answer that arrives after it is ignored. */
+  private rubricImportRun = 0;
   isRubricGenerating = false;
   isRubricSelectorOpen = false;
   isSaveToLibraryOpen = false;
@@ -560,9 +563,13 @@ export class AssignmentForm implements OnDestroy {
       this.alert.showError('Import unavailable', 'Save the assignment before importing a rubric file.');
       return;
     }
+    if (this.isRubricImporting) return;
+    const run = ++this.rubricImportRun;
+    const stale = () => run !== this.rubricImportRun || this.assignment?._id !== assignmentId;       // closed, or the form now shows another assignment
+    this.isRubricImporting = true;
     try {
       const parsed = await this.rubricApi.parseRubricTemplate(file);
-      if (this.assignment?._id !== assignmentId) return;       // the form now shows another assignment
+      if (stale() || !this.assignment) return;
       const weights = parsed.criteria.map(row => Number(row.weight) || 0);
       const imported: RubricDesigner = {
         title: `Rubric: ${this.assignment.title}`, totalPoints: 100,
@@ -575,11 +582,15 @@ export class AssignmentForm implements OnDestroy {
       const equal = weights.length > 1 && Math.max(...weights) - Math.min(...weights) <= 1;
       this.alert.showToast(`Rubric imported, not saved yet. ${equal ? 'All criteria have equal weights. ' : ''}Review it, then choose Update to save it.`, 'info');
     } catch (error: any) {
-      this.alert.showError('Unable to import rubric', error?.error?.message || 'Please try again.');
+      if (!stale()) this.alert.showError('Unable to import rubric', error?.error?.message || 'Please try again.');
+    } finally {
+      if (run === this.rubricImportRun) this.isRubricImporting = false;
     }
   }
 
   closeRubricDesignerDialog() {
+    this.rubricImportRun++;
+    this.isRubricImporting = false;
     this.isRubricDialogOpen = false;
   }
 

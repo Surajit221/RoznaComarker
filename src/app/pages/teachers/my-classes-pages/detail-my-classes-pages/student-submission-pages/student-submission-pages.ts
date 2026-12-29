@@ -85,6 +85,7 @@ import { WritingCorrectionsApiService, type WritingCorrectionIssue } from '../..
 
 
 
+import { isPdfFile, isRubricImportFile, pdfImportedMessage, UNSUPPORTED_RUBRIC_FILE } from '../../../../../utils/rubric-import.util';
 import type { CorrectionLegend } from '../../../../../models/correction-legend.model';
 
 
@@ -608,6 +609,8 @@ export class StudentSubmissionPages {
   }
 
   closeRubricDesignerDialog() {
+    this.rubricImportRun++;
+    this.isRubricUploading = false;
     this.isRubricDialogOpen = false;
     this.showDialog = false;
   }
@@ -734,17 +737,18 @@ export class StudentSubmissionPages {
     if (!file) return;
     if (this.isRubricUploading) return;
 
-    const name = String((file as any)?.name || '').toLowerCase();
-    const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')) : '';
-    if (ext !== '.docx' && ext !== '.xlsx') {
-      this.alert.showWarning('Unsupported file', 'Please upload a DOCX or XLSX rubric template.');
+    if (!isRubricImportFile(file)) {
+      this.alert.showWarning('Unsupported file', UNSUPPORTED_RUBRIC_FILE);
       return;
     }
+    const run = ++this.rubricImportRun;
+    const stale = () => run !== this.rubricImportRun || this.currentSubmission?._id !== submissionId;
 
     this.isRubricUploading = true;
     try {
       this.alert.showToast('Analyzing rubric file...', 'info');
       const parsed = await this.rubricApi.parseRubricTemplate(file);
+      if (stale()) return;
 
       const levels = Array.isArray(parsed?.levels) ? parsed.levels : [];
       const criteria = Array.isArray(parsed?.criteria) ? parsed.criteria : [];
@@ -766,11 +770,11 @@ export class StudentSubmissionPages {
       };
 
       this.applyRubricDesignerToState(designer);
-      this.alert.showToast('Rubric parsed', 'success');
+      this.alert.showToast(isPdfFile(file) ? pdfImportedMessage(criteria.map(row => row.weight)) : 'Rubric parsed', 'success');
     } catch (err: any) {
-      this.alert.showError('Attach rubric failed', err?.error?.message || err?.message || 'Please try again');
+      if (!stale()) this.alert.showError('Attach rubric failed', err?.error?.message || err?.message || 'Please try again');
     } finally {
-      this.isRubricUploading = false;
+      if (run === this.rubricImportRun) this.isRubricUploading = false;
     }
   }
 
@@ -3833,6 +3837,8 @@ export class StudentSubmissionPages {
 
 
   isRubricUploading = false;
+  /** Counts imports; closing the editor counts too, so an answer that arrives after it is ignored. */
+  private rubricImportRun = 0;
 
 
 

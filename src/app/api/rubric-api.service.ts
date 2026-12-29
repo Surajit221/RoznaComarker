@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 
 import { environment } from '../../environments/environment';
+import { isPdfFile, pdfImportError, PDF_IMPORT_TIMEOUT_MS } from '../utils/rubric-import.util';
 
 type BackendResponse<T> = {
   success: boolean;
@@ -81,13 +82,12 @@ export class RubricApiService {
     fd.append('file', file);
 
     try {
-      const resp = await firstValueFrom(
-        this.http.post<TemplateParseResponse<ParsedRubric>>(`${apiBaseUrl}/rubrics/parse-template`, fd)
-      );
+      const request = this.http.post<TemplateParseResponse<ParsedRubric>>(`${apiBaseUrl}/rubrics/parse-template`, fd);
+      const resp = await firstValueFrom(isPdfFile(file) ? request.pipe(timeout(PDF_IMPORT_TIMEOUT_MS)) : request);
       return resp.rubric;
     } catch (err) {
       this.logHttpError('parseRubricTemplate', err);
-      throw err;
+      throw isPdfFile(file) ? pdfImportError(err) : err;
     }
   }
 

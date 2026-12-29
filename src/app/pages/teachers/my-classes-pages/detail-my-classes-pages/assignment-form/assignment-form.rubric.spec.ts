@@ -115,6 +115,32 @@ describe('AssignmentForm rubric', () => {
       expect(component.hasUnsavedChanges()).toBeFalse();
     });
 
+    describe('with a PDF', () => {
+      const pdf = new File(['x'], 'rubric.pdf', { type: 'application/pdf' });
+      it('fills the editor with the teacher\'s marks and names, and saves nothing', async () => {
+        await component.onRubricFileAttach(pdf);
+        expect(parse).toHaveBeenCalledOnceWith(pdf);
+        expect(component.rubricEditor?.rubricLevels.map(level => level.maxPoints)).toEqual([5, 4, 3, 2, 1]);
+        expect(component.rubricEditor?.rubricCriteriaRows.map(row => row.title)).toEqual(['TASK RESPONSE', 'GRAMMAR', 'VOCABULARY']);
+        expect(update).not.toHaveBeenCalled();
+        expect(component.hasUnsavedChanges()).toBeTrue();
+        expect(component.isRubricImporting).toBeFalse();
+      });
+
+      it('an answer that arrives after Cancel is ignored, and a new import can start', async () => {
+        let answer!: (value: ParsedRubric) => void;
+        parse.and.returnValue(new Promise<ParsedRubric>(resolve => { answer = resolve; }));
+        const pending = component.onRubricFileAttach(pdf);
+        expect(component.isRubricImporting).toBeTrue();
+        component.closeRubricDesignerDialog();
+        expect(component.isRubricImporting).toBeFalse();
+        answer(parsed()); await pending;
+        expect(component.rubricDesignerForModal?.criteria[0].title).toBe('Old criterion');
+        expect(component.hasUnsavedChanges()).toBeFalse();
+        expect(toast).not.toHaveBeenCalled();
+      });
+    });
+
     it('an answer that arrives after the form moved to another assignment is ignored', async () => {
       let answer!: (value: ParsedRubric) => void;
       parse.and.returnValue(new Promise<ParsedRubric>(resolve => { answer = resolve; }));
