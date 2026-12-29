@@ -553,15 +553,27 @@ export class AssignmentForm implements OnDestroy {
     } finally { this.isRubricGenerating = false; }
   }
 
+  /** "Import file": fills the rubric editor for the teacher to review. Nothing is saved until the teacher chooses Update. */
   async onRubricFileAttach(file: File): Promise<void> {
-    if (!this.assignment?._id) {
+    const assignmentId = this.assignment?._id;
+    if (!assignmentId) {
       this.alert.showError('Import unavailable', 'Save the assignment before importing a rubric file.');
       return;
     }
     try {
-      const updated = await this.assignmentApi.uploadRubricFile(this.assignment._id, file);
-      this.loadRubricFromAssignment(updated);
-      if (this.rubricDesignerForModal) this.rubricEditor?.applyRubric(this.rubricDesignerForModal);
+      const parsed = await this.rubricApi.parseRubricTemplate(file);
+      if (this.assignment?._id !== assignmentId) return;       // the form now shows another assignment
+      const weights = parsed.criteria.map(row => Number(row.weight) || 0);
+      const imported: RubricDesigner = {
+        title: `Rubric: ${this.assignment.title}`, totalPoints: 100,
+        levels: parsed.levels.map(level => ({ title: level.name, maxPoints: level.score })),
+        criteria: parsed.criteria.map((row, i) => ({ title: row.title, weight: weights[i], cells: row.descriptions }))
+      };
+      this.rubricDesignerForModal = structuredClone(imported);
+      this.rubricEditor?.applyRubric(imported);
+      this.syncUnsaved();
+      const equal = weights.length > 1 && Math.max(...weights) - Math.min(...weights) <= 1;
+      this.alert.showToast(`Rubric imported, not saved yet. ${equal ? 'All criteria have equal weights. ' : ''}Review it, then choose Update to save it.`, 'info');
     } catch (error: any) {
       this.alert.showError('Unable to import rubric', error?.error?.message || 'Please try again.');
     }
