@@ -112,6 +112,21 @@ describe('StudentSubmissionPages assignment rubric', () => {
       expect(toast.calls.mostRecent().args).toEqual(['Rubric imported, not saved yet. All criteria have equal weights. Review it before you save it.', 'success']);
     });
 
+    it('replaces a bigger rubric completely: nothing of it is left in the editor or in what is saved', async () => {
+      load.and.resolveTo({ _id: 'a1', title: 'Essay', rubrics: { totalPoints: 100,
+        criteria: Array.from({ length: 6 }, (_, i) => ({ id: `old-${i}`, name: `OLD criterion ${i}`, weight: [35, 25, 15, 10, 10, 5][i],
+        levels: Array.from({ length: 5 }, (_l, j) => ({ title: `OLD level ${j}`, score: 50 - j * 10, description: `OLD text ${i}.${j}` })) })) } } as unknown as BackendAssignment);
+      spyOn(page, 'refreshRetriedAnalysis').and.resolveTo();
+      await page.onEditRubric();
+      expect(JSON.stringify(page.rubricDesignerForModal)).toContain('OLD criterion 5');
+      await page.onRubricDesignerAttachFile(PDF);
+      expect(shown()).toEqual(['TASK RESPONSE', 'ORGANIZATION', 'GRAMMAR', 'VOCABULARY']);
+      expect(JSON.stringify(page.rubricDesignerForModal)).not.toMatch(/OLD|old-/);
+      await page.onRubricDesignerSave(page.rubricDesignerForModal!);
+      expect(update).toHaveBeenCalled();
+      expect(JSON.stringify(update.calls.mostRecent().args[1])).not.toMatch(/OLD|old-/);
+    });
+
     it('a refused PDF shows the reason and keeps the rubric', async () => {
       parse.and.rejectWith(new HttpErrorResponse({ status: 422, error: { message: 'This PDF looks like a scan.' } }));
       await page.onRubricDesignerAttachFile(PDF);

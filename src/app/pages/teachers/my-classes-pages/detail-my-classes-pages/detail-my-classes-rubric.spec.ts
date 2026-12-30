@@ -157,6 +157,19 @@ describe('DetailMyClassesPages rubric editor', () => {
       expect(put.request.body.rubrics.totalPoints).toBe(100);
     });
 
+    it('replaces a bigger rubric completely: nothing of it is left in the editor or in what is saved', async () => {
+      await create(); await open({ _id: 'a1', title: 'Essay', resourceType: 'essay', rubrics: { totalPoints: 100,
+        criteria: Array.from({ length: 6 }, (_, i) => ({ id: `old-${i}`, name: `OLD criterion ${i}`, weight: [35, 25, 15, 10, 10, 5][i],
+        levels: Array.from({ length: 5 }, (_l, j) => ({ title: `OLD level ${j}`, score: 50 - j * 10, description: `OLD text ${i}.${j}` })) })) } });
+      expect(rows().length).toBe(6);
+      await importRubric([34, 33, 33]);
+      expect(rows()).toEqual([['Content', 34], ['Structure', 33], ['Grammar', 33]]);
+      expect(editor().rubricLevels).toEqual([{ title: 'High', maxPoints: 2 }, { title: 'Low', maxPoints: 1 }]);
+      expect(JSON.stringify([editor().rubricDesignerTitle, editor().rubricCriteriaRows])).not.toMatch(/OLD|old-/);
+      editor().onSaveRubric(); await settle();
+      expect(JSON.stringify(request('PATCH', '/assignments/a1').request.body)).not.toMatch(/OLD|old-/);
+    });
+
     it('never fills in a weight the server did not send: it stays blank and cannot be attached', async () => {
       await create(); await open(); await importRubric([50, undefined, 50]);
       expect(rows()).toEqual([['Content', 50], ['Structure', null], ['Grammar', 50]]);
