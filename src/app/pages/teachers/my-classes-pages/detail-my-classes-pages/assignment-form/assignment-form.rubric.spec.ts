@@ -101,6 +101,24 @@ describe('AssignmentForm rubric', () => {
         [['TASK RESPONSE', 34, [5, 4, 3, 2, 1]], ['GRAMMAR', 33, [5, 4, 3, 2, 1]], ['VOCABULARY', 33, [5, 4, 3, 2, 1]]]);
     });
 
+    it('replaces a bigger rubric completely: nothing of it is left in the editor or in what Update sends', async () => {
+      component.assignment = assignment({ _id: 'a1', title: 'River essay', writingType: 'Argumentative', deadline: '2099-08-11', instructions: 'Argue for or against the bridge.', rubrics: { totalPoints: 100,
+        criteria: Array.from({ length: 6 }, (_, i) => ({ id: `old-${i}`, name: `OLD criterion ${i}`, weight: [35, 25, 15, 10, 10, 5][i],
+        levels: Array.from({ length: 5 }, (_l, j) => ({ title: `OLD level ${j}`, score: 50 - j * 10, description: `OLD text ${i}.${j}` })) })) } });
+      form().applyAssignmentToForm(); fixture.detectChanges();
+      expect(JSON.stringify(component.rubricDesignerForModal)).toContain('OLD criterion 5');
+      const small = parsed(); small.levels = small.levels.slice(0, 3); small.criteria.forEach(row => { row.descriptions = row.descriptions.slice(0, 3); });
+      parse.and.resolveTo(small);
+      await component.onRubricFileAttach(file);
+      const editor = component.rubricEditor!;
+      expect([editor.rubricLevels.length, editor.rubricCriteriaRows.map(row => [row.title, row.weight, row.id, row.cells.length])]).toEqual(
+        [3, [['TASK RESPONSE', 34, undefined, 3], ['GRAMMAR', 33, undefined, 3], ['VOCABULARY', 33, undefined, 3]]]);
+      expect(JSON.stringify([editor.rubricDesignerTitle, editor.rubricLevels, editor.rubricCriteriaRows])).not.toContain('OLD');
+      await form().handleSubmit();
+      expect(JSON.stringify(update.calls.mostRecent().args[1])).toContain('TASK RESPONSE');
+      expect(JSON.stringify(update.calls.mostRecent().args[1])).not.toContain('OLD');
+    });
+
     it('weights from the file are not called equal', async () => {
       parse.and.resolveTo(parsed([50, 30, 20]));
       await component.onRubricFileAttach(file);
